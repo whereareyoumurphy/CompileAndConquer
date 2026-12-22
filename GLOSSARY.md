@@ -62,6 +62,13 @@ A battle between exactly two robots.
 A battle of three or more robots in which every robot fights for itself.
 _Avoid_: Single
 
+**Budget**:
+The amount of work a program may do in one tick before its turn is cut short.
+_Avoid_: Time limit, timeout, quota
+
+**Overrun**:
+A program exceeding its budget in a tick.
+
 **Squad**:
 One player's group of robots that cooperate in a battle.
 
