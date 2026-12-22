@@ -32,6 +32,13 @@ _Avoid_: Sandbox (reserved for code isolation)
 The isolation that restricts a program to its own robot's data and sensor input.
 _Avoid_: Using this word for the Playground
 
+**One-on-one**:
+A battle between exactly two robots.
+
+**Free-for-all**:
+A battle of three or more robots in which every robot fights for itself.
+_Avoid_: Single
+
 **Squad**:
 One player's group of robots that cooperate in a battle.
 
