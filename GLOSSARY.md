@@ -62,6 +62,22 @@ A battle between exactly two robots.
 A battle of three or more robots in which every robot fights for itself.
 _Avoid_: Single
 
+**Tick handler**:
+The part of a program the game runs once every tick.
+_Avoid_: Main loop, update function
+
+**Action**:
+A request a program makes of its robot, such as a target speed, an aim or a shot.
+_Avoid_: Command (the code a player types), order, intent
+
+**Reading**:
+A value a program reads about its own robot, fixed for the length of a tick.
+_Avoid_: Property, sensor (the radar is the only sensor)
+
+**Event**:
+Something that happened to or because of a robot in the previous tick, which its program can react to.
+_Avoid_: Callback, message
+
 **Budget**:
 The amount of work a program may do in one tick before its turn is cut short.
 _Avoid_: Time limit, timeout, quota
