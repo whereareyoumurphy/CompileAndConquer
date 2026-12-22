@@ -1,0 +1,138 @@
+{
+  "where": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "robots": 8,
+  "ticks": 5400,
+  "moduleLoadMs": 4.3,
+  "handles": {
+    "variant": "handles",
+    "setupMs": 1.5,
+    "battleMs": 790.7,
+    "microsecondsPerRun": 18.3,
+    "runs": 43200,
+    "errors": 0,
+    "hostCalls": 347406,
+    "logEntries": 1440,
+    "interruptsPerRobot": [
+      47,
+      47,
+      47,
+      47,
+      47,
+      47,
+      47,
+      47
+    ],
+    "runsPerInterrupt": 114.9,
+    "firstInterruptTicksRobot0": [
+      0,
+      124,
+      240,
+      356,
+      472,
+      588
+    ],
+    "fingerprint": "23ec210f",
+    "memoryBytesPerRobot": [
+      96050,
+      96050
+    ],
+    "battleMsAll": [
+      826.4,
+      848.8,
+      790.7
+    ],
+    "sameFingerprintEveryRun": true
+  },
+  "prelude": {
+    "variant": "prelude",
+    "setupMs": 1.9,
+    "battleMs": 766.1,
+    "microsecondsPerRun": 17.7,
+    "runs": 43200,
+    "errors": 0,
+    "hostCalls": 347406,
+    "logEntries": 1440,
+    "interruptsPerRobot": [
+      53,
+      53,
+      53,
+      53,
+      53,
+      53,
+      53,
+      53
+    ],
+    "runsPerInterrupt": 101.9,
+    "firstInterruptTicksRobot0": [
+      0,
+      110,
+      212,
+      315,
+      418,
+      521
+    ],
+    "fingerprint": "6d8768ad",
+    "memoryBytesPerRobot": [
+      97801,
+      97801
+    ],
+    "battleMsAll": [
+      812.8,
+      766.1,
+      792.1
+    ],
+    "sameFingerprintEveryRun": true
+  },
+  "calibrate": {
+    "emptyLoop": {
+      "iterations": 2000000,
+      "interrupts": 401,
+      "iterationsPerInterrupt": 4988,
+      "msPerInterrupt": 0.0721
+    },
+    "mathLoop": {
+      "iterations": 2000000,
+      "interrupts": 801,
+      "iterationsPerInterrupt": 2497,
+      "msPerInterrupt": 0.3064
+    },
+    "callLoop": {
+      "iterations": 2000000,
+      "interrupts": 601,
+      "iterationsPerInterrupt": 3328,
+      "msPerInterrupt": 0.1318
+    },
+    "arrayLoop": {
+      "iterations": 2000000,
+      "interrupts": 1000,
+      "iterationsPerInterrupt": 2000,
+      "msPerInterrupt": 0.1891
+    }
+  },
+  "overrun": {
+    "budget1": {
+      "msToStopMedian": 0,
+      "contextUsableAfter": true,
+      "programCouldCatchIt": false
+    },
+    "budget5": {
+      "msToStopMedian": 0.1,
+      "contextUsableAfter": true,
+      "programCouldCatchIt": false
+    },
+    "budget20": {
+      "msToStopMedian": 0.4,
+      "contextUsableAfter": true,
+      "programCouldCatchIt": false
+    },
+    "budget100": {
+      "msToStopMedian": 1.7,
+      "contextUsableAfter": true,
+      "programCouldCatchIt": false
+    },
+    "memoryCap": {
+      "stopped": true,
+      "error": "{\"name\":\"InternalError\",\"message\":\"out of memory\",\"stack\":\"    at <eval> (eval.js:1:34)\\n\"}"
+    }
+  }
+}
