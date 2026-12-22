@@ -5,7 +5,7 @@ A game where players program robots that fight each other in bounded arenas. Pla
 ## Language
 
 **Robot**:
-The thing a player owns and enters into a battle.
+The thing a player owns and names: a line of versions, one of which is entered into a battle.
 _Avoid_: Bot, tank
 
 **Program**:
@@ -13,8 +13,12 @@ The code a player writes that drives a robot.
 _Avoid_: Command code, script, AI
 
 **Version**:
-A copy of a robot created by evolving it, leaving the original unchanged.
-_Avoid_: Fork, revision
+One numbered state of a robot, with its own program; only the latest version can be edited.
+_Avoid_: Fork, revision, copy
+
+**Evolve**:
+To freeze a robot's latest version and start the next one as a copy of any existing version.
+_Avoid_: Fork, clone, duplicate
 
 **Battle**:
 A single fight between robots in an arena, from drop-in to result.
