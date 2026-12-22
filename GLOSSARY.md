@@ -28,6 +28,14 @@ _Avoid_: Match, game, fight
 The bounded space a battle takes place in, optionally containing walls.
 _Avoid_: Map, level
 
+**Boundary**:
+The outer edge of an arena, which nothing can cross.
+_Avoid_: Border, outer wall
+
+**Wall**:
+A rectangular obstacle inside an arena that blocks robots, shots and radar.
+_Avoid_: Obstacle, block, barrier
+
 **Tick**:
 The fixed step of battle time in which every rule is measured.
 _Avoid_: Frame, turn, step
