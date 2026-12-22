@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>PROTOTYPE - editing and running a robot</title>
+<!--
+  PROTOTYPE - throwaway. Three variants of the Playground workflow, switchable via
+  ?variant=A|B|C or the orange bar (left/right arrow keys). Nothing is real: the editor is
+  a picture of code, the battle is a still drawing, and "running" is a timer.
+  Question: how does a player get from choosing a robot, through editing and battle setup,
+  to watching the battle and back to the code?
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, Segoe UI, sans-serif; font-size: 13px; background: #0d1117; color: #dbe2ea; }
+  #app { position: fixed; inset: 0 0 52px 0; overflow: hidden; }
+  button, select { font: inherit; }
+  button { cursor: pointer; border-radius: 6px; border: 1px solid #3a4a60; background: #1b2430; color: inherit; padding: 6px 10px; }
+  button:hover { border-color: #8494a8; }
+  button.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; }
+  button.primary[disabled] { background: #2a3442; border-color: #2a3442; color: #6b7a8d; cursor: not-allowed; }
+  button.ghost { background: transparent; }
+  select { background: #1b2430; color: inherit; border: 1px solid #3a4a60; border-radius: 6px; padding: 5px 8px; }
+  h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8494a8; margin: 0 0 8px; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  .muted { color: #8494a8; }
+  .pane { background: #151b24; border: 1px solid #263041; border-radius: 10px; padding: 12px; min-height: 0; min-width: 0; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-height: 0; min-width: 0; }
+  .sp { justify-content: space-between; }
+
+  /* prototype bar: deliberately not part of any design */
+  #switcher { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; z-index: 99; background: #ff3d00; color: #fff; display: flex; gap: 10px; align-items: center; justify-content: center; font-weight: 600; }
+  #switcher button { background: rgba(255,255,255,.2); color: #fff; border: 0; border-radius: 999px; min-width: 30px; height: 30px; }
+  #switcher .lab { min-width: 170px; text-align: center; }
+  #switcher .sep { opacity: .6; margin: 0 8px; font-weight: 400; }
+
+  /* shared pieces */
+  .robots .bot { padding: 8px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+  .robots .bot.sel { background: #0f141b; border-color: #3a4a60; }
+  .robots .bot small { display: block; color: #8494a8; margin-top: 2px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .editor { display: flex; flex-direction: column; background: #0a0e13; border: 1px solid #263041; border-radius: 8px; overflow: hidden; }
+  .editor .code { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; line-height: 1.55; white-space: pre; }
+  .editor .ln { display: inline-block; width: 38px; text-align: right; padding-right: 12px; color: #4b5869; user-select: none; }
+  .editor .line.hl { background: #2a2410; }
+  .k { color: #ff7b72; } .f { color: #d2a8ff; } .s { color: #a5d6ff; } .c { color: #6b7a8d; } .n { color: #79c0ff; }
+  .err { text-decoration: underline wavy #ff5252; } .warn { text-decoration: underline wavy #ffb454; }
+  .problems { border-top: 1px solid #263041; padding: 6px 10px; background: #0f141b; }
+  .problems div { padding: 2px 0; cursor: pointer; }
+  .problems .e { color: #ff8a8a; } .problems .w { color: #ffb454; } .problems .ok { color: #3ddc84; cursor: default; }
+  .arenas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .arena { border: 1px solid #263041; border-radius: 8px; padding: 8px; cursor: pointer; text-align: center; background: #0f141b; }
+  .arena.sel { border-color: #2f6fed; box-shadow: inset 0 0 0 1px #2f6fed; }
+  .arena svg { display: block; margin: 0 auto 6px; }
+  .opp { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+  .opp .cnt { display: flex; align-items: center; gap: 6px; }
+  .opp .cnt button { padding: 0; width: 22px; height: 22px; }
+  .battle { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 10px; min-height: 0; }
+  .battle canvas { width: 100%; height: 100%; display: block; border-radius: 8px; }
+  .battle .logbox { background: #0a0e13; border: 1px solid #263041; border-radius: 8px; padding: 8px; overflow: hidden; }
+  .battle .logbox div { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .battle .logbox div:hover { background: #151b24; }
+  .battle .logbox .game { color: #ffb454; }
+  .battle .logbox .t { color: #6b7a8d; margin-right: 6px; }
+  .transport { display: flex; gap: 8px; align-items: center; }
+  .transport input { flex: 1; }
+  .hpbar { height: 5px; background: #263041; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .hpbar i { display: block; height: 100%; }
+  table.rank { border-collapse: collapse; width: 100%; }
+  table.rank td, table.rank th { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #263041; }
+  table.rank th { color: #8494a8; font-weight: 500; }
+  .progress { height: 8px; background: #263041; border-radius: 4px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: #2f6fed; }
+  .empty { display: grid; place-items: center; text-align: center; color: #8494a8; border: 1px dashed #3a4a60; border-radius: 8px; }
+  .banner { padding: 8px 10px; border-radius: 8px; background: #2a1414; border: 1px solid #7a2b2b; color: #ffb3b3; }
+
+  /* A: Workbench */
+  .A { height: 100%; display: grid; grid-template-columns: 210px minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; padding: 10px; }
+  .A .setupstrip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  /* B: Two rooms */
+  .B { height: 100%; display: flex; flex-direction: column; }
+  .B .nav { display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid #263041; }
+  .B .nav .tab { border: 0; border-radius: 8px 8px 0 0; background: transparent; padding: 10px 18px; color: #8494a8; font-weight: 600; }
+  .B .nav .tab.sel { background: #151b24; color: #dbe2ea; box-shadow: inset 0 2px 0 #2f6fed; }
+  .B .room { flex: 1; min-height: 0; padding: 10px; display: grid; gap: 10px; }
+  .B .room.workshop { grid-template-columns: 230px minmax(0, 1fr); }
+  .B .room.arenaroom { grid-template-columns: 300px minmax(0, 1fr); }
+  /* C: Guided steps */
+  .C { height: 100%; display: flex; flex-direction: column; }
+  .C .steps { display: flex; gap: 0; padding: 12px 16px; border-bottom: 1px solid #263041; align-items: center; }
+  .C .step { display: flex; align-items: center; gap: 8px; color: #6b7a8d; cursor: pointer; }
+  .C .step b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #3a4a60; font-size: 12px; }
+  .C .step.done b { background: #1f3a2a; border-color: #3ddc84; color: #3ddc84; }
+  .C .step.now { color: #fff; } .C .step.now b { background: #2f6fed; border-color: #2f6fed; }
+  .C .step + .step::before { content: ''; width: 40px; height: 1px; background: #3a4a60; margin: 0 10px; }
+  .C .body { flex: 1; min-height: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .C .foot { padding: 10px 16px; border-top: 1px solid #263041; display: flex; justify-content: space-between; }
+  .C .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .C .card { padding: 14px; border-radius: 10px; border: 1px solid #263041; background: #151b24; cursor: pointer; }
+  .C .card.sel { border-color: #2f6fed; box-shadow: inset 0 0 0 1px #2f6fed; }
+  .C .card h3 { margin: 0 0 4px; }
+</style>
+<div id="app"></div>
+<div id="switcher">
+  <button data-act="prev">&larr;</button><span class="lab" id="vlabel"></span><button data-act="next">&rarr;</button>
+  <span class="sep">|</span><span style="font-weight:400">Pretend the program has:</span><button data-act="cycleErr" id="errbtn" style="padding:0 12px"></button>
+</div>
+<script>
+// ---------- fake data ----------
+const BOTS = [
+  {name:'Hunter', color:'#f72585', version:3, last:'1st of 5 · yesterday'},
+  {name:'Spinner Mk II', color:'#4cc9f0', version:1, last:'never fought'},
+  {name:'Wall-hugger', color:'#ffd166', version:2, last:'4th of 5 · 3 days ago'},
+];
+const SAMPLES = ['Spinner', 'Wall-hugger', 'Dodger', 'Sniper'];
+const params = new URLSearchParams(location.search);
+const S = { bot: 0, err: params.get('err') || 'clean', stage: params.get('stage') || 'edit', room: params.get('stage') && params.get('stage') !== 'edit' ? 'arena' : 'workshop',
+  step: {edit: 2, setup: 3, running: 4, battle: 4, result: 5}[params.get('stage')] || 1, arena: 1, opp: [1, 1, 1, 1], mins: 3, repeat: false, progress: 0, hl: 0 };
+const CODE = [
+  `<span class="c">// Hunter: sweeps until it finds a robot, then chases it.</span>`,
+  `<span class="k">let</span> target = <span class="n">null</span>;`,
+  `<span class="k">let</span> look = <span class="n">0</span>;`,
+  ``,
+  `<span class="f">onTick</span>(() => {`,
+  `  <span class="k">const</span> seen = target ? <span class="f">scan</span>(target.bearing, <span class="n">10</span>) : <span class="f">scan</span>(look, <span class="n">45</span>);`,
+  ``,
+  `  <span class="k">if</span> (seen.robots.length > <span class="n">0</span>) {`,
+  `    target = seen.robots[<span class="n">0</span>];`,
+  `  } <span class="k">else</span> {`,
+  `    look = (look + <span class="n">45</span>) % <span class="n">360</span>;`,
+  `    <span class="k">return</span>;`,
+  `  }`,
+  ``,
+  `  <span class="f">turnTo</span>(target.bearing);`,
+  `  <span class="f">aimTo</span>(target.bearing);`,
+  `  <span class="f">setSpeed</span>(target.distance > <span class="n">200</span> ? rules.topSpeed : <span class="n">0</span>);`,
+  `  <span class="k">if</span> (<span class="f">aimedAt</span>(target.bearing, <span class="n">2</span>)) <span class="f">fire</span>(<span class="s">"gun"</span>);`,
+  `  <span class="f">log</span>(<span class="s">"chasing"</span>, target.name, target.distance);`,
+  `});`,
+];
+const LOG = [[3, 'found Sniper at 377', 0, 9], [12, 'chasing Sniper 371', 0, 19], [25, 'hit by gun from 31° for 5, health 95', 0, 0], [37, 'hit by missile from 90° for 25, health 70', 0, 0], [44, 'my gun hit Sniper for 5', 0, 18], [61, 'overrun: budget used up, turn cut short', 1, 0], [72, 'chasing Sniper 214', 0, 19], [92, 'my gun hit Sniper for 5', 0, 18]];
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const total = () => 1 + S.opp.reduce((a, b) => a + b, 0);
+
+// ---------- shared pieces (each variant arranges them its own way) ----------
+function robotsHTML() { return `<div class="robots">${BOTS.map((b, i) => `<div class="bot ${i === S.bot ? 'sel' : ''}" data-act="bot" data-i="${i}"><b><span class="dot" style="background:${b.color}"></span>${b.name}</b> <span class="muted mono">v${b.version}</span><small>${b.last}</small></div>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button data-act="noop">+ New robot</button><button data-act="noop" title="Copy this robot as a new version">Evolve</button></div>`; }
+function editorHTML() {
+  const lines = CODE.map((l, i) => { let h = l;
+    if (S.err === 'syntax' && i === 16) h = `  <span class="f">setSpeed</span>(target.distance > <span class="n">200</span> ? rules.topSpeed : <span class="n">0</span><span class="err"> ;</span>`;
+    if (S.err !== 'clean' && i === 17) h = h.replace('<span class="s">"gun"</span>', '<span class="s warn">"gum"</span>');
+    return `<div class="line ${S.hl === i + 1 ? 'hl' : ''}"><span class="ln">${i + 1}</span>${h}</div>`; }).join('');
+  const probs = S.err === 'clean' ? `<div class="ok">✓ No problems. Ready for battle.</div>` :
+    (S.err === 'syntax' ? `<div class="e" data-act="line" data-l="17">✕ Line 17: ")" expected. This program cannot enter a battle until this is fixed.</div>` : '') +
+    `<div class="w" data-act="line" data-l="18">⚠ Line 18: "gum" is not a weapon. Did you mean "gun"? (warning, the battle will still run)</div>`;
+  return `<div class="editor grow"><div class="code mono">${lines}</div><div class="problems">${probs}</div></div>`; }
+function arenaSVG(walled) { return `<svg width="84" height="84" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" fill="#131a23" stroke="#3a4a60" stroke-width="2"/>${walled ? '<rect x="30" y="54" width="40" height="4" fill="#3a4a60"/><rect x="17" y="63" width="4" height="23" fill="#3a4a60"/><rect x="77" y="14" width="4" height="23" fill="#3a4a60"/>' : ''}</svg>`; }
+function setupHTML(compactRun) { return `
+  <div><h2>Arena</h2><div class="arenas">${['Open field', 'Crossroads'].map((n, i) => `<div class="arena ${S.arena === i ? 'sel' : ''}" data-act="arena" data-i="${i}">${arenaSVG(i === 1)}${n}</div>`).join('')}</div></div>
+  <div><h2>Opponents · ${total()} of 8 robots</h2>
+    <div class="opp"><span><span class="dot" style="background:${BOTS[S.bot].color}"></span>${BOTS[S.bot].name} <span class="muted">(yours)</span></span><span class="muted">1</span></div>
+    ${SAMPLES.map((n, i) => `<div class="opp"><span>${n} <span class="muted">sample</span></span><span class="cnt"><button data-act="opp" data-i="${i}" data-d="-1">−</button><span class="mono">${S.opp[i]}</span><button data-act="opp" data-i="${i}" data-d="1">+</button></span></div>`).join('')}
+    <div class="opp muted"><span>+ add another of my robots</span></div></div>
+  <div class="row sp"><span>Time limit</span><select data-chg="mins">${[1, 2, 3, 5, 10].map(m => `<option ${m === S.mins ? 'selected' : ''} value="${m}">${m} min</option>`).join('')}</select></div>
+  <div class="row sp"><span>Starting positions</span><select data-chg="repeat"><option value="0" ${S.repeat ? '' : 'selected'}>New every battle</option><option value="1" ${S.repeat ? 'selected' : ''}>Same as last battle</option></select></div>
+  ${compactRun ? '' : runButton()}`; }
+function runButton(label) { const bad = S.err === 'syntax'; return `<div class="col" style="gap:6px"><button class="primary" data-act="run" ${bad ? 'disabled' : ''}>${label || '▶ Run battle'}</button>${bad ? '<span class="e" style="color:#ff8a8a">Fix the error on line 17 first.</span>' : ''}</div>`; }
+function progressHTML() { return `<div class="empty grow"><div style="width:60%"><p>Computing the battle…</p><div class="progress"><i style="width:${S.progress}%"></i></div><p class="mono">tick ${Math.round(S.progress * S.mins * 18)} / ${S.mins * 1800}</p><button data-act="cancel">Cancel</button></div></div>`; }
+function battleHTML() { return `<div class="battle grow"><div class="col"><div class="grow"><canvas></canvas></div>
+    <div class="transport"><button data-act="noop">❚❚</button><span class="muted">0.5× <b style="color:#fff">1×</b> 2× 4× 8×</span><input type="range" value="34"><span class="mono muted">tick 92 / ${S.mins * 1800}</span><button data-act="result">Skip to result</button></div></div>
+    <div class="col"><div><h2>Robots</h2>${[['Hunter', '#f72585', 70], ['Spinner', '#4cc9f0', 100], ['Wall-hugger', '#ffd166', 85], ['Dodger', '#80ed99', 100], ['Sniper', '#b388ff', 55]].map(r => `<div style="margin-bottom:5px"><div class="row sp"><span><span class="dot" style="background:${r[1]}"></span>${r[0]}</span><span class="mono">${r[2]}</span></div><div class="hpbar"><i style="width:${r[2]}%;background:${r[1]}"></i></div></div>`).join('')}</div>
+    <h2 style="margin:0">Log · ${BOTS[S.bot].name} <span style="text-transform:none;letter-spacing:0">(click an entry)</span></h2>
+    <div class="logbox mono grow">${LOG.map(e => `<div class="${e[2] ? 'game' : ''}" data-act="logline" data-l="${e[3]}"><span class="t">${e[0]}</span>${e[2] ? '⚠ ' : ''}${esc(e[1])}${e[3] ? ` <span class="muted">· line ${e[3]}</span>` : ''}</div>`).join('')}</div></div></div>`; }
+function resultHTML() { return `<div class="col grow" style="overflow:auto"><h2>Result · last robot standing after 2:41</h2>
+  <table class="rank"><tr><th></th><th>Robot</th><th>Health</th><th>Damage dealt</th><th>Kills</th><th>Gun hits</th><th>Survived</th></tr>
+  ${[['1st', 'Hunter', '#f72585', 35, 310, 3, '48 / 91', '2:41'], ['2nd', 'Sniper', '#b388ff', 0, 145, 1, '21 / 60', '2:41'], ['3rd', 'Dodger', '#80ed99', 0, 40, 0, '8 / 44', '1:58'], ['4th', 'Wall-hugger', '#ffd166', 0, 65, 0, '13 / 70', '1:12'], ['5th', 'Spinner', '#4cc9f0', 0, 20, 0, '4 / 38', '0:39']].map(r => `<tr><td>${r[0]}</td><td><span class="dot" style="background:${r[2]}"></span>${r[1]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td class="mono">${r[6]}</td><td class="mono">${r[7]}</td></tr>`).join('')}</table>
+  <div class="row" style="flex-wrap:wrap"><button data-act="watch">↺ Watch again</button><button data-act="rerun">▶ Run again, same start</button><button data-act="run">▶ Run again, new start</button><button data-act="noop">⬇ Recording</button><button data-act="noop">⬇ ${BOTS[S.bot].name}'s log</button><button data-act="noop">⬆ Load a recording…</button></div></div>`; }
+function drawMock(cv) { if (!cv) return; const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = w * d; cv.height = h * d; const c = cv.getContext('2d'); c.scale(d, d);
+  const s = Math.min(w, h) * .96, ox = (w - s) / 2, oy = (h - s) / 2, X = x => ox + x * s, Y = y => oy + y * s;
+  c.fillStyle = '#0d1117'; c.fillRect(0, 0, w, h); c.fillStyle = '#131a23'; c.fillRect(ox, oy, s, s); c.strokeStyle = '#3a4a60'; c.lineWidth = 2; c.strokeRect(ox, oy, s, s);
+  c.fillStyle = '#3a4a60'; if (S.arena === 1) { c.fillRect(X(.3), Y(.54), s * .4, s * .03); c.fillRect(X(.17), Y(.63), s * .03, s * .23); c.fillRect(X(.77), Y(.14), s * .03, s * .23); }
+  c.globalAlpha = .14; c.fillStyle = '#f72585'; c.beginPath(); c.moveTo(X(.42), Y(.3)); c.arc(X(.42), Y(.3), s * .5, -.25, .05); c.closePath(); c.fill(); c.globalAlpha = 1;
+  [[.42, .3, '#f72585', 'Hunter', 70, 0], [.72, .27, '#b388ff', 'Sniper', 55, 3.1], [.2, .45, '#4cc9f0', 'Spinner', 100, 1], [.6, .8, '#80ed99', 'Dodger', 100, 4], [.88, .7, '#ffd166', 'Wall-hugger', 85, 4.7]].forEach(r => { const x = X(r[0]), y = Y(r[1]), R = s * .02;
+    c.fillStyle = r[2]; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(r[5]) * R * 1.5, y + Math.sin(r[5]) * R * 1.5); c.stroke();
+    c.fillStyle = '#dbe2ea'; c.font = '600 11px system-ui'; c.textAlign = 'center'; c.fillText(r[3], x, y - R - 12); c.fillStyle = '#263041'; c.fillRect(x - 20, y - R - 8, 40, 4); c.fillStyle = r[4] > 60 ? '#3ddc84' : '#ffb454'; c.fillRect(x - 20, y - R - 8, 40 * r[4] / 100, 4); });
+  c.strokeStyle = '#fff'; c.lineWidth = 2; [[.5, .295], [.58, .29], [.66, .283]].forEach(p => { c.beginPath(); c.moveTo(X(p[0]), Y(p[1])); c.lineTo(X(p[0] - .015), Y(p[1] + .001)); c.stroke(); }); }
+function stageHTML(emptyText) { return S.stage === 'running' ? progressHTML() : S.stage === 'battle' ? battleHTML() : S.stage === 'result' ? resultHTML() : `<div class="empty grow"><div>${emptyText}</div></div>`; }
+
+// ---------- Variant A: Workbench (everything on one screen) ----------
+function variantA() { return `<div class="A">
+  <div class="pane col"><h2>My robots</h2>${robotsHTML()}</div>
+  <div class="col"><div class="row sp"><b><span class="dot" style="background:${BOTS[S.bot].color}"></span>${BOTS[S.bot].name} <span class="muted mono">v${BOTS[S.bot].version}</span></b><span class="muted">saved automatically</span></div>${editorHTML()}</div>
+  <div class="pane col">
+    <div class="setupstrip"><select data-chg="arena"><option value="0" ${S.arena ? '' : 'selected'}>Open field</option><option value="1" ${S.arena ? 'selected' : ''}>Crossroads</option></select>
+      <button data-act="toggleSetup">vs ${total() - 1} robots ▾</button><select data-chg="mins">${[1, 2, 3, 5, 10].map(m => `<option ${m === S.mins ? 'selected' : ''} value="${m}">${m} min</option>`).join('')}</select><span class="grow"></span>${runButton()}</div>
+    ${S.setupOpen ? `<div class="pane col" style="background:#0f141b">${setupHTML(true)}</div>` : ''}
+    ${stageHTML('Run a battle and it plays here,<br>next to your code.')}
+  </div></div>`; }
+
+// ---------- Variant B: Two rooms (Workshop and Arena) ----------
+function variantB() { const w = S.room === 'workshop'; return `<div class="B">
+  <div class="nav"><button class="tab ${w ? 'sel' : ''}" data-act="room" data-r="workshop">🔧 Workshop</button><button class="tab ${w ? '' : 'sel'}" data-act="room" data-r="arena">⚔ Arena</button><span class="grow"></span><span class="muted" style="padding-right:8px">${BOTS[S.bot].name} v${BOTS[S.bot].version}</span></div>
+  ${w ? `<div class="room workshop"><div class="pane col"><h2>My robots</h2>${robotsHTML()}</div>
+      <div class="col">${editorHTML()}<div class="row sp"><span class="muted">saved automatically</span><button class="primary" data-act="room" data-r="arena" ${S.err === 'syntax' ? 'disabled' : ''}>Take ${BOTS[S.bot].name} to the arena →</button></div></div></div>`
+    : `<div class="room arenaroom"><div class="pane col" style="overflow:auto">${setupHTML()}<button class="ghost" data-act="room" data-r="workshop">← Back to the workshop</button></div>
+      <div class="pane col">${stageHTML('Choose an arena and opponents on the left,<br>then run the battle.')}</div></div>`}
+  </div>`; }
+
+// ---------- Variant C: Guided steps ----------
+function variantC() { const names = ['Robot', 'Program', 'Battle setup', 'Watch', 'Result']; let body = '', next = 'Next →', nextAct = 'next';
+  if (S.step === 1) body = `<h2>Choose a robot</h2><div class="cards">${BOTS.map((b, i) => `<div class="card ${i === S.bot ? 'sel' : ''}" data-act="bot" data-i="${i}"><h3><span class="dot" style="background:${b.color}"></span>${b.name} <span class="muted mono" style="font-weight:400">v${b.version}</span></h3><div class="muted">Last battle: ${b.last}</div><div class="row" style="margin-top:10px"><button data-act="noop">Evolve</button><button data-act="noop">Versions</button></div></div>`).join('')}<div class="card" style="border-style:dashed;display:grid;place-items:center" data-act="noop">+ New robot</div></div>`;
+  if (S.step === 2) body = `<h2>${BOTS[S.bot].name}'s program</h2>${editorHTML()}`;
+  if (S.step === 3) { body = `<h2>Set up the battle</h2><div class="pane col" style="max-width:520px;overflow:auto">${setupHTML(true)}</div>`; next = '▶ Run battle'; nextAct = 'run'; }
+  if (S.step === 4) { body = S.stage === 'running' ? progressHTML() : battleHTML(); next = 'See the result →'; nextAct = 'result'; }
+  if (S.step === 5) { body = resultHTML(); next = '✎ Back to the program'; nextAct = 'toProgram'; }
+  const blocked = S.err === 'syntax' && S.step >= 2 && S.step <= 3;
+  return `<div class="C"><div class="steps">${names.map((n, i) => `<div class="step ${i + 1 === S.step ? 'now' : i + 1 < S.step ? 'done' : ''}" data-act="step" data-s="${i + 1}"><b>${i + 1 < S.step ? '✓' : i + 1}</b>${n}</div>`).join('')}</div>
+    <div class="body">${blocked && S.step === 3 ? '<div class="banner">The program has an error on line 17. Go back and fix it before running a battle.</div>' : ''}${body}</div>
+    <div class="foot"><button data-act="back" ${S.step === 1 ? 'style="visibility:hidden"' : ''}>← Back</button><button class="primary" data-act="${nextAct}" ${blocked ? 'disabled' : ''}>${next}</button></div></div>`; }
+
+// ---------- wiring ----------
+const VARIANTS = [['A', 'Workbench', variantA], ['B', 'Two rooms', variantB], ['C', 'Guided steps', variantC]];
+let cur = Math.max(0, VARIANTS.findIndex(v => v[0] === (params.get('variant') || 'A').toUpperCase())), timer = null;
+function render() { document.getElementById('app').innerHTML = VARIANTS[cur][2](); document.getElementById('vlabel').textContent = `${VARIANTS[cur][0]} (${VARIANTS[cur][1]})`;
+  document.getElementById('errbtn').textContent = {clean: 'no problems', warn: 'a type warning', syntax: 'a syntax error'}[S.err]; drawMock(document.querySelector('.battle canvas'));
+  const hl = document.querySelector('.line.hl'); if (hl) hl.scrollIntoView({block: 'nearest'});
+  try { const u = new URL(location.href); u.searchParams.set('variant', VARIANTS[cur][0]); history.replaceState(null, '', u); } catch (e) {} }
+function run() { if (S.err === 'syntax') return; clearInterval(timer); S.stage = 'running'; S.progress = 0; S.room = 'arena'; S.step = 4; S.setupOpen = false;
+  timer = setInterval(() => { S.progress += 9; if (S.progress >= 100) { clearInterval(timer); S.stage = 'battle'; } render(); }, 160); render(); }
+const acts = {
+  prev: () => { cur = (cur + VARIANTS.length - 1) % VARIANTS.length; }, next: e => { if (e.closest('#switcher')) cur = (cur + 1) % VARIANTS.length; else S.step = Math.min(5, S.step + 1); },
+  cycleErr: () => { S.err = {clean: 'warn', warn: 'syntax', syntax: 'clean'}[S.err]; }, noop: () => {},
+  bot: e => { S.bot = Number(e.dataset.i); }, line: e => { S.hl = Number(e.dataset.l); },
+  arena: e => { S.arena = Number(e.dataset.i); }, opp: e => { const i = Number(e.dataset.i), v = S.opp[i] + Number(e.dataset.d); if (v >= 0 && total() + Number(e.dataset.d) <= 8) S.opp[i] = v; },
+  toggleSetup: () => { S.setupOpen = !S.setupOpen; }, run, rerun: run, cancel: () => { clearInterval(timer); S.stage = 'edit'; S.step = 3; },
+  result: () => { S.stage = 'result'; S.step = 5; }, watch: () => { S.stage = 'battle'; S.step = 4; },
+  room: e => { S.room = e.dataset.r; }, step: e => { const s = Number(e.dataset.s); if (s <= 3) { S.step = s; S.stage = 'edit'; } }, back: () => { S.step = Math.max(1, S.step - 1); if (S.step <= 3) S.stage = 'edit'; },
+  toProgram: () => { S.step = 2; S.stage = 'edit'; },
+  logline: e => { const l = Number(e.dataset.l); if (!l) return; S.hl = l; if (VARIANTS[cur][0] === 'B') S.room = 'workshop'; if (VARIANTS[cur][0] === 'C') { S.step = 2; S.stage = 'edit'; } },
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const r = acts[el.dataset.act](el); if (el.dataset.act !== 'run' && el.dataset.act !== 'rerun') render(); e.stopPropagation(); });
+document.addEventListener('change', e => { const k = e.target.dataset.chg; if (!k) return; S[k] = k === 'repeat' ? e.target.value === '1' : Number(e.target.value); render(); });
+addEventListener('keydown', e => { if (e.target.matches('input, textarea, select, [contenteditable]')) return; if (e.key === 'ArrowLeft') { acts.prev(); render(); } if (e.key === 'ArrowRight') { cur = (cur + 1) % VARIANTS.length; render(); } });
+addEventListener('resize', render);
+render();
+</script>
+</html>
