@@ -47,6 +47,10 @@ _Avoid_: Ping, sweep
 The complete record of a battle from which it can be watched again.
 _Avoid_: Replay file, save
 
+**Log**:
+One robot's timeline of entries from a battle, written by its program and, for overruns and errors, by the game.
+_Avoid_: Console, output, trace
+
 **Playground**:
 The place where a player test-fights robots in battles that are not saved.
 _Avoid_: Sandbox (reserved for code isolation)
