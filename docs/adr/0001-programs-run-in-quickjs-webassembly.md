@@ -14,7 +14,8 @@ A battle must replay identically from the same programs, arena and seed, and a p
 
 ## Consequences
 
-- Programs run slower than native JavaScript. Whether that is fast enough for an eight-robot, 5400-tick battle is checked by a benchmark before the spec is final.
+- Programs run slower than native JavaScript. A benchmark (2026-12-22, branch `prototype/quickjs-benchmark`) ran an eight-robot, 5400-tick battle's worth of a representative program in about one second in Chrome, Edge, Firefox and Node, with identical meter counts in all four, so the fallback was not needed.
+- The tick budget is 5 meter units, the setup budget 50, and each robot's memory cap 16 MB. The stock meter is too coarse to act as a gauge (a typical tick uses about 1% of a unit); it is a guard against runaway programs.
 - The robot API is synchronous: no `await`, no callbacks.
 - Programs have no dates, timers or built-in random function; the seeded `random` is their only source of randomness.
 - The QuickJS version is part of the ruleset. It is pinned and recorded with every battle, and a recording must be watchable without re-running the programs, because a different version may count work differently.
