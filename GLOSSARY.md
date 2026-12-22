@@ -24,6 +24,29 @@ _Avoid_: Match, game, fight
 The bounded space a battle takes place in, optionally containing walls.
 _Avoid_: Map, level
 
+**Tick**:
+The fixed step of battle time in which every rule is measured.
+_Avoid_: Frame, turn, step
+
+**Ruleset**:
+The complete set of numbers and rules a battle is fought under.
+_Avoid_: Settings, config, battle options
+
+**Seed**:
+The value from which all of a battle's randomness is drawn, so the same seed gives the same battle.
+
+**Turret**:
+The part of a robot that carries its weapons and is aimed independently of the body.
+_Avoid_: Gun (the gun is one of the weapons on the turret)
+
+**Scan**:
+One use of the radar: a look along a chosen heading and arc that reports what is there.
+_Avoid_: Ping, sweep
+
+**Recording**:
+The complete record of a battle from which it can be watched again.
+_Avoid_: Replay file, save
+
 **Playground**:
 The place where a player test-fights robots in battles that are not saved.
 _Avoid_: Sandbox (reserved for code isolation)
