@@ -20,6 +20,14 @@ _Avoid_: Fork, revision, copy
 To freeze a robot's latest version and start the next one as a copy of any existing version.
 _Avoid_: Fork, clone, duplicate
 
+**Sample robot**:
+A robot that ships with the game as an opponent and a worked example, with no abilities a player's robot lacks.
+_Avoid_: AI, bot, NPC, built-in
+
+**Starter program**:
+The short working program a new robot begins with.
+_Avoid_: Template, boilerplate
+
 **Battle**:
 A single fight between robots in an arena, from drop-in to result.
 _Avoid_: Match, game, fight
