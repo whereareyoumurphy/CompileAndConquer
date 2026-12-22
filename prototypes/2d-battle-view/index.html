@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>PROTOTYPE - 2D battle view</title>
+<!--
+  PROTOTYPE - throwaway. Three variants of the battle view, switchable via ?variant=A|B|C
+  or the bar at the bottom (left/right arrow keys). The battle is a fake recording made by
+  a crude simulation in this file; it only roughly follows the agreed ruleset.
+  Question: what does watching a battle look like, and where do the logs go?
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, Segoe UI, sans-serif; font-size: 13px; }
+  #app { position: fixed; inset: 0; }
+  button { font: inherit; cursor: pointer; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+
+  /* prototype switcher: deliberately not part of any design */
+  #switcher { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 99;
+    background: #ff3d00; color: #fff; border-radius: 999px; padding: 4px 6px; display: flex; gap: 8px;
+    align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); font-weight: 600; }
+  #switcher button { background: rgba(255,255,255,.2); color: #fff; border: 0; border-radius: 999px; width: 28px; height: 28px; }
+  #switcher span { min-width: 190px; text-align: center; }
+
+  /* shared transport widget */
+  .transport { display: flex; align-items: center; gap: 8px; }
+  .transport .play { width: 34px; height: 30px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; }
+  .transport .spd { border: 1px solid transparent; background: transparent; color: inherit; border-radius: 5px; padding: 3px 6px; opacity: .65; }
+  .transport .spd.on { border-color: currentColor; opacity: 1; }
+  .transport input[type=range] { flex: 1; min-width: 80px; }
+  .transport .clock { min-width: 150px; text-align: right; }
+
+  /* ---------- A: Broadcast ---------- */
+  .A { height: 100%; display: grid; grid-template-columns: 1fr 300px; grid-template-rows: 1fr auto; background: #0d1117; color: #dbe2ea; }
+  .A .stage { grid-column: 1; grid-row: 1; min-height: 0; padding: 10px; }
+  .A .side { grid-column: 2; grid-row: 1 / span 2; background: #151b24; border-left: 1px solid #263041; display: flex; flex-direction: column; min-height: 0; }
+  .A .side h3 { margin: 12px 12px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8494a8; }
+  .A .card { margin: 0 8px 6px; padding: 8px; border-radius: 8px; border: 1px solid #263041; background: #0f141b; cursor: pointer; }
+  .A .card.sel { border-color: #dbe2ea; }
+  .A .card.dead { opacity: .4; }
+  .A .card .row { display: flex; justify-content: space-between; align-items: center; }
+  .A .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .A .bar { height: 6px; background: #263041; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .A .bar i { display: block; height: 100%; }
+  .A .log { flex: 1; min-height: 0; overflow: hidden; margin: 0 8px 60px; padding: 8px; border-radius: 8px; background: #0a0e13; border: 1px solid #263041; display: flex; flex-direction: column; justify-content: flex-end; }
+  .A .log div { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .A .log .game { color: #ffb454; }
+  .A .log .t { color: #6b7a8d; margin-right: 6px; }
+  .A .bottom { grid-column: 1; grid-row: 2; padding: 6px 14px 56px; border-top: 1px solid #263041; background: #151b24; }
+  .A .marks { position: relative; height: 16px; margin: 0 0 2px 0; }
+  .A .marks i { position: absolute; top: 2px; width: 3px; height: 12px; border-radius: 2px; }
+
+  /* ---------- B: Debugger ---------- */
+  .B { height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr); grid-template-rows: auto 1fr; background: #f4f6f8; color: #1c2733; }
+  .B .top { grid-column: 1 / span 2; padding: 8px 12px; background: #fff; border-bottom: 1px solid #cfd6de; }
+  .B .stage { min-height: 0; padding: 10px 10px 56px; }
+  .B .panel { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid #cfd6de; background: #fff; }
+  .B .tabs { display: flex; border-bottom: 1px solid #cfd6de; }
+  .B .tabs button { flex: 1; padding: 8px 4px; border: 0; background: #eef1f4; border-right: 1px solid #cfd6de; color: #5a6978; }
+  .B .tabs button.sel { background: #fff; color: #1c2733; font-weight: 600; box-shadow: inset 0 -3px 0 var(--c); }
+  .B .tabs button.dead { text-decoration: line-through; }
+  .B table { border-collapse: collapse; margin: 8px 12px; }
+  .B td { padding: 2px 14px 2px 0; }
+  .B td:nth-child(odd) { color: #5a6978; }
+  .B .budget { margin: 0 12px 8px; }
+  .B .budget .bar { height: 8px; background: #e3e8ed; border-radius: 4px; overflow: hidden; }
+  .B .budget .bar i { display: block; height: 100%; background: #2f6fed; }
+  .B .loghead { padding: 6px 12px; background: #eef1f4; border-top: 1px solid #cfd6de; border-bottom: 1px solid #cfd6de; color: #5a6978; }
+  .B .log { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 60px; }
+  .B .log div { padding: 2px 12px; cursor: pointer; border-left: 3px solid transparent; }
+  .B .log div:hover { background: #eef4ff; }
+  .B .log .future { opacity: .35; }
+  .B .log .now { background: #fff7d6; border-left-color: #e0a800; }
+  .B .log .game { color: #b45300; }
+  .B .log .t { display: inline-block; width: 52px; color: #8a97a5; }
+
+  /* ---------- C: Theatre ---------- */
+  .C { height: 100%; background: #05070a; color: #eaf0f6; position: relative; }
+  .C .float { position: absolute; background: rgba(16,22,30,.82); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; backdrop-filter: blur(6px); }
+  .C .tp { top: 12px; left: 50%; transform: translateX(-50%); width: min(760px, 70vw); padding: 8px 12px; }
+  .C .feed { left: 14px; bottom: 14px; width: 250px; padding: 10px 12px; }
+  .C .feed div { padding: 2px 0; }
+  .C .feed .old { opacity: .5; }
+  .C .feed .t { color: #8494a8; margin-right: 6px; }
+  .C .pop { right: 14px; top: 70px; width: 320px; padding: 12px; }
+  .C .pop h4 { margin: 0 0 6px; display: flex; justify-content: space-between; }
+  .C .pop .x { background: none; border: 0; color: inherit; }
+  .C .pop .log { margin-top: 8px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 6px; }
+  .C .pop .log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 0; }
+  .C .pop .game { color: #ffb454; }
+  .C .pop .t { color: #8494a8; margin-right: 6px; }
+  .C .hint { right: 14px; bottom: 14px; padding: 6px 10px; opacity: .8; }
+</style>
+<div id="app"></div>
+<div id="switcher"><button id="prev">&larr;</button><span id="vlabel"></span><button id="next">&rarr;</button></div>
+<script>
+// ======================= fake recording (crude, throwaway) =======================
+const W = 1000, H = 1000, R = 20;
+const WALLS = [{x:300,y:430,w:400,h:30},{x:170,y:140,w:30,h:230},{x:770,y:630,w:30,h:230}];
+const norm = a => ((a % 360) + 360) % 360;
+const diff = (from, to) => { const d = norm(to - from); return d > 180 ? d - 360 : d; };
+const headingTo = (ax, ay, bx, by) => norm(Math.atan2(bx - ax, by - ay) * 180 / Math.PI);
+const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+const rad = d => d * Math.PI / 180;
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hitsWall(x, y, r) {
+  if (x < r || y < r || x > W - r || y > H - r) return 'boundary';
+  for (const w of WALLS) { const cx = Math.max(w.x, Math.min(x, w.x + w.w)), cy = Math.max(w.y, Math.min(y, w.y + w.h)); if (dist(x, y, cx, cy) < r) return 'wall'; }
+  return null;
+}
+function blocked(x1, y1, x2, y2) { const n = Math.ceil(dist(x1, y1, x2, y2) / 8); for (let i = 1; i < n; i++) if (hitsWall(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, 0) === 'wall') return true; return false; }
+
+function makeRecording(seed) {
+  const rand = rng(seed);
+  const defs = [
+    {name:'Spinner', color:'#4cc9f0', style:'still', width:30},
+    {name:'Hunter', color:'#f72585', style:'hunt', width:45},
+    {name:'Hugger', color:'#ffd166', style:'wander', width:45, cruise:4},
+    {name:'Dodger', color:'#80ed99', style:'wander', width:45, cruise:3},
+    {name:'Sniper', color:'#b388ff', style:'still', width:15},
+  ];
+  const bots = [];
+  for (const [i, d] of defs.entries()) {
+    let x, y, ok;
+    do { x = 60 + rand() * (W - 120); y = 60 + rand() * (H - 120); ok = !hitsWall(x, y, R + 50) && bots.every(b => dist(x, y, b.x, b.y) > 220); } while (!ok);
+    const h = Math.floor(rand() * 360);
+    bots.push({...d, i, x, y, heading:h, turret:h, speed:0, hp:100, gun:100, mis:8, gunReload:0, misReload:0, alive:true,
+      look:h, aim:h, course:h, target:null, lost:0, hurry:0, backoff:0, budget:0});
+  }
+  const logs = bots.map(() => []), frames = [], shots = [];
+  let tick = 0, shotId = 0, ev = [];
+  const log = (b, text, game) => logs[b.i].push({t: tick, text, game: !!game});
+  const damage = (o, amount, weapon, owner, fromX, fromY) => {
+    if (!o.alive || amount <= 0) return;
+    amount = Math.round(amount * 10) / 10; o.hp = Math.max(0, o.hp - amount);
+    const from = Math.round(headingTo(o.x, o.y, fromX, fromY));
+    ev.push({k:'hit', r:o.i, by:owner.i, w:weapon, d:amount});
+    log(o, `hit by ${weapon} from ${from}° for ${amount}, health ${Math.round(o.hp)}`);
+    if (owner !== o) log(owner, `my ${weapon} hit ${o.name} for ${amount}`);
+    if (o.style === 'wander') { o.course = norm(from + 90); o.hurry = tick + 45; }
+  };
+  const blast = (x, y, owner, direct) => {
+    ev.push({k:'blast', x, y});
+    for (const o of bots) { if (!o.alive) continue; const e = Math.max(0, dist(x, y, o.x, o.y) - R); if (e < 40) damage(o, o === direct ? 25 : 25 * (1 - e / 40), 'missile', owner, x, y); }
+  };
+  const snapshot = () => frames.push({
+    bots: bots.map(b => ({x:b.x, y:b.y, h:b.heading, t:b.turret, s:b.speed, hp:b.hp, gun:b.gun, mis:b.mis, gr:b.gunReload, mr:b.misReload, alive:b.alive, budget:b.budget})),
+    shots: shots.map(s => ({id:s.id, k:s.k, x:s.x, y:s.y, h:s.h, o:s.o.i})), ev});
+
+  snapshot();
+  while (tick < 3000 && bots.filter(b => b.alive).length > 1) {
+    tick++; ev = [];
+    for (const b of bots) {
+      if (!b.alive) continue;
+      b.budget = Math.min(100, Math.round((b.style === 'hunt' ? 38 : 18) + rand() * 25 + (b.target ? 20 : 0)));
+      if (b.i === 3 && rand() < 0.004) { b.budget = 100; log(b, 'overrun: budget used up, turn cut short', true); }
+      // scan
+      const sh = b.target ? b.target.bearing : b.look, sw = b.target ? 10 : b.width;
+      let found = null, best = 1e9;
+      for (const o of bots) { if (o === b || !o.alive) continue; const d = dist(b.x, b.y, o.x, o.y);
+        if (d <= 600 && d < best && Math.abs(diff(sh, headingTo(b.x, b.y, o.x, o.y))) <= sw / 2 && !blocked(b.x, b.y, o.x, o.y)) { found = o; best = d; } }
+      ev.push({k:'scan', r:b.i, h:sh, w:sw});
+      if (found) {
+        const err = (rand() - .5) * 2 * (sw / 4) * (best / 600);
+        if (!b.target) log(b, `found ${found.name} at ${Math.round(best)}`);
+        b.target = {i:found.i, name:found.name, bearing:norm(headingTo(b.x, b.y, found.x, found.y) + err), distance:best}; b.lost = 0;
+      } else if (b.target) { if (++b.lost > 5) { log(b, `lost ${b.target.name}`); b.look = b.target.bearing; b.target = null; } }
+      else b.look = norm(b.look + sw);
+      // aim and fire
+      if (b.target) {
+        b.aim = b.target.bearing;
+        if (Math.abs(diff(b.turret, b.aim)) < 3) {
+          const d = b.target.distance;
+          if (b.mis > 0 && b.misReload === 0 && d > 120 && d < 380 && rand() < .05) { b.mis--; b.misReload = 60; shots.push({id:++shotId, k:'missile', x:b.x, y:b.y, h:norm(b.turret + (rand() - .5) * 14), o:b, age:0}); ev.push({k:'fire', r:b.i, w:'missile'}); log(b, `missile away at ${b.target.name}, ${b.mis} left`); }
+          else if (b.gun > 0 && b.gunReload === 0) { b.gun--; b.gunReload = 10; shots.push({id:++shotId, k:'gun', x:b.x, y:b.y, h:norm(b.turret + (rand() - .5) * 16), o:b, age:0}); ev.push({k:'fire', r:b.i, w:'gun'}); }
+        }
+      } else b.aim = b.look;
+      // movement wishes
+      let want = 0;
+      if (b.style === 'hunt') { if (b.target) { b.course = b.target.bearing; want = b.target.distance > 200 ? 6 : 0; } else want = 2; }
+      if (b.style === 'wander') want = tick < b.hurry ? 6 : b.cruise;
+      if (tick < b.backoff) want = -3;
+      // physics
+      b.heading = norm(b.heading + Math.max(-6, Math.min(6, diff(b.heading, b.course))));
+      b.turret = norm(b.turret + Math.max(-12, Math.min(12, diff(b.turret, b.aim))));
+      if (b.speed < want) b.speed = Math.min(want, b.speed + (b.speed < 0 ? 1 : .5)); else b.speed = Math.max(want, b.speed - (b.speed > 0 ? 1 : .5));
+      const nx = b.x + Math.sin(rad(b.heading)) * b.speed, ny = b.y + Math.cos(rad(b.heading)) * b.speed;
+      let bump = hitsWall(nx, ny, R);
+      if (!bump && bots.some(o => o !== b && o.alive && dist(nx, ny, o.x, o.y) < R * 2)) bump = 'robot';
+      if (bump) {
+        if (Math.abs(b.speed) > 1) { ev.push({k:'collide', r:b.i, with:bump}); log(b, `bumped into ${bump === 'robot' ? 'a robot' : 'a wall'}`); }
+        b.speed = 0;
+        if (b.style === 'wander') b.course = norm(b.course + 110 + rand() * 140); else b.backoff = tick + 20;
+      } else { b.x = nx; b.y = ny; }
+      if (b.gunReload) b.gunReload--; if (b.misReload) b.misReload--;
+    }
+    // projectiles
+    for (let n = shots.length - 1; n >= 0; n--) {
+      const s = shots[n]; s.age++; let gone = false;
+      for (let step = 0; step < (s.k === 'gun' ? 4 : 2) && !gone; step++) {
+        const stepLen = s.k === 'gun' ? 5 : 4;
+        s.x += Math.sin(rad(s.h)) * stepLen; s.y += Math.cos(rad(s.h)) * stepLen;
+        const target = bots.find(o => o.alive && (o !== s.o || s.age > 4) && dist(s.x, s.y, o.x, o.y) < R);
+        if (target) { if (s.k === 'gun') damage(target, 5, 'gun', s.o, s.x - Math.sin(rad(s.h)) * 30, s.y - Math.cos(rad(s.h)) * 30); else blast(s.x, s.y, s.o, target); gone = true; }
+        else if (hitsWall(s.x, s.y, 0)) { if (s.k === 'missile') blast(s.x, s.y, s.o, null); gone = true; }
+      }
+      if (gone) shots.splice(n, 1);
+    }
+    for (const b of bots) if (b.alive && b.hp <= 0) { b.alive = false; b.speed = 0; ev.push({k:'destroyed', r:b.i}); log(b, 'destroyed', true); }
+    snapshot();
+  }
+  return {arena:{w:W, h:H, walls:WALLS}, robots:defs.map(d => ({name:d.name, color:d.color})), frames, logs, seed};
+}
+
+if (typeof document === 'undefined') { // node smoke test
+  const rec = makeRecording(7);
+  console.log('ticks', rec.frames.length, 'alive', rec.frames.at(-1).bots.map(b => Math.round(b.hp)), 'log sizes', rec.logs.map(l => l.length));
+} else {
+
+// ======================= playback state =======================
+const params = new URLSearchParams(location.search);
+const rec = makeRecording(Number(params.get('seed')) || 2);
+const LAST = rec.frames.length - 1;
+const state = { t: Number(params.get('t')) || 0, playing: !params.has('t'), speed: 1, sel: Number(params.get('sel')) || 0 };
+const clockText = t => { const s = Math.floor(t / 30); return `tick ${Math.floor(t)} / ${LAST} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const logIndexAt = (i, tick) => { const l = rec.logs[i]; let lo = 0, hi = l.length; while (lo < hi) { const m = (lo + hi) >> 1; if (l[m].t <= tick) lo = m + 1; else hi = m; } return lo; }; // entries [0, lo) have happened
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+// ======================= drawing: (recording, time) -> picture =======================
+function drawBattle(cv, t, st) {
+  const dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
+  if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const sc = Math.min(cw / W, ch / H) * (st.fit || .97), ox = (cw - W * sc) / 2, oy = (ch - H * sc) / 2;
+  const X = x => ox + x * sc, Y = y => oy + (H - y) * sc, A = h => rad(h - 90);
+  cv._geom = {sc, ox, oy};
+  const fl = Math.min(LAST, Math.floor(t)), a = t - fl, f0 = rec.frames[fl], f1 = rec.frames[Math.min(LAST, fl + 1)];
+  c.fillStyle = st.page; c.fillRect(0, 0, cw, ch);
+  c.fillStyle = st.floor; c.fillRect(X(0), Y(H), W * sc, H * sc);
+  if (st.grid) { c.strokeStyle = st.grid; c.lineWidth = 1; c.fillStyle = st.gridText; c.font = '10px ui-monospace, Consolas, monospace';
+    for (let g = 0; g <= W; g += 100) { c.beginPath(); c.moveTo(X(g), Y(0)); c.lineTo(X(g), Y(H)); c.moveTo(X(0), Y(g)); c.lineTo(X(W), Y(g)); c.stroke(); if (st.gridText && g % 200 === 0) { c.fillText(g, X(g) + 3, Y(0) - 4); c.fillText(g, X(0) + 3, Y(g) - 4); } } }
+  c.strokeStyle = st.edge; c.lineWidth = 2; c.strokeRect(X(0), Y(H), W * sc, H * sc);
+  c.fillStyle = st.wall; for (const w of rec.arena.walls) c.fillRect(X(w.x), Y(w.y + w.h), w.w * sc, w.h * sc);
+
+  const pos = i => { const p = f0.bots[i], q = f1.bots[i]; return {x: p.x + (q.x - p.x) * a, y: p.y + (q.y - p.y) * a, h: p.h + diff(p.h, q.h) * a, t: p.t + diff(p.t, q.t) * a, hp: p.hp, alive: p.alive}; };
+
+  // trails
+  if (st.trails) for (let i = 0; i < rec.robots.length; i++) { if (!f0.bots[i].alive) continue; c.strokeStyle = rec.robots[i].color; c.globalAlpha = .25; c.lineWidth = 2; c.beginPath();
+    for (let k = Math.max(0, fl - 60); k <= fl; k += 3) { const p = rec.frames[k].bots[i]; k === Math.max(0, fl - 60) ? c.moveTo(X(p.x), Y(p.y)) : c.lineTo(X(p.x), Y(p.y)); } c.stroke(); c.globalAlpha = 1; }
+
+  // radar arcs
+  for (const e of f0.ev) { if (e.k !== 'scan' || !f0.bots[e.r].alive) continue; if (st.scans === 'selected' && e.r !== state.sel) continue;
+    const p = pos(e.r), col = rec.robots[e.r].color; c.beginPath(); c.moveTo(X(p.x), Y(p.y)); c.arc(X(p.x), Y(p.y), 600 * sc, A(e.h - e.w / 2), A(e.h + e.w / 2)); c.closePath();
+    if (st.scanFill) { c.globalAlpha = e.r === state.sel ? st.scanFill * 2 : st.scanFill; c.fillStyle = col; c.fill(); }
+    if (st.scanLine) { c.globalAlpha = e.r === state.sel ? .9 : .35; c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]); }
+    c.globalAlpha = 1; }
+
+  // shots
+  const next = new Map(f1.shots.map(s => [s.id, s]));
+  for (const s of f0.shots) { const n = next.get(s.id) || s, x = X(s.x + (n.x - s.x) * a), y = Y(s.y + (n.y - s.y) * a), dx = Math.sin(rad(s.h)), dy = -Math.cos(rad(s.h));
+    if (s.k === 'gun') { c.strokeStyle = st.bullet; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x - dx * 14 * sc, y - dy * 14 * sc); c.stroke(); }
+    else { c.strokeStyle = st.missileTail; c.lineWidth = 3; c.globalAlpha = .5; c.beginPath(); c.moveTo(x, y); c.lineTo(x - dx * 40 * sc, y - dy * 40 * sc); c.stroke(); c.globalAlpha = 1;
+      c.fillStyle = rec.robots[s.o].color; c.beginPath(); c.arc(x, y, Math.max(3, 6 * sc), 0, 7); c.fill(); c.strokeStyle = st.ink; c.lineWidth = 1; c.stroke(); } }
+
+  // blasts: look back a few frames so the picture depends only on t
+  for (let k = 0; k < 15 && fl - k >= 0; k++) for (const e of rec.frames[fl - k].ev) { if (e.k !== 'blast') continue; const p = (k + a) / 15;
+    c.globalAlpha = 1 - p; c.strokeStyle = st.blast; c.lineWidth = 3; c.beginPath(); c.arc(X(e.x), Y(e.y), (10 + 50 * p) * sc, 0, 7); c.stroke();
+    if (st.blastFill) { c.globalAlpha = (1 - p) * .35; c.fillStyle = st.blast; c.fill(); } c.globalAlpha = 1; }
+
+  // robots
+  for (let i = 0; i < rec.robots.length; i++) { const p = pos(i), col = rec.robots[i].color, x = X(p.x), y = Y(p.y), r = R * sc;
+    if (!p.alive) { c.strokeStyle = col; c.globalAlpha = .35; c.lineWidth = 2; c.beginPath(); c.moveTo(x - r * .7, y - r * .7); c.lineTo(x + r * .7, y + r * .7); c.moveTo(x + r * .7, y - r * .7); c.lineTo(x - r * .7, y + r * .7); c.stroke(); c.globalAlpha = 1; continue; }
+    let flash = false; for (let k = 0; k < 4 && fl - k >= 0; k++) if (rec.frames[fl - k].ev.some(e => e.k === 'hit' && e.r === i)) flash = true;
+    c.beginPath(); c.arc(x, y, r, 0, 7);
+    if (st.solid) { c.fillStyle = flash ? '#fff' : col; c.fill(); c.strokeStyle = st.ink; c.lineWidth = 1.5; c.stroke(); }
+    else { c.fillStyle = flash ? col : st.floor; c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke(); }
+    c.strokeStyle = st.solid ? st.ink : col; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(rad(p.h)) * r, y - Math.cos(rad(p.h)) * r); c.stroke(); // heading notch
+    c.strokeStyle = st.turret; c.lineWidth = Math.max(3, 5 * sc); c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(rad(p.t)) * r * 1.5, y - Math.cos(rad(p.t)) * r * 1.5); c.stroke(); c.lineCap = 'butt';
+    if (i === state.sel) { c.strokeStyle = st.select; c.lineWidth = 1.5; c.setLineDash([3, 3]); c.beginPath(); c.arc(x, y, r + 6, 0, 7); c.stroke(); c.setLineDash([]); }
+    if (st.labels) { c.font = '600 11px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = st.label; c.fillText(rec.robots[i].name, x, y - r - (st.labels === 'bar' ? 14 : 6));
+      if (st.labels === 'bar') { const bw = 44; c.fillStyle = st.barBack; c.fillRect(x - bw / 2, y - r - 10, bw, 4); c.fillStyle = p.hp > 50 ? '#3ddc84' : p.hp > 25 ? '#ffb454' : '#ff5252'; c.fillRect(x - bw / 2, y - r - 10, bw * p.hp / 100, 4); }
+      c.textAlign = 'left'; } }
+
+  // floating damage numbers
+  if (st.numbers) { c.font = '700 12px system-ui, sans-serif'; c.textAlign = 'center';
+    for (let k = 0; k < 24 && fl - k >= 0; k++) for (const e of rec.frames[fl - k].ev) { if (e.k !== 'hit') continue; const b = rec.frames[fl - k].bots[e.r], p = (k + a) / 24;
+      c.globalAlpha = 1 - p; c.fillStyle = e.w === 'missile' ? '#ffb454' : '#ffffff'; c.fillText('-' + Math.round(e.d), X(b.x) + 22, Y(b.y) - 10 - p * 26); } c.globalAlpha = 1; c.textAlign = 'left'; }
+}
+function pickRobot(cv, evt) { const g = cv._geom; if (!g) return -1; const rc = cv.getBoundingClientRect(), x = (evt.clientX - rc.left - g.ox) / g.sc, y = H - (evt.clientY - rc.top - g.oy) / g.sc, f = rec.frames[Math.min(LAST, Math.floor(state.t))];
+  let best = -1, bd = 45; f.bots.forEach((b, i) => { const d = dist(x, y, b.x, b.y); if (d < bd) { bd = d; best = i; } }); return best; }
+
+// ======================= shared transport widget =======================
+function transport(el) {
+  el.classList.add('transport');
+  el.innerHTML = `<button class="play" title="Space"></button>${[.5, 1, 2, 4, 8].map(s => `<button class="spd" data-s="${s}">${s}×</button>`).join('')}<input type="range" min="0" max="${LAST}" step="1"><span class="clock mono"></span>`;
+  const play = el.querySelector('.play'), range = el.querySelector('input'), clock = el.querySelector('.clock');
+  play.onclick = () => { if (state.t >= LAST) state.t = 0; state.playing = !state.playing; };
+  el.querySelectorAll('.spd').forEach(b => b.onclick = () => state.speed = Number(b.dataset.s));
+  range.oninput = () => { state.t = Number(range.value); };
+  return () => { play.textContent = state.playing ? '❚❚' : '▶'; range.value = Math.floor(state.t); clock.textContent = clockText(state.t); el.querySelectorAll('.spd').forEach(b => b.classList.toggle('on', Number(b.dataset.s) === state.speed)); };
+}
+const logLine = e => `<div class="${e.game ? 'game' : ''}"><span class="t mono">${e.t}</span>${e.game ? '⚠ ' : ''}${esc(e.text)}</div>`;
+
+// ======================= Variant A: Broadcast =======================
+function variantA(app) {
+  app.innerHTML = `<div class="A"><div class="stage"><canvas></canvas></div>
+    <div class="side"><h3>Robots</h3><div class="cards"></div><h3 class="lt"></h3><div class="log mono"></div></div>
+    <div class="bottom"><div class="marks"></div><div class="tp"></div></div></div>`;
+  const cv = app.querySelector('canvas'), cards = app.querySelector('.cards'), logEl = app.querySelector('.log'), lt = app.querySelector('.lt');
+  const tp = transport(app.querySelector('.tp'));
+  cv.onclick = e => { const i = pickRobot(cv, e); if (i >= 0) state.sel = i; };
+  cards.innerHTML = rec.robots.map((r, i) => `<div class="card" data-i="${i}"><div class="row"><b><span class="dot" style="background:${r.color}"></span>${r.name}</b><span class="hp mono"></span></div><div class="bar"><i style="background:${r.color}"></i></div><div class="row mono" style="margin-top:6px;opacity:.75"><span class="am"></span><span class="st"></span></div></div>`).join('');
+  cards.querySelectorAll('.card').forEach(c => c.onclick = () => state.sel = Number(c.dataset.i));
+  const marks = app.querySelector('.marks'); rec.frames.forEach((f, t) => f.ev.forEach(e => { if (e.k === 'destroyed') marks.insertAdjacentHTML('beforeend', `<i title="${rec.robots[e.r].name} destroyed" style="left:calc(${190 + (t / LAST) * 0}px + ${(t / LAST) * 100}% * 0);background:${rec.robots[e.r].color}" data-t="${t}"></i>`); }));
+  const placeMarks = () => { const range = app.querySelector('input[type=range]'), mr = marks.getBoundingClientRect(), rr = range.getBoundingClientRect(); marks.querySelectorAll('i').forEach(m => m.style.left = (rr.left - mr.left + 8 + (rr.width - 16) * Number(m.dataset.t) / LAST) + 'px'); };
+  const st = {page:'#0d1117', floor:'#131a23', edge:'#3a4a60', wall:'#3a4a60', grid:'#18212c', ink:'#0d1117', turret:'#e8eef5', bullet:'#ffffff', missileTail:'#ffb454', blast:'#ffb454', blastFill:true, solid:true, scanFill:.07, labels:'name', label:'#dbe2ea', select:'#ffffff'};
+  return (tickChanged) => { drawBattle(cv, state.t, st); tp(); placeMarks(); if (!tickChanged) return;
+    const f = rec.frames[Math.floor(state.t)];
+    cards.querySelectorAll('.card').forEach((c, i) => { const b = f.bots[i]; c.classList.toggle('sel', i === state.sel); c.classList.toggle('dead', !b.alive); c.querySelector('.hp').textContent = b.alive ? Math.round(b.hp) : 'destroyed'; c.querySelector('.bar i').style.width = b.hp + '%'; c.querySelector('.am').textContent = `gun ${b.gun} · missile ${b.mis}`; c.querySelector('.st').textContent = b.alive ? `${Math.abs(b.s).toFixed(1)} u/t` : ''; });
+    lt.textContent = `Log · ${rec.robots[state.sel].name}`; const n = logIndexAt(state.sel, Math.floor(state.t)); logEl.innerHTML = rec.logs[state.sel].slice(Math.max(0, n - 14), n).map(logLine).join(''); };
+}
+
+// ======================= Variant B: Debugger =======================
+function variantB(app) {
+  app.innerHTML = `<div class="B"><div class="top"><div class="tp"></div></div><div class="stage"><canvas></canvas></div>
+    <div class="panel"><div class="tabs"></div><table class="mono"></table><div class="budget"><div style="display:flex;justify-content:space-between;color:#5a6978"><span>Budget used this tick</span><span class="bv mono"></span></div><div class="bar"><i></i></div></div>
+    <div class="loghead">Log · click an entry to jump to its tick</div><div class="log mono"></div></div></div>`;
+  const cv = app.querySelector('canvas'), tabs = app.querySelector('.tabs'), table = app.querySelector('table'), logEl = app.querySelector('.log');
+  const tp = transport(app.querySelector('.tp'));
+  tabs.innerHTML = rec.robots.map((r, i) => `<button data-i="${i}" style="--c:${r.color}">${r.name}</button>`).join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => state.sel = Number(b.dataset.i));
+  cv.onclick = e => { const i = pickRobot(cv, e); if (i >= 0) state.sel = i; };
+  let shown = -1, lastN = -1;
+  logEl.onclick = e => { const d = e.target.closest('[data-t]'); if (d) { state.t = Number(d.dataset.t); state.playing = false; } };
+  const st = {page:'#f4f6f8', floor:'#ffffff', edge:'#2f4a6d', wall:'#9fb0c3', grid:'#e3eaf2', gridText:'#8a97a5', ink:'#1c2733', turret:'#1c2733', bullet:'#1c2733', missileTail:'#d9480f', blast:'#d9480f', solid:false, scans:'selected', scanFill:.06, scanLine:true, labels:'name', label:'#1c2733', select:'#1c2733', fit:.93};
+  return (tickChanged) => { drawBattle(cv, state.t, st); tp(); if (!tickChanged) return;
+    const tick = Math.floor(state.t), f = rec.frames[tick], b = f.bots[state.sel];
+    tabs.querySelectorAll('button').forEach((x, i) => { x.classList.toggle('sel', i === state.sel); x.classList.toggle('dead', !f.bots[i].alive); });
+    table.innerHTML = `<tr><td>position</td><td>${b.x.toFixed(0)}, ${b.y.toFixed(0)}</td><td>health</td><td>${Math.round(b.hp)}${b.alive ? '' : ' (destroyed)'}</td></tr><tr><td>heading</td><td>${b.h.toFixed(0)}°</td><td>gun</td><td>${b.gun} ammo, ${b.gr ? 'reload ' + b.gr : 'ready'}</td></tr><tr><td>turret</td><td>${b.t.toFixed(0)}°</td><td>missile</td><td>${b.mis} ammo, ${b.mr ? 'reload ' + b.mr : 'ready'}</td></tr><tr><td>speed</td><td>${b.s.toFixed(1)}</td><td></td><td></td></tr>`;
+    app.querySelector('.bv').textContent = b.alive ? b.budget + '%' : '-'; const bi = app.querySelector('.budget .bar i'); bi.style.width = (b.alive ? b.budget : 0) + '%'; bi.style.background = b.budget >= 100 ? '#d9480f' : '#2f6fed';
+    if (shown !== state.sel) { shown = state.sel; lastN = -1; logEl.innerHTML = rec.logs[shown].map(e => `<div data-t="${e.t}" class="future ${e.game ? 'game' : ''}"><span class="t">${e.t}</span>${e.game ? '⚠ ' : ''}${esc(e.text)}</div>`).join(''); }
+    const n = logIndexAt(shown, tick), rows = logEl.children;
+    if (n !== lastN) { for (let i = 0; i < rows.length; i++) { rows[i].classList.toggle('future', i >= n); rows[i].classList.toggle('now', i === n - 1); } lastN = n; if (n > 0) rows[n - 1].scrollIntoView({block: 'nearest'}); } };
+}
+
+// ======================= Variant C: Theatre =======================
+function variantC(app) {
+  app.innerHTML = `<div class="C"><canvas></canvas><div class="float tp"></div><div class="float feed"></div><div class="float pop" hidden></div><div class="float hint">Click a robot for its log</div></div>`;
+  const cv = app.querySelector('canvas'), feed = app.querySelector('.feed'), pop = app.querySelector('.pop');
+  const tp = transport(app.querySelector('.tp'));
+  let open = false;
+  cv.onclick = e => { const i = pickRobot(cv, e); if (i >= 0) { state.sel = i; open = true; } else open = false; };
+  pop.onclick = e => { if (e.target.classList.contains('x')) open = false; };
+  const story = []; rec.frames.forEach((f, t) => f.ev.forEach(e => { const n = i => `<b style="color:${rec.robots[i].color}">${rec.robots[i].name}</b>`;
+    if (e.k === 'fire' && e.w === 'missile') story.push({t, html: `${n(e.r)} launches a missile`});
+    if (e.k === 'hit' && e.w === 'missile') story.push({t, html: e.by === e.r ? `${n(e.r)} is caught in its own blast (-${Math.round(e.d)})` : `${n(e.by)}'s missile hits ${n(e.r)} (-${Math.round(e.d)})`});
+    if (e.k === 'destroyed') story.push({t, html: `💥 ${n(e.r)} is destroyed`}); }));
+  const st = {page:'#05070a', floor:'#0b1016', edge:'#2a3646', wall:'#2a3646', ink:'#05070a', turret:'#ffffff', bullet:'#ffffff', missileTail:'#ffb454', blast:'#ffb454', blastFill:true, solid:true, scanFill:.05, labels:'bar', label:'#eaf0f6', barBack:'#2a3646', select:'#ffffff', trails:true, numbers:true, fit:.84};
+  return (tickChanged) => { drawBattle(cv, state.t, st); tp(); if (!tickChanged) return;
+    const tick = Math.floor(state.t); let n = 0; while (n < story.length && story[n].t <= tick) n++;
+    feed.innerHTML = story.slice(Math.max(0, n - 6), n).map(s => `<div class="${tick - s.t > 150 ? 'old' : ''}"><span class="t mono">${s.t}</span>${s.html}</div>`).join('') || '<div class="old">The battle begins…</div>';
+    pop.hidden = !open; if (open) { const b = rec.frames[tick].bots[state.sel], r = rec.robots[state.sel], k = logIndexAt(state.sel, tick);
+      pop.innerHTML = `<h4><span style="color:${r.color}">${r.name}</span><button class="x">✕</button></h4><div class="mono">health ${Math.round(b.hp)} · gun ${b.gun} · missile ${b.mis} · budget ${b.alive ? b.budget + '%' : '-'}</div><div class="log mono">${rec.logs[state.sel].slice(Math.max(0, k - 9), k).map(logLine).join('') || 'No log entries yet'}</div>`; } };
+}
+
+// ======================= switcher and main loop =======================
+const VARIANTS = [['A', 'Broadcast', variantA], ['B', 'Debugger', variantB], ['C', 'Theatre', variantC]];
+let current = Math.max(0, VARIANTS.findIndex(v => v[0] === (params.get('variant') || 'A').toUpperCase())), update, lastTick = -1, lastSel = -1;
+function mount() { const [key, name, build] = VARIANTS[current]; update = build(document.getElementById('app')); lastTick = -1; document.getElementById('vlabel').textContent = `${key} (${name})`;
+  try { const u = new URL(location.href); u.searchParams.set('variant', key); history.replaceState(null, '', u); } catch (e) {} }
+const cycle = d => { current = (current + d + VARIANTS.length) % VARIANTS.length; mount(); };
+document.getElementById('prev').onclick = () => cycle(-1); document.getElementById('next').onclick = () => cycle(1);
+addEventListener('keydown', e => { if (e.target.matches('input, textarea, [contenteditable]') && e.key !== ' ') return;
+  if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1);
+  if (e.key === ' ') { e.preventDefault(); if (state.t >= LAST) state.t = 0; state.playing = !state.playing; }
+  if (e.key === ',') { state.playing = false; state.t = Math.max(0, Math.floor(state.t) - 1); } if (e.key === '.') { state.playing = false; state.t = Math.min(LAST, Math.floor(state.t) + 1); } });
+let prev = performance.now();
+function loop(now) { const dt = Math.min(.1, (now - prev) / 1000); prev = now;
+  if (state.playing) { state.t += dt * 30 * state.speed; if (state.t >= LAST) { state.t = LAST; state.playing = false; } }
+  const tick = Math.floor(state.t), changed = tick !== lastTick || state.sel !== lastSel; lastTick = tick; lastSel = state.sel;
+  update(changed); requestAnimationFrame(loop); }
+mount(); requestAnimationFrame(loop);
+}
+</script>
+</html>
