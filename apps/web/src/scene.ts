@@ -1,4 +1,4 @@
-import { angleBetween, distanceToObstacle, normaliseHeading, type Recording, type Wall } from "@battle-arena/engine";
+import { angleBetween, distanceToObstacle, normaliseHeading, type Recording, type Wall, type Weapon } from "@battle-arena/engine";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -9,6 +9,30 @@ export interface SceneRobot {
   heading: number;
   /** The compass heading the turret points along. */
   turretHeading: number;
+  health: number;
+  /** A destroyed robot stays in the scene, where it fell. */
+  destroyed: boolean;
+  /** How strongly the robot shows it has just been hit: 1 at the moment, fading to 0. */
+  flash: number;
+}
+
+/** A shot in flight. */
+export interface SceneProjectile {
+  weapon: Weapon;
+  x: number;
+  y: number;
+  /** The compass heading it flies along. */
+  heading: number;
+}
+
+/** A missile's blast, spreading and fading. */
+export interface SceneBlast {
+  x: number;
+  y: number;
+  /** How far the ring has spread. */
+  radius: number;
+  /** 1 as it begins, fading to 0. */
+  strength: number;
 }
 
 /** A scan being made, as its radar arc should be drawn. */
@@ -34,7 +58,13 @@ export interface Scene {
   robotRadius: number;
   robots: SceneRobot[];
   scans: SceneScan[];
+  projectiles: SceneProjectile[];
+  blasts: SceneBlast[];
 }
+
+/** How long a robot's flash lasts after a hit, and how long a blast takes to spread and fade, in ticks. */
+const FLASH_TICKS = 6;
+const BLAST_TICKS = 6;
 
 /** The widest step, in degrees, between the rays that trace a radar arc's outline. */
 const OUTLINE_STEP = 1;
@@ -51,6 +81,49 @@ export function sceneAt(recording: Recording, time: number): Scene {
   const part = t - tick;
   const from = frames[tick]!;
   const to = frames[Math.min(last, tick + 1)]!;
+  const { ruleset } = header;
+  /** The frames whose happenings may still show, most recent first: `ticks` of them, back from the current one. */
+  const recent = (ticks: number) => frames.slice(Math.max(0, tick - ticks + 1), tick + 1).reverse();
+
+  const projectiles: SceneProjectile[] = [];
+  if (part === 0) {
+    for (const { weapon, x, y, heading } of from.projectiles) projectiles.push({ weapon, x, y, heading });
+  } else {
+    const speed = (weapon: Weapon) => (weapon === "gun" ? ruleset.gunSpeed : ruleset.missileSpeed);
+    const flown = (weapon: Weapon) => speed(weapon) * part;
+    const along = (heading: number, distance: number) => ({
+      x: Math.sin((heading * Math.PI) / 180) * distance,
+      y: Math.cos((heading * Math.PI) / 180) * distance,
+    });
+    // A shot in flight at the end of this tick is on its way there: one fired this tick, from its robot's centre.
+    for (const { weapon, x, y, heading } of to.projectiles) {
+      const back = along(heading, speed(weapon) - flown(weapon));
+      projectiles.push({ weapon, x: x - back.x, y: y - back.y, heading });
+    }
+    // A shot that ends this tick flies until it reaches whatever it strikes: a robot, a blast point, a wall or the boundary.
+    for (const { id, weapon, x, y, heading } of from.projectiles) {
+      if (to.projectiles.some((other) => other.id === id)) continue;
+      const end = to.happened.find((h) => (h.type === "hit" || h.type === "blast") && h.projectile === id) as { x: number; y: number } | undefined;
+      const reach = end ? Math.hypot(end.x - x, end.y - y) : distanceToObstacle(header.arena, { x, y }, heading);
+      if (flown(weapon) >= reach) continue;
+      const on = along(heading, flown(weapon));
+      projectiles.push({ weapon, x: x + on.x, y: y + on.y, heading });
+    }
+  }
+
+  const blasts: SceneBlast[] = [];
+  for (const frame of recent(BLAST_TICKS)) {
+    for (const happening of frame.happened) {
+      if (happening.type !== "blast") continue;
+      const progress = (t - frame.tick) / BLAST_TICKS;
+      blasts.push({ x: happening.x, y: happening.y, radius: ruleset.blastRadius * progress, strength: 1 - progress });
+    }
+  }
+  /** How long ago, in ticks, a robot was last hurt; undefined if not lately. */
+  const sinceHurt = (robot: number) => {
+    const frame = recent(FLASH_TICKS).find((f) => f.happened.some((h) => h.type === "hit" && h.robot === robot && h.damage > 0));
+    return frame && t - frame.tick;
+  };
 
   return {
     arena: { width: header.arena.width, height: header.arena.height, walls: header.arena.walls },
@@ -64,6 +137,9 @@ export function sceneAt(recording: Recording, time: number): Scene {
         y: a.y + (b.y - a.y) * part,
         heading: normaliseHeading(a.heading + angleBetween(a.heading, b.heading) * part),
         turretHeading: normaliseHeading(a.turretHeading + angleBetween(a.turretHeading, b.turretHeading) * part),
+        health: a.health,
+        destroyed: a.health === 0,
+        flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
       };
     }),
     // The scans of the tick now under way. Each was made from where its robot stood as the tick began.
@@ -80,5 +156,7 @@ export function sceneAt(recording: Recording, time: number): Scene {
         }
         return { robot, x, y, heading, width, outline };
       }),
+    projectiles,
+    blasts,
   };
 }

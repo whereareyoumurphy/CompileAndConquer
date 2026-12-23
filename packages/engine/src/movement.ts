@@ -19,6 +19,23 @@ export interface Body {
  */
 const SLACK = 1e-9;
 
+/**
+ * The least a robot must travel in a tick, before it is stopped, to count as running into
+ * something. One already pressed against an obstacle and still pushing does not run into it again.
+ */
+const RUN_UP = 1e-6;
+
+/** A robot running into something. */
+export interface Collision {
+  /** The robot it happened to, by its place in the list of bodies. */
+  robot: number;
+  with: "wall" | "boundary" | "robot";
+  /** The other robot, by its place in the list, when it ran into one. */
+  other?: number;
+  /** The compass heading from the robot to what it ran into. */
+  bearing: number;
+}
+
 /** A robot's planned movement for one tick: from `x, y`, along `dx, dy`, as far as `travel` (0 to 1) of the way. */
 interface Plan {
   body: Body;
@@ -28,6 +45,10 @@ interface Plan {
   dy: number;
   travel: number;
   collided: boolean;
+  /** The wall or boundary side that cut the step short, and how far along the step it did. */
+  obstacle?: { at: number; with: "wall" | "boundary"; wall?: Wall; bearing?: number };
+  /** The robots it ran into, or that ran into it. */
+  met: Plan[];
 }
 
 /**
@@ -35,13 +56,19 @@ interface Plan {
  * a wall or another robot stops dead where they touch; in a robot-to-robot collision both
  * stop. All robots move at once, so the outcome does not depend on their order.
  */
-export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): void {
+export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collision[] {
   const radius = rules.robotRadius;
   const plans = bodies.map((body): Plan => {
     const radians = (body.heading * Math.PI) / 180;
-    const plan = { body, x: body.x, y: body.y, dx: Math.sin(radians) * body.speed, dy: Math.cos(radians) * body.speed, travel: 1, collided: false };
+    const plan: Plan = { body, x: body.x, y: body.y, dx: Math.sin(radians) * body.speed, dy: Math.cos(radians) * body.speed, travel: 1, collided: false, met: [] };
     if (body.speed !== 0) {
-      plan.travel = Math.min(1, travelToBoundary(plan, arena, radius), ...arena.walls.map((wall) => travelToWall(plan, wall, radius)));
+      const boundary = travelToBoundary(plan, arena, radius);
+      if (boundary.at < 1) plan.obstacle = { at: boundary.at, with: "boundary", bearing: boundary.bearing };
+      for (const wall of arena.walls) {
+        const at = travelToWall(plan, wall, radius);
+        if (at < (plan.obstacle?.at ?? 1)) plan.obstacle = { at, with: "wall", wall };
+      }
+      plan.travel = plan.obstacle?.at ?? 1;
       plan.collided = plan.travel < 1;
     }
     return plan;
@@ -62,6 +89,12 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): void {
       plan.travel = Math.min(plan.travel, earliest.at);
       plan.collided = true;
     }
+    // It is a collision for both if either was moving until they touched.
+    const { a, b, at } = earliest;
+    if (Math.max(Math.hypot(a.dx, a.dy) * Math.min(a.travel, at), Math.hypot(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP) {
+      a.met.push(b);
+      b.met.push(a);
+    }
   }
 
   const maxX = arena.width - radius;
@@ -71,20 +104,44 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): void {
     plan.body.y = Math.min(maxY, Math.max(radius, plan.y + plan.dy * plan.travel));
     if (plan.collided) plan.body.speed = 0;
   }
+
+  // What each robot ran into, now that everything is where it stopped.
+  const compass = (dx: number, dy: number) => {
+    const degrees = (Math.atan2(dx, dy) * 180) / Math.PI;
+    return degrees < 0 ? degrees + 360 : degrees;
+  };
+  const collisions: Collision[] = [];
+  plans.forEach((plan, robot) => {
+    const { body, obstacle } = plan;
+    // A wall or boundary ahead was not reached if a robot stopped this one first.
+    if (obstacle && plan.travel === obstacle.at && Math.hypot(plan.dx, plan.dy) * plan.travel > RUN_UP) {
+      if (obstacle.wall) {
+        const { x, y, width, height } = obstacle.wall;
+        const nearestX = Math.min(Math.max(body.x, x), x + width);
+        const nearestY = Math.min(Math.max(body.y, y), y + height);
+        collisions.push({ robot, with: "wall", bearing: compass(nearestX - body.x, nearestY - body.y) });
+      } else {
+        collisions.push({ robot, with: "boundary", bearing: obstacle.bearing! });
+      }
+    }
+    for (const other of new Set(plan.met)) {
+      collisions.push({ robot, with: "robot", other: plans.indexOf(other), bearing: compass(other.body.x - body.x, other.body.y - body.y) });
+    }
+  });
+  return collisions;
 }
 
-/** How much of its step a robot can make before its edge meets the boundary. */
-function travelToBoundary(plan: Plan, arena: Arena, radius: number): number {
+/** How much of its step a robot can make before its edge meets the boundary, and the compass heading to the side it meets. */
+function travelToBoundary(plan: Plan, arena: Arena, radius: number): { at: number; bearing: number } {
   const along = (position: number, step: number, min: number, max: number) => {
     const end = position + step;
     if (end > max + SLACK) return Math.max(0, (max - position) / step);
     if (end < min - SLACK) return Math.max(0, (min - position) / step);
     return 1;
   };
-  return Math.min(
-    along(plan.x, plan.dx, radius, arena.width - radius),
-    along(plan.y, plan.dy, radius, arena.height - radius),
-  );
+  const acrossAt = along(plan.x, plan.dx, radius, arena.width - radius);
+  const upAt = along(plan.y, plan.dy, radius, arena.height - radius);
+  return acrossAt <= upAt ? { at: acrossAt, bearing: plan.dx > 0 ? 90 : 270 } : { at: upAt, bearing: plan.dy > 0 ? 0 : 180 };
 }
 
 /** How much of its step a robot can make before its edge meets a wall; 1 if it does not. */

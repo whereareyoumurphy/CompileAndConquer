@@ -23,12 +23,6 @@ onTick(() => {
 });
 `;
 
-const pacer = `
-onTick(() => {
-  setSpeed(battle.tick % 240 < 150 ? 6 : -3);
-});
-`;
-
 /** Wanders, changing course at random and whenever it is stopped. */
 const drifter = `
 let moving = false;
@@ -61,7 +55,7 @@ onTick(() => {
 });
 `;
 
-/** Stands still, sweeps its radar round in slices, and keeps its turret on the nearest robot it finds. */
+/** Stands still, sweeps its radar round in slices, keeps its turret on the nearest robot it finds and shoots at it. */
 const lookout = `
 const SLICE = 30;
 let look = 0;
@@ -72,25 +66,52 @@ onTick(() => {
     look = (look + SLICE) % 360;
     return;
   }
-  look = seen.robots[0].bearing;
+  const target = seen.robots[0];
+  look = target.bearing;
   aimTo(look);
+  if (aimedAt(look, 4)) fire(target.distance < 250 ? "missile" : "gun");
 });
 `;
 
-/** Drives about looking where it is going, and turns away when the radar shows a wall or the boundary close ahead. */
+/** Drives about looking where it is going, turns away from walls and from hits, and shoots at any robot ahead. */
 const scout = `
+let dodge = 0;
+onHit((hit) => { dodge = hit.bearing + 90; });
+
 onTick(() => {
   const ahead = scan(robot.heading, 20);
   aimTo(robot.heading);
-  if (ahead.wallSeen && ahead.wallDistance < 120) turnBy(100);
+  if (ahead.robots.length > 0 && aimedAt(ahead.robots[0].bearing, 6)) fire("gun");
+  if (dodge) { turnTo(dodge); dodge = 0; }
+  else if (ahead.wallSeen && ahead.wallDistance < 120) turnBy(100);
   setSpeed(4);
+});
+`;
+
+/** Chases the nearest robot it can find and fires missiles when close: careless of its own blast. */
+const brawler = `
+let look = 0;
+
+onTick(() => {
+  const seen = scan(look, 45);
+  if (seen.robots.length === 0) {
+    look = (look + 45) % 360;
+    setSpeed(2);
+    return;
+  }
+  const target = seen.robots[0];
+  look = target.bearing;
+  turnTo(look);
+  aimTo(look);
+  setSpeed(target.distance > 80 ? 5 : 0);
+  if (aimedAt(look, 5)) fire(target.distance < 200 ? "missile" : "gun");
 });
 `;
 
 export const walkers: RobotEntry[] = [
   { name: "Bouncer", program: bouncer(137) },
   { name: "Circler", program: circler },
-  { name: "Pacer", program: pacer },
+  { name: "Brawler", program: brawler },
   { name: "Drifter", program: drifter },
   { name: "Homer", program: homer },
   { name: "Overrunner", program: overrunner },

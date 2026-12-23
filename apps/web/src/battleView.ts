@@ -23,6 +23,17 @@ const LOOK = {
   /** How strongly a radar arc and its edge show over the floor. */
   radarFill: 0.1,
   radarEdge: 0.35,
+  gunShot: "#ffe9a8",
+  /** The length of a gun shot's streak, in arena units. */
+  gunStreak: 14,
+  missile: "#ff8a5c",
+  /** A missile's dot and the tail behind it, in arena units. */
+  missileSize: 4,
+  missileTail: 16,
+  blast: "#ffb37a",
+  flash: "#ffffff",
+  /** How strongly a destroyed robot's cross shows. */
+  wreck: 0.35,
   /** How much of the canvas the arena fills. */
   fit: 0.97,
 };
@@ -108,11 +119,34 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         const x = X(robot.x);
         const y = Y(robot.y);
 
+        // A destroyed robot leaves a faint cross where it fell.
+        if (robot.destroyed) {
+          const arm = radius * 0.7;
+          c.globalAlpha = LOOK.wreck;
+          c.strokeStyle = colourOf(i);
+          c.lineWidth = 3;
+          c.beginPath();
+          c.moveTo(x - arm, y - arm);
+          c.lineTo(x + arm, y + arm);
+          c.moveTo(x + arm, y - arm);
+          c.lineTo(x - arm, y + arm);
+          c.stroke();
+          c.globalAlpha = 1;
+          return;
+        }
+
         // A solid coloured circle...
         c.beginPath();
         c.arc(x, y, radius, 0, Math.PI * 2);
         c.fillStyle = colourOf(i);
         c.fill();
+        // ...that flashes white when it is hit...
+        if (robot.flash > 0) {
+          c.globalAlpha = robot.flash;
+          c.fillStyle = LOOK.flash;
+          c.fill();
+          c.globalAlpha = 1;
+        }
         c.strokeStyle = LOOK.ink;
         c.lineWidth = 1.5;
         c.stroke();
@@ -138,6 +172,51 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.fillStyle = LOOK.label;
         c.fillText(robot.name, x, y - radius - 6);
       });
+
+      // Shots fly over the robots: a gun shot is a short streak, a missile a larger dot with a tail.
+      c.lineCap = "round";
+      for (const shot of scene.projectiles) {
+        const x = X(shot.x);
+        const y = Y(shot.y);
+        const back = (length: number) => [x - Math.sin(radians(shot.heading)) * length * scale, y + Math.cos(radians(shot.heading)) * length * scale] as const;
+        if (shot.weapon === "gun") {
+          c.strokeStyle = LOOK.gunShot;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(...back(LOOK.gunStreak));
+          c.stroke();
+        } else {
+          const tail = c.createLinearGradient(x, y, ...back(LOOK.missileTail));
+          tail.addColorStop(0, LOOK.missile);
+          tail.addColorStop(1, "transparent");
+          c.strokeStyle = tail;
+          c.lineWidth = Math.max(2, LOOK.missileSize * scale);
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(...back(LOOK.missileTail));
+          c.stroke();
+          c.fillStyle = LOOK.missile;
+          c.beginPath();
+          c.arc(x, y, Math.max(2.5, LOOK.missileSize * scale), 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      c.lineCap = "butt";
+
+      // A blast is a ring that spreads and fades.
+      for (const blast of scene.blasts) {
+        c.globalAlpha = blast.strength;
+        c.strokeStyle = LOOK.blast;
+        c.lineWidth = 1 + 3 * blast.strength;
+        c.beginPath();
+        c.arc(X(blast.x), Y(blast.y), blast.radius * scale, 0, Math.PI * 2);
+        c.stroke();
+        c.globalAlpha = 0.25 * blast.strength;
+        c.fillStyle = LOOK.blast;
+        c.fill();
+        c.globalAlpha = 1;
+      }
     },
   };
 }

@@ -21,6 +21,23 @@ export interface Ruleset {
   radarDistanceError: number;
   /** The most a scan misreports bearing at maximum range, as a fraction of its arc width. */
   radarBearingError: number;
+  /** The health every robot starts with. */
+  startHealth: number;
+  /** Units per tick. */
+  gunSpeed: number;
+  gunDamage: number;
+  /** Ticks from one shot to the next. */
+  gunReload: number;
+  gunAmmo: number;
+  /** Units per tick. */
+  missileSpeed: number;
+  /** Damage to a robot whose edge is at the centre of the blast. */
+  missileDamage: number;
+  /** Ticks from one shot to the next. */
+  missileReload: number;
+  missileAmmo: number;
+  /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
+  blastRadius: number;
   /** Least distance between two robots' starting positions. */
   startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -51,6 +68,16 @@ export const defaultRuleset: Ruleset = {
   radarRange: 600,
   radarDistanceError: 0.05,
   radarBearingError: 0.25,
+  startHealth: 100,
+  gunSpeed: 20,
+  gunDamage: 5,
+  gunReload: 10,
+  gunAmmo: 100,
+  missileSpeed: 8,
+  missileDamage: 25,
+  missileReload: 60,
+  missileAmmo: 8,
+  blastRadius: 40,
   startSeparation: 200,
   startClearance: 50,
   tickBudget: 5,

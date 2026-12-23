@@ -4,4 +4,5 @@ export * from "./arenaRules.ts";
 export * from "./battle.ts";
 export { distanceToObstacle, type Contact, type RobotContact } from "./radar.ts";
 export * from "./ruleset.ts";
+export type { Projectile, Weapon } from "./weapons.ts";
 export { loadSandbox, QUICKJS_VERSION, type LoadSandboxOptions, type Reply, type Sandbox, type ScanResult } from "./sandbox.ts";

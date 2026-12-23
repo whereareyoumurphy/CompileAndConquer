@@ -37,9 +37,9 @@ describe("start positions", () => {
     }
   });
 
-  it("are where the robots stand, at rest and with the turret aligned with the body, in the first frame", () => {
+  it("are where the robots stand, at rest, unharmed, fully armed and with the turret aligned with the body, in the first frame", () => {
     const { header, frames } = battle(eight, 0, 3);
-    expect(frames[0]!.robots).toEqual(header.robots.map(({ x, y, heading }) => ({ x, y, heading, turretHeading: heading, speed: 0 })));
+    expect(frames[0]!.robots).toEqual(header.robots.map(({ x, y, heading }) => ({ x, y, heading, turretHeading: heading, speed: 0, health: 100, gunAmmo: 100, missileAmmo: 8 })));
   });
 
   it("change with the seed, positions and headings both", () => {

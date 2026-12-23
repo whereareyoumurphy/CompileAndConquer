@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./BattleScreen.module.css";
 import { computeBattle, type BattleComputation } from "./computeBattle.ts";
+import { TICKS_PER_SECOND } from "./playback.ts";
 import { walkers } from "./walkers.ts";
 
-const TIME_LIMIT = 5400;
+/** The time limits on offer, in minutes; three is the default. */
+const TIME_LIMITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const DEFAULT_MINUTES = 3;
 
 type Phase =
   | { is: "computing"; tick: number }
@@ -16,15 +19,17 @@ type Phase =
 export function BattleScreen() {
   const [seed, setSeed] = useState(1);
   const [arenaName, setArenaName] = useState(systemArenas[0]!.name);
+  const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
+  const timeLimit = minutes * 60 * TICKS_PER_SECOND;
   const [phase, setPhase] = useState<Phase>({ is: "computing", tick: 0 });
   const computation = useRef<BattleComputation | null>(null);
 
-  // Each seed or arena is a new battle, computed in a worker; leaving one behind abandons it.
+  // Each seed, arena or time limit is a new battle, computed in a worker; leaving one behind abandons it.
   useEffect(() => {
     let current = true;
     setPhase({ is: "computing", tick: 0 });
     const arena = systemArenas.find((a) => a.name === arenaName)!;
-    const battle = computeBattle({ arena, robots: walkers, seed, timeLimit: TIME_LIMIT }, (tick) => {
+    const battle = computeBattle({ arena, robots: walkers, seed, timeLimit }, (tick) => {
       if (current) setPhase({ is: "computing", tick });
     });
     computation.current = battle;
@@ -36,7 +41,7 @@ export function BattleScreen() {
       current = false;
       battle.cancel();
     };
-  }, [seed, arenaName]);
+  }, [seed, arenaName, timeLimit]);
 
   const cancel = () => {
     computation.current?.cancel();
@@ -55,6 +60,18 @@ export function BattleScreen() {
       >
         {systemArenas.map((arena) => (
           <option key={arena.name}>{arena.name}</option>
+        ))}
+      </select>
+      <select
+        className={styles.button}
+        aria-label="Time limit"
+        value={minutes}
+        onChange={(event) => setMinutes(Number(event.target.value))}
+      >
+        {TIME_LIMITS.map((limit) => (
+          <option key={limit} value={limit}>
+            {limit} min
+          </option>
         ))}
       </select>
     </>
@@ -77,7 +94,7 @@ export function BattleScreen() {
         {phase.is === "computing" && (
           <>
             <p>Computing the battle…</p>
-            <progress className={styles.progress} max={TIME_LIMIT} value={phase.tick} aria-label="Battle computed" />
+            <progress className={styles.progress} max={timeLimit} value={phase.tick} aria-label="Battle computed" />
             <button type="button" className={styles.button} onClick={cancel}>
               Cancel
             </button>

@@ -4,9 +4,11 @@ import { validateArena } from "./arenaRules.ts";
 import { scan } from "./radar.ts";
 import { seededRandom, type Random } from "./random.ts";
 import { moveRobots } from "./movement.ts";
+import { rankRobots } from "./ranking.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
-import { refusedScan, startProgram, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
+import { refusedScan, startProgram, type ProgramEvent, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
+import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
   name: string;
@@ -31,6 +33,10 @@ export interface RobotState {
   turretHeading: number;
   /** Units per tick; negative in reverse. */
   speed: number;
+  /** Nothing left means the robot has been destroyed: it stays in the list where it fell. */
+  health: number;
+  gunAmmo: number;
+  missileAmmo: number;
 }
 
 /** A scan a robot made: where its radar looked, and how wide. It is made from where the robot stood as the tick began. */
@@ -43,13 +49,69 @@ export interface ScanHappening {
   width: number;
 }
 
+/** A robot running into a wall, the boundary or another robot. Each robot in a robot-to-robot collision has its own. */
+export interface CollisionHappening {
+  type: "collision";
+  robot: number;
+  with: "wall" | "boundary" | "robot";
+  /** The other robot, when it ran into one. */
+  other?: number;
+  /** The compass heading from the robot to what it ran into. */
+  bearing: number;
+}
+
+/** A robot firing a weapon. */
+export interface ShotHappening {
+  type: "shot";
+  robot: number;
+  weapon: Weapon;
+  /** The projectile that left the turret, as the frames' lists of projectiles name it. */
+  projectile: number;
+}
+
+/** A missile exploding. */
+export interface BlastHappening {
+  type: "blast";
+  /** The robot that fired the missile. */
+  robot: number;
+  projectile: number;
+  x: number;
+  y: number;
+}
+
+/** A gun shot striking a robot, or a blast catching one. */
+export interface HitHappening {
+  type: "hit";
+  /** The robot that was hit. */
+  robot: number;
+  /** The robot whose shot it was: the same robot, when it is caught in its own blast. */
+  by: number;
+  weapon: Weapon;
+  projectile: number;
+  /** The health it cost: nothing, if the robot had none left to lose. */
+  damage: number;
+  /** The compass heading, from the robot hit, that it came from. */
+  bearing: number;
+  /** Where the shot struck, or the centre of the blast. */
+  x: number;
+  y: number;
+}
+
+/** A robot being destroyed, at the end of the tick its health ran out. */
+export interface DestroyedHappening {
+  type: "destroyed";
+  robot: number;
+}
+
 /** One thing that happened in a tick. */
-export type Happening = ScanHappening;
+export type Happening = ScanHappening | CollisionHappening | ShotHappening | BlastHappening | HitHappening | DestroyedHappening;
 
 export interface Frame {
   tick: number;
   /** The state at the end of the tick. */
   robots: RobotState[];
+  /** Every shot in flight at the end of the tick. */
+  projectiles: Projectile[];
   /** What happened during the tick, in the order it happened. */
   happened: Happening[];
 }
@@ -66,11 +128,53 @@ export interface RecordingHeader {
   robots: { name: string; x: number; y: number; heading: number }[];
 }
 
+export interface WeaponStatistics {
+  /** Shots fired. */
+  fired: number;
+  /** Shots that damaged another robot. */
+  hit: number;
+}
+
+/** How one robot's battle went. */
+export interface RobotStatistics {
+  /** Damage done to other robots. Damage a robot does to itself is not counted. */
+  damageDealt: number;
+  /** Damage taken, from any robot's shots including its own. */
+  damageTaken: number;
+  /** Other robots whose last health one of its shots took. */
+  kills: number;
+  gun: WeaponStatistics;
+  missile: WeaponStatistics;
+  /** The tick it was destroyed in, or the length of the battle. */
+  ticksSurvived: number;
+}
+
+export interface BattleResult {
+  /** How the battle ended: a destruction left at most one robot standing, or time ran out. */
+  ended: "last-robot-standing" | "time-limit";
+  /** The battle's length in ticks. */
+  ticks: number;
+  /** Every robot with its place, best first. Robots that could not be separated share a place. */
+  ranking: { robot: number; place: number }[];
+  /** Each robot's statistics, by its place in the recording's list of robots. */
+  statistics: RobotStatistics[];
+}
+
 /** The complete record of a battle from which it can be watched again. */
 export interface Recording {
   header: RecordingHeader;
   /** The start (tick 0), then the full state at the end of every tick. */
   frames: Frame[];
+  result: BattleResult;
+}
+
+/** One of a robot's weapons. */
+interface WeaponState {
+  ammo: number;
+  /** Ticks until it can fire again. */
+  reload: number;
+  /** Whether the program has asked to fire it this tick. */
+  firing: boolean;
 }
 
 /** A robot in play: its state plus the standing orders its program has given. */
@@ -86,11 +190,20 @@ interface Robot {
   scanned: boolean;
   /** Where this robot's radar error comes from: a stream of its own, so no scan shifts another robot's. */
   radarRandom: Random;
+  gun: WeaponState;
+  missile: WeaponState;
+  /** The tick it was destroyed in; null while it stands. */
+  destroyedAt: number | null;
+  statistics: RobotStatistics;
+  /** What its program is to be told of at the start of its next turn. */
+  events: ProgramEvent[];
 }
 
 const ACCEPTED: Reply = { ok: true, reason: "", clamped: false };
 const CLAMPED: Reply = { ok: true, reason: "", clamped: true };
-const BAD_VALUE: Reply = { ok: false, reason: "bad-value", clamped: false };
+const refused = (reason: Reply["reason"]): Reply => ({ ok: false, reason, clamped: false });
+const BAD_VALUE = refused("bad-value");
+const WEAPONS = ["gun", "missile"] as const;
 
 export interface BattleOptions {
   /** Called after each tick is computed, with the number of ticks done so far. */
@@ -110,20 +223,32 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   }
   const random = seededRandom(setup.seed);
   const starts = startPositions(setup.robots.length, arena, rules, random);
-  const robots: Robot[] = starts.map((start, i) => ({
-    name: setup.robots[i]!.name,
+  const robots: Robot[] = starts.map((start, i) => {
     // The turret starts aligned with the body.
-    state: { ...start, turretHeading: start.heading, speed: 0 },
-    readings: { ...start, turretHeading: start.heading, speed: 0 },
-    targetHeading: start.heading,
-    targetTurretHeading: start.heading,
-    targetSpeed: 0,
-    scanned: false,
-    radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
-  }));
+    const state = { ...start, turretHeading: start.heading, speed: 0, health: rules.startHealth, gunAmmo: rules.gunAmmo, missileAmmo: rules.missileAmmo };
+    return {
+      name: setup.robots[i]!.name,
+      state,
+      readings: { ...state },
+      targetHeading: start.heading,
+      targetTurretHeading: start.heading,
+      targetSpeed: 0,
+      scanned: false,
+      radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
+      gun: { ammo: rules.gunAmmo, reload: 0, firing: false },
+      missile: { ammo: rules.missileAmmo, reload: 0, firing: false },
+      destroyedAt: null,
+      statistics: { damageDealt: 0, damageTaken: 0, kills: 0, gun: { fired: 0, hit: 0 }, missile: { fired: 0, hit: 0 }, ticksSurvived: 0 },
+      events: [],
+    };
+  });
+  const standing = () => robots.filter((robot) => robot.destroyedAt === null);
   const programs: ProgramInstance[] = [];
+  let projectiles: Projectile[] = [];
+  let nextProjectile = 1;
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
+  const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings, gunReload: robot.gun.reload, missileReload: robot.missile.reload });
 
   try {
     robots.forEach((robot, i) => {
@@ -135,7 +260,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           rules,
           // Each robot draws from its own stream, so one program's use of random never shifts another's.
           random: seededRandom(Math.floor(random() * 2 ** 32)),
-          start: { tick: 0, ...robot.readings },
+          start: readingsOf(robot, 0),
           act(action, value) {
             if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
             if (action === "setSpeed") {
@@ -150,6 +275,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             else robot.targetTurretHeading = normaliseHeading(robot.readings.turretHeading + value);
             return ACCEPTED;
           },
+          fire(name) {
+            if (name !== "gun" && name !== "missile") return BAD_VALUE;
+            const weapon = robot[name];
+            if (weapon.ammo === 0) return refused("no-ammo");
+            if (weapon.reload > 0 || weapon.firing) return refused("reloading");
+            // The shot leaves later in the tick, once the turret has turned and the robot has moved.
+            weapon.firing = true;
+            return ACCEPTED;
+          },
           scan(heading, width) {
             if (heading === undefined || !Number.isFinite(heading) || width === undefined || Number.isNaN(width)) {
               return refusedScan("bad-value");
@@ -159,16 +293,24 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             const arc = Math.min(rules.radarArcMax, Math.max(rules.radarArcMin, width));
             // A scan is answered at once, from the snapshot every program sees this tick.
             const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
-            const others = robots.filter((other) => other !== robot).map((other) => ({ name: other.name, ...other.readings }));
+            const others = standing().filter((other) => other !== robot).map((other) => ({ name: other.name, ...other.readings }));
+            // Gun shots are invisible to radar, and a robot's radar ignores its own missiles.
+            const missiles = projectiles.filter((projectile) => projectile.weapon === "missile" && projectile.owner !== i);
             happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
-            return { ok: true, reason: "", clamped: arc !== width, ...scan(look, others, arena, rules, robot.radarRandom) };
+            return { ok: true, reason: "", clamped: arc !== width, ...scan(look, others, missiles, arena, rules, robot.radarRandom) };
           },
         }),
       );
     });
-    const snapshot = (tick: number): Frame => ({ tick, robots: robots.map((r) => ({ ...r.state })), happened });
+    const snapshot = (tick: number): Frame => ({
+      tick,
+      robots: robots.map((r) => ({ ...r.state })),
+      projectiles: projectiles.map((p) => ({ ...p })),
+      happened,
+    });
 
     const frames = [snapshot(0)];
+    let ended: BattleResult["ended"] = "time-limit";
     for (let tick = 1; tick <= setup.timeLimit; tick++) {
       happened = [];
       // 1. Every program runs against the same snapshot: the state at the end of the previous tick.
@@ -177,7 +319,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         robot.scanned = false;
       }
       robots.forEach((robot, i) => {
-        const running = programs[i]!.runTick({ tick, ...robot.readings });
+        if (robot.destroyedAt !== null) return;
+        const running = programs[i]!.runTick(readingsOf(robot, tick), robot.events);
+        robot.events = [];
         // An idle robot has no orders: it brakes to a halt and stops turning and aiming.
         if (!running) {
           robot.targetSpeed = 0;
@@ -185,21 +329,115 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           robot.targetTurretHeading = robot.state.turretHeading;
         }
       });
+      const inPlay = robots.map((robot, i) => ({ robot, i })).filter(({ robot }) => robot.destroyedAt === null);
 
       // 2. Bodies and turrets turn, each towards its own compass heading.
-      for (const { state, targetHeading, targetTurretHeading } of robots) {
-        state.heading = turnTowards(state.heading, targetHeading, rules.bodyTurnRate);
-        state.turretHeading = turnTowards(state.turretHeading, targetTurretHeading, rules.turretTurnRate);
+      for (const { robot } of inPlay) {
+        const { state } = robot;
+        state.heading = turnTowards(state.heading, robot.targetHeading, rules.bodyTurnRate);
+        state.turretHeading = turnTowards(state.turretHeading, robot.targetTurretHeading, rules.turretTurnRate);
       }
 
       // 3. Speeds change, robots move, collisions are resolved.
-      for (const robot of robots) robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
-      moveRobots(robots.map((robot) => robot.state), arena, rules);
+      for (const { robot } of inPlay) robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
+      for (const collision of moveRobots(inPlay.map(({ robot }) => robot.state), arena, rules)) {
+        const { other, bearing } = collision;
+        const robot = inPlay[collision.robot]!.i;
+        if (other === undefined) happened.push({ type: "collision", robot, with: collision.with, bearing });
+        else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
+      }
+
+      // 4. Weapons reload, and shots fired this tick leave the turret.
+      for (const { robot, i } of inPlay) {
+        for (const name of WEAPONS) {
+          const weapon = robot[name];
+          if (weapon.reload > 0) weapon.reload--;
+          if (!weapon.firing) continue;
+          weapon.firing = false;
+          weapon.ammo--;
+          // The tick it fires in is the first of its reload.
+          weapon.reload = (name === "gun" ? rules.gunReload : rules.missileReload) - 1;
+          robot.statistics[name].fired++;
+          const projectile = { id: nextProjectile++, weapon: name, owner: i, x: robot.state.x, y: robot.state.y, heading: robot.state.turretHeading };
+          projectiles.push(projectile);
+          happened.push({ type: "shot", robot: i, weapon: name, projectile: projectile.id });
+        }
+        robot.state.gunAmmo = robot.gun.ammo;
+        robot.state.missileAmmo = robot.missile.ammo;
+      }
+
+      // 5. Projectiles move; hits and blasts apply damage. A destroyed robot's shots fly on.
+      const flight = flyProjectiles(projectiles, robots.map((robot) => robot.state), arena, rules);
+      projectiles = flight.flying;
+      /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
+      const landed = new Set<number>();
+      const applyHit = (hit: Hit) => {
+        const target = robots[hit.robot]!;
+        const owner = robots[hit.owner]!;
+        const damage = Math.min(hit.damage, target.state.health);
+        target.state.health -= damage;
+        happened.push({ type: "hit", robot: hit.robot, by: hit.owner, weapon: hit.weapon, projectile: hit.projectile, damage, bearing: hit.bearing, x: hit.x, y: hit.y });
+        if (damage === 0) return;
+        target.statistics.damageTaken += damage;
+        // What a robot does to itself is damage taken, and nothing else.
+        if (owner === target) return;
+        owner.statistics.damageDealt += damage;
+        if (!landed.has(hit.projectile)) owner.statistics[hit.weapon].hit++;
+        landed.add(hit.projectile);
+        if (target.state.health === 0) owner.statistics.kills++;
+      };
+      // In the order the shots were fired; a blast comes before the hits it causes.
+      const blasts = new Map(flight.blasts.map((blast) => [blast.projectile, blast]));
+      let last: number | undefined;
+      for (const hit of flight.hits) {
+        const blast = blasts.get(hit.projectile);
+        if (blast && hit.projectile !== last) happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
+        blasts.delete(hit.projectile);
+        last = hit.projectile;
+        applyHit(hit);
+      }
+      // Blasts that caught nothing.
+      for (const blast of blasts.values()) happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
+
+      // 6. Robots at zero health are destroyed, all at once. Their programs stop there.
+      const fallen = inPlay.filter(({ robot }) => robot.state.health === 0);
+      for (const { robot, i } of fallen) {
+        robot.destroyedAt = tick;
+        robot.state.speed = 0;
+        programs[i]!.dispose();
+        happened.push({ type: "destroyed", robot: i });
+      }
+
+      // The robots still standing are told next tick what happened to them and because of them, in order.
+      const tell = (robot: number, event: ProgramEvent) => {
+        if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
+      };
+      for (const happening of happened) {
+        if (happening.type === "collision") {
+          tell(happening.robot, { type: "collide", event: { with: happening.with, bearing: happening.bearing } });
+        } else if (happening.type === "hit" && happening.damage > 0) {
+          const { weapon, damage, bearing } = happening;
+          tell(happening.robot, { type: "hit", event: { weapon, damage, bearing } });
+          // A shot lands when it damages another robot: being caught in its own blast is only a hit.
+          if (happening.by !== happening.robot) tell(happening.by, { type: "shotLanded", event: { weapon, target: robots[happening.robot]!.name, damage } });
+        } else if (happening.type === "destroyed") {
+          robots.forEach((_, i) => tell(i, { type: "robotDestroyed", event: { name: robots[happening.robot]!.name } }));
+        }
+      }
 
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
+
+      // 7. The battle ends when a destruction leaves no more than one robot standing.
+      if (fallen.length > 0 && standing().length <= 1) {
+        ended = "last-robot-standing";
+        break;
+      }
     }
 
+    const ticks = frames.length - 1;
+    for (const robot of robots) robot.statistics.ticksSurvived = robot.destroyedAt ?? ticks;
+    const places = rankRobots(robots.map((robot) => ({ destroyedAt: robot.destroyedAt, health: robot.state.health, damageDealt: robot.statistics.damageDealt })));
     return {
       header: {
         formatVersion: 1,
@@ -211,6 +449,12 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         robots: robots.map((r, i) => ({ name: r.name, ...starts[i]! })),
       },
       frames,
+      result: {
+        ended,
+        ticks,
+        ranking: places.map((place, robot) => ({ robot, place })).sort((a, b) => a.place - b.place || a.robot - b.robot),
+        statistics: robots.map((robot) => robot.statistics),
+      },
     };
   } finally {
     for (const program of programs) program.dispose();

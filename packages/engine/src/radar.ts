@@ -29,7 +29,7 @@ export interface Findings {
   wallDistance: number;
   /** Nearest first. */
   robots: RobotContact[];
-  /** Nearest first. Always empty until there are missiles to find. */
+  /** Nearest first. */
   missiles: Contact[];
 }
 
@@ -40,33 +40,42 @@ export interface Findings {
 export function scan(
   look: Look,
   others: { name: string; x: number; y: number }[],
+  missiles: { x: number; y: number }[],
   arena: Arena,
   rules: Ruleset,
   random: Random,
 ): Findings {
-  const robots: RobotContact[] = [];
-  for (const other of others) {
-    const dx = other.x - look.x;
-    const dy = other.y - look.y;
+  /** What the radar reports of something at a point: nothing if it is out of the arc, out of range or behind a wall. */
+  const contact = (point: { x: number; y: number }): Contact | undefined => {
+    const dx = point.x - look.x;
+    const dy = point.y - look.y;
     const distance = Math.hypot(dx, dy);
     const bearing = normaliseHeading((Math.atan2(dx, dy) * 180) / Math.PI);
     // A robot is in the arc when its centre is.
-    if (distance > rules.radarRange || Math.abs(angleBetween(look.heading, bearing)) > look.width / 2) continue;
-    // Walls block the radar: a robot is hidden if one crosses the straight line to its centre.
-    if (arena.walls.some((wall) => distanceToWall(look, dx / distance, dy / distance, wall) < distance)) continue;
+    if (distance > rules.radarRange || Math.abs(angleBetween(look.heading, bearing)) > look.width / 2) return undefined;
+    // Walls block the radar: a thing is hidden if one crosses the straight line to it.
+    if (distance > 0 && arena.walls.some((wall) => distanceToWall(look, dx / distance, dy / distance, wall) < distance)) return undefined;
     // The error is nothing at point-blank and grows steadily to its most at maximum range.
     const growth = distance / rules.radarRange;
     const distanceError = (random() * 2 - 1) * rules.radarDistanceError * growth;
     const bearingError = (random() * 2 - 1) * rules.radarBearingError * growth;
-    robots.push({
-      name: other.name,
-      bearing: normaliseHeading(bearing + look.width * bearingError),
-      distance: distance * (1 + distanceError),
-    });
+    return { bearing: normaliseHeading(bearing + look.width * bearingError), distance: distance * (1 + distanceError) };
+  };
+  const nearestFirst = (a: Contact, b: Contact) => a.distance - b.distance;
+
+  const robots: RobotContact[] = [];
+  for (const other of others) {
+    const found = contact(other);
+    if (found) robots.push({ name: other.name, ...found });
   }
-  robots.sort((a, b) => a.distance - b.distance);
+  const seenMissiles = missiles.map(contact).filter((found) => found !== undefined);
   const obstacle = distanceToObstacle(arena, look, look.heading);
-  return { wallSeen: obstacle <= rules.radarRange, wallDistance: Math.min(obstacle, rules.radarRange), robots, missiles: [] };
+  return {
+    wallSeen: obstacle <= rules.radarRange,
+    wallDistance: Math.min(obstacle, rules.radarRange),
+    robots: robots.sort(nearestFirst),
+    missiles: seenMissiles.sort(nearestFirst),
+  };
 }
 
 /** How far it is from a point inside an arena, along a compass heading, to the nearest wall or the boundary. */
