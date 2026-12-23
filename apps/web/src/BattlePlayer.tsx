@@ -180,9 +180,18 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     </label>
   );
 
-  const downloadLog = (
-    <button type="button" className={styles.smallButton} disabled={!privatePart} onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}>
-      Download log
+  // Why the selected robot has no log to show or to download, or null when it has one.
+  const noLog = log.length > 0 ? null : privatePart ? "Nothing was logged in this battle." : "This recording does not include this robot's log.";
+  // An empty log would download as an empty file, which looks like something gone wrong: the button is not offered.
+  const downloadLog = (label: string, className: string | undefined) => (
+    <button
+      type="button"
+      className={className}
+      disabled={noLog !== null}
+      title={noLog ?? undefined}
+      onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}
+    >
+      {label}
     </button>
   );
 
@@ -251,9 +260,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
                 ↺ Watch again
               </button>
               {resultChoices}
-              <button type="button" className={styles.button} disabled={!privatePart} onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}>
-                Download {robots[selected]!.name}'s log
-              </button>
+              {downloadLog(`Download ${robots[selected]!.name}'s log`, styles.button)}
             </div>
           </section>
         )}
@@ -309,12 +316,10 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
         </dl>
         <div className={styles.panelHead}>
           <span>Log · click an entry to jump to its tick and its line</span>
-          {downloadLog}
+          {downloadLog("Download log", styles.smallButton)}
         </div>
-        {log.length === 0 ? (
-          <p className={styles.logEmpty}>
-            {privatePart ? "Nothing was logged in this battle." : "This recording does not include this robot's log."}
-          </p>
+        {noLog !== null ? (
+          <p className={styles.logEmpty}>{noLog}</p>
         ) : (
           logList
         )}
