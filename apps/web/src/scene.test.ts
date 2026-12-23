@@ -8,6 +8,7 @@ const recording: Recording = {
   header: {
     formatVersion: 1,
     ruleset: defaultRuleset,
+    quickjsVersion: "none: written by hand",
     arena: openField,
     seed: 1,
     timeLimit: 3,

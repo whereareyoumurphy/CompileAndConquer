@@ -2,32 +2,13 @@ import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Arena } from "./arena.ts";
 import { seededRandom } from "./random.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
+import { startProgram, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
-
-/** What a tick handler is given: its robot's readings and the actions it may request. */
-export interface Controls {
-  /** Readings of the robot as it stood at the end of the previous tick. */
-  readonly robot: Readonly<RobotState> & { readonly name: string };
-  readonly battle: {
-    /** The tick now being played; the first is 1. */
-    readonly tick: number;
-    readonly arenaWidth: number;
-    readonly arenaHeight: number;
-  };
-  /** Set the target speed in units per tick, negative to reverse. Beyond a top speed it is capped. */
-  setSpeed(speed: number): void;
-  /** Turn the body to a compass heading, the shortest way round. Stays in force until changed. */
-  turnTo(heading: number): void;
-  /** Turn the body by a number of degrees (clockwise positive) from where it points now. */
-  turnBy(degrees: number): void;
-}
-
-/** The part of a program the game runs once every tick. */
-export type TickHandler = (controls: Controls) => void;
 
 export interface RobotEntry {
   name: string;
-  onTick: TickHandler;
+  /** The robot's program, as JavaScript text. */
+  program: string;
 }
 
 export interface BattleSetup {
@@ -55,6 +36,8 @@ export interface Frame {
 export interface RecordingHeader {
   formatVersion: 1;
   ruleset: Ruleset;
+  /** The QuickJS build the programs ran in. */
+  quickjsVersion: string;
   arena: Arena;
   seed: number;
   timeLimit: number;
@@ -72,70 +55,108 @@ export interface Recording {
 /** A robot in play: its state plus the standing orders its program has given. */
 interface Robot {
   name: string;
-  onTick: TickHandler;
   state: RobotState;
+  /** What the program reads this tick: the state at the end of the previous tick. */
+  readings: RobotState;
   targetHeading: number;
   targetSpeed: number;
 }
 
-export function runBattle(setup: BattleSetup): Recording {
+const ACCEPTED: Reply = { ok: true, reason: "", clamped: false };
+const CLAMPED: Reply = { ok: true, reason: "", clamped: true };
+const BAD_VALUE: Reply = { ok: false, reason: "bad-value", clamped: false };
+
+export interface BattleOptions {
+  /** Called after each tick is computed, with the number of ticks done so far. */
+  onProgress?: (tick: number) => void;
+}
+
+/**
+ * Computes a whole battle. The same programs, arena, seed and ruleset always give the
+ * same recording; wall-clock time never changes the result.
+ */
+export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleOptions = {}): Recording {
   const rules = defaultRuleset;
   const { arena } = setup;
   const random = seededRandom(setup.seed);
   const starts = startPositions(setup.robots.length, arena, rules, random);
-  const robots: Robot[] = setup.robots.map((entry, i) => ({
-    name: entry.name,
-    onTick: entry.onTick,
-    state: { ...starts[i]!, speed: 0 },
-    targetHeading: starts[i]!.heading,
+  const robots: Robot[] = starts.map((start, i) => ({
+    name: setup.robots[i]!.name,
+    state: { ...start, speed: 0 },
+    readings: { ...start, speed: 0 },
+    targetHeading: start.heading,
     targetSpeed: 0,
   }));
-  const snapshot = (tick: number): Frame => ({ tick, robots: robots.map((r) => ({ ...r.state })) });
+  const programs: ProgramInstance[] = [];
 
-  const frames = [snapshot(0)];
-  for (let tick = 1; tick <= setup.timeLimit; tick++) {
-    // 1. Every program runs against the same snapshot: the state at the end of the previous tick.
-    const previous = frames[tick - 1]!;
+  try {
     robots.forEach((robot, i) => {
-      const readings = Object.freeze({ ...previous.robots[i]!, name: robot.name });
-      robot.onTick({
-        robot: readings,
-        battle: { tick, arenaWidth: arena.width, arenaHeight: arena.height },
-        setSpeed: (speed) => {
-          robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, speed));
-        },
-        turnTo: (heading) => {
-          robot.targetHeading = normaliseHeading(heading);
-        },
-        turnBy: (degrees) => {
-          robot.targetHeading = normaliseHeading(readings.heading + degrees);
-        },
-      });
+      programs.push(
+        startProgram(sandbox, setup.robots[i]!.program, {
+          name: robot.name,
+          arenaWidth: arena.width,
+          arenaHeight: arena.height,
+          rules,
+          // Each robot draws from its own stream, so one program's use of random never shifts another's.
+          random: seededRandom(Math.floor(random() * 2 ** 32)),
+          start: { tick: 0, ...robot.readings },
+          act(action, value) {
+            if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
+            if (action === "setSpeed") {
+              robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, value));
+              return robot.targetSpeed === value ? ACCEPTED : CLAMPED;
+            }
+            if (!Number.isFinite(value)) return BAD_VALUE;
+            // A turn-by becomes a fixed target heading when it is requested.
+            robot.targetHeading = normaliseHeading(action === "turnTo" ? value : robot.readings.heading + value);
+            return ACCEPTED;
+          },
+        }),
+      );
     });
+    const snapshot = (tick: number): Frame => ({ tick, robots: robots.map((r) => ({ ...r.state })) });
 
-    // 2. Bodies turn.
-    for (const robot of robots) turnBody(robot, rules);
+    const frames = [snapshot(0)];
+    for (let tick = 1; tick <= setup.timeLimit; tick++) {
+      // 1. Every program runs against the same snapshot: the state at the end of the previous tick.
+      for (const robot of robots) robot.readings = { ...robot.state };
+      robots.forEach((robot, i) => {
+        const running = programs[i]!.runTick({ tick, ...robot.readings });
+        // An idle robot has no orders: it brakes to a halt and stops turning.
+        if (!running) {
+          robot.targetSpeed = 0;
+          robot.targetHeading = robot.state.heading;
+        }
+      });
 
-    // 3. Speeds change, robots move, collisions are resolved.
-    for (const robot of robots) {
-      robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
-      move(robot, arena, rules);
+      // 2. Bodies turn.
+      for (const robot of robots) turnBody(robot, rules);
+
+      // 3. Speeds change, robots move, collisions are resolved.
+      for (const robot of robots) {
+        robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
+        move(robot, arena, rules);
+      }
+
+      frames.push(snapshot(tick));
+      options.onProgress?.(tick);
     }
 
-    frames.push(snapshot(tick));
+    return {
+      header: {
+        formatVersion: 1,
+        ruleset: rules,
+        quickjsVersion: sandbox.quickjsVersion,
+        arena,
+        seed: setup.seed,
+        timeLimit: setup.timeLimit,
+        robots: robots.map((r, i) => ({ name: r.name, ...starts[i]! })),
+      },
+      frames,
+    };
+  } finally {
+    for (const program of programs) program.dispose();
   }
-
-  return {
-    header: {
-      formatVersion: 1,
-      ruleset: rules,
-      arena,
-      seed: setup.seed,
-      timeLimit: setup.timeLimit,
-      robots: robots.map((r, i) => ({ name: r.name, ...starts[i]! })),
-    },
-    frames,
-  };
 }
 
 function turnBody(robot: Robot, rules: Ruleset): void {

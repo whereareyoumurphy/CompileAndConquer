@@ -1,68 +1,86 @@
-import { openField, runBattle } from "@battle-arena/engine";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { openField, type Recording } from "@battle-arena/engine";
+import { useEffect, useRef, useState } from "react";
+import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./BattleScreen.module.css";
-import { createBattleView } from "./battleView.ts";
-import { createPlayback, TICKS_PER_SECOND } from "./playback.ts";
+import { computeBattle, type BattleComputation } from "./computeBattle.ts";
 import { walkers } from "./walkers.ts";
 
 const TIME_LIMIT = 5400;
 
-function clockText(time: number, lastTick: number): string {
-  const seconds = Math.floor(time / TICKS_PER_SECOND);
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
-}
+type Phase =
+  | { is: "computing"; tick: number }
+  | { is: "watching"; recording: Recording }
+  | { is: "cancelled" }
+  | { is: "failed"; message: string };
 
 export function BattleScreen() {
   const [seed, setSeed] = useState(1);
-  const recording = useMemo(
-    () => runBattle({ arena: openField, robots: walkers(), seed, timeLimit: TIME_LIMIT }),
-    [seed],
-  );
-  const lastTick = recording.frames.length - 1;
-  const playback = useMemo(() => createPlayback(lastTick), [recording, lastTick]);
+  const [phase, setPhase] = useState<Phase>({ is: "computing", tick: 0 });
+  const computation = useRef<BattleComputation | null>(null);
 
-  // React only knows whether the battle is playing, for the button. The moving picture
-  // and the clock are drawn straight to the page on every animation frame.
-  const [playing, setPlaying] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const clockRef = useRef<HTMLSpanElement>(null);
-
+  // Each seed is a new battle, computed in a worker; leaving one behind abandons it.
   useEffect(() => {
-    const view = createBattleView(canvasRef.current!);
-    playback.play();
-    let previous = performance.now();
-    let request = requestAnimationFrame(function loop(now) {
-      // A tab left in the background must not leap ahead when it comes back.
-      playback.advance(Math.min(100, now - previous));
-      previous = now;
-      view.draw(recording, playback.time);
-      clockRef.current!.textContent = clockText(playback.time, lastTick);
-      setPlaying(playback.playing);
-      request = requestAnimationFrame(loop);
+    let current = true;
+    setPhase({ is: "computing", tick: 0 });
+    const battle = computeBattle({ arena: openField, robots: walkers, seed, timeLimit: TIME_LIMIT }, (tick) => {
+      if (current) setPhase({ is: "computing", tick });
     });
-    return () => cancelAnimationFrame(request);
-  }, [recording, playback, lastTick]);
+    computation.current = battle;
+    battle.recording.then(
+      (recording) => current && setPhase({ is: "watching", recording }),
+      (error: Error) => current && setPhase({ is: "failed", message: error.message }),
+    );
+    return () => {
+      current = false;
+      battle.cancel();
+    };
+  }, [seed]);
+
+  const cancel = () => {
+    computation.current?.cancel();
+    setPhase({ is: "cancelled" });
+  };
+  const newBattle = (
+    <button type="button" className={styles.button} onClick={() => setSeed((s) => s + 1)}>
+      New battle
+    </button>
+  );
+
+  if (phase.is === "watching") {
+    return (
+      <main className={styles.screen}>
+        <BattlePlayer recording={phase.recording}>
+          {newBattle}
+          <span className={styles.seed}>seed {seed}</span>
+        </BattlePlayer>
+      </main>
+    );
+  }
 
   return (
     <main className={styles.screen}>
-      <div className={styles.stage}>
-        <canvas ref={canvasRef} className={styles.canvas} />
-      </div>
-      <div className={styles.controls}>
-        <button
-          type="button"
-          className={styles.play}
-          aria-label={playing ? "Pause" : "Play"}
-          onClick={() => (playback.playing ? playback.pause() : playback.play())}
-        >
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <button type="button" className={styles.button} onClick={() => setSeed((s) => s + 1)}>
-          New battle
-        </button>
-        <span className={styles.seed}>seed {seed}</span>
-        <span ref={clockRef} className={styles.clock} />
+      <div className={styles.waiting}>
+        {phase.is === "computing" && (
+          <>
+            <p>Computing the battle…</p>
+            <progress className={styles.progress} max={TIME_LIMIT} value={phase.tick} aria-label="Battle computed" />
+            <button type="button" className={styles.button} onClick={cancel}>
+              Cancel
+            </button>
+          </>
+        )}
+        {phase.is === "cancelled" && (
+          <>
+            <p>Battle abandoned. Nothing was recorded.</p>
+            {newBattle}
+          </>
+        )}
+        {phase.is === "failed" && (
+          <>
+            <p role="alert">The battle could not be computed: {phase.message}</p>
+            {newBattle}
+          </>
+        )}
       </div>
     </main>
   );

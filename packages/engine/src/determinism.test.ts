@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { openField, runBattle, type RobotEntry, type TickHandler } from "./index.ts";
+import { battle } from "./testing.ts";
 
-/** Wanders: picks a new course whenever it is stopped, and mixes turn-to, turn-by and reversing. */
-const wanderer = (quirk: number): TickHandler => (c) => {
-  if (c.robot.speed === 0 && c.battle.tick % 7 === quirk % 7) c.turnBy(100 + quirk * 17);
-  if (c.battle.tick % 150 === quirk * 10) c.turnTo(c.robot.x + c.robot.y);
-  c.setSpeed(c.battle.tick % 400 < 330 ? 6 : -3);
-};
+/** Wanders: keeps its own state, draws on random, and mixes turn-to, turn-by and reversing. */
+const wanderer = (quirk: number) => `
+  let stops = 0;
+  const history = [];
+  onTick(() => {
+    history.push(robot.x + robot.y);
+    if (history.length > 20) history.shift();
+    if (robot.speed === 0 && battle.tick % 7 === ${quirk % 7}) { stops++; turnBy(100 + ${quirk} * 17 + stops); }
+    if (battle.tick % 150 === ${quirk * 10}) turnTo(history.reduce((a, b) => a + Math.sin(b), 0) * 360);
+    if (random() < 0.01) turnBy(random() * 90 - 45);
+    setSpeed(battle.tick % 400 < 330 ? 6 : -3);
+  });`;
 
-const robots = (): RobotEntry[] =>
-  Array.from({ length: 8 }, (_, i) => ({ name: `Wanderer ${i + 1}`, onTick: wanderer(i) }));
+const wanderers = Array.from({ length: 8 }, (_, i) => wanderer(i));
 
 describe("determinism", () => {
   it("gives identical recordings for the same battle run twice from the same seed", () => {
-    const run = () => runBattle({ arena: openField, robots: robots(), seed: 20261223, timeLimit: 5400 });
-    const first = run();
-    const second = run();
+    const first = battle(wanderers, 5400, 20261223);
+    const second = battle(wanderers, 5400, 20261223);
     expect(first.frames).toHaveLength(5401);
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
 
@@ -28,12 +32,11 @@ describe("determinism", () => {
   });
 
   it("gives a different battle for a different seed", () => {
-    const run = (seed: number) => runBattle({ arena: openField, robots: robots(), seed, timeLimit: 100 });
-    expect(JSON.stringify(run(1).frames)).not.toBe(JSON.stringify(run(2).frames));
+    expect(JSON.stringify(battle(wanderers, 100, 1).frames)).not.toBe(JSON.stringify(battle(wanderers, 100, 2).frames));
   });
 
   it("makes a recording that survives a trip through JSON unchanged", () => {
-    const recording = runBattle({ arena: openField, robots: robots(), seed: 9, timeLimit: 50 });
+    const recording = battle(wanderers, 50, 9);
     expect(JSON.parse(JSON.stringify(recording))).toEqual(recording);
   });
 });
