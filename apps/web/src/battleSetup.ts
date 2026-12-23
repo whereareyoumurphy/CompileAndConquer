@@ -70,6 +70,8 @@ export interface Known {
   /** The sample robots, by name, in ladder order. */
   samples: readonly string[];
   robots: readonly Robot[];
+  /** Whether a robot of the player's is in the editor, and so enters whatever is chosen. */
+  edited: boolean;
 }
 
 /**
@@ -83,8 +85,8 @@ export function tidySetup(kept: unknown, known: Known): Setup {
   const { arena, samples, own, minutes } = kept as Record<string, unknown>;
   if (typeof samples !== "object" || samples === null || Array.isArray(samples) || !Array.isArray(own)) return firstSetup;
 
-  // One place is the robot in the editor's, whenever the player has a robot to be there.
-  let room = MOST_ROBOTS - (known.robots.length > 0 ? 1 : 0);
+  // One place is the robot in the editor's, while there is one.
+  let room = MOST_ROBOTS - (known.edited ? 1 : 0);
   const counts: Record<string, number> = {};
   for (const name of known.samples) {
     const count = (samples as Record<string, unknown>)[name];

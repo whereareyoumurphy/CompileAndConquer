@@ -176,3 +176,17 @@ select.button {
 .refusal {
   color: #ff8b8b;
 }
+
+/* The sample robots, under the player's own: always all five, so never scrolled. */
+.samples {
+  flex: none;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.sampleName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}

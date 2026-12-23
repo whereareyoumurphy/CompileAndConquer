@@ -6,10 +6,10 @@ import { starterProgram } from "./starterProgram.ts";
 const realCrypto = globalThis.crypto;
 
 /** An armoury over storage of its own, with a clock that the test moves and ids that count up. */
-function armoury() {
+function armoury(reserved: string[] = []) {
   const clock = { time: Date.parse("2026-12-23T10:00:00.000Z") };
   let ids = 0;
-  const made = createArmoury(createMemoryStorage(), { now: () => new Date(clock.time), newId: () => `id-${++ids}` });
+  const made = createArmoury(createMemoryStorage(), { now: () => new Date(clock.time), newId: () => `id-${++ids}`, reserved });
   /** Moves the clock on by so many minutes. */
   const later = (minutes: number) => void (clock.time += minutes * 60_000);
   return { ...made, later };
@@ -261,5 +261,80 @@ describe("a new player's first robot", () => {
     await create("Hunter");
     expect(await createFirst()).toBeNull();
     expect((await robots()).map((robot) => robot.name)).toEqual(["Hunter", "Robot 1"]);
+  });
+});
+
+describe("the sample robots' names", () => {
+  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+
+  it("are reserved: a player cannot make a robot with one, whatever the capitals", async () => {
+    const { create, robots } = armoury(samples);
+    await expect(create("Hunter")).rejects.toThrow(new ArmouryRefusal('"Hunter" is a sample robot\'s name. Choose another.'));
+    await expect(create(" sitting duck ")).rejects.toThrow(new ArmouryRefusal('"Sitting Duck" is a sample robot\'s name. Choose another.'));
+    expect(await robots()).toEqual([]);
+    expect((await create("Hunter 2")).name).toBe("Hunter 2");
+  });
+
+  it("cannot be taken by renaming a robot either", async () => {
+    const { create, rename, robots } = armoury(samples);
+    const mine = await create("Stalker");
+    await expect(rename(mine.id, "spinner")).rejects.toThrow(new ArmouryRefusal('"Spinner" is a sample robot\'s name. Choose another.'));
+    expect((await robots())[0]!.name).toBe("Stalker");
+  });
+
+  it("are passed over when a robot is imported: one that has a sample's name arrives under another", async () => {
+    const elsewhere = armoury();
+    const theirs = await elsewhere.create("hunter");
+    const file = await elsewhere.exportRobot(theirs.id);
+    const { importRobots, robots } = armoury(samples);
+    const read = await importRobots(file);
+    expect(read.ok && read.robots.map((robot) => robot.name)).toEqual(["hunter 2"]);
+    await importRobots(file);
+    expect((await robots()).map((robot) => robot.name)).toEqual(["hunter 2", "hunter 3"]);
+  });
+});
+
+describe("a robot that was given a sample robot's name before the names were reserved", () => {
+  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+
+  it("is given the next name free when the robots are read, and keeps it: everything else about it is as it was", async () => {
+    const storage = createMemoryStorage();
+    const before = createArmoury(storage);
+    const hunter = await before.create("hunter");
+    await before.create("Hunter 2");
+    await before.create("Stalker");
+
+    const now = createArmoury(storage, { reserved: samples });
+    expect((await now.robots()).map((robot) => robot.name)).toEqual(["Hunter 2", "hunter 3", "Stalker"]);
+    // Stored under the new name, not only shown under it.
+    expect((await createArmoury(storage).robots()).find((robot) => robot.id === hunter.id)).toEqual({ ...hunter, name: "hunter 3" });
+  });
+});
+
+describe("a copy of a sample robot", () => {
+  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+  const hunter = { name: "Hunter", program: "// locks on, chases\nonTick(() => {});\n" };
+
+  it("is a new robot of the player's, named after the sample, whose first version is the sample's program", async () => {
+    const { createCopy, robots } = armoury(samples);
+    const copy = await createCopy(hunter);
+    expect(copy).toEqual({
+      id: "id-1",
+      name: "Hunter copy",
+      created: "2026-12-23T10:00:00.000Z",
+      edited: "2026-12-23T10:00:00.000Z",
+      versions: [{ id: "id-2", number: 1, program: hunter.program, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" }],
+    });
+    expect(await robots()).toEqual([copy]);
+  });
+
+  it("is given a number when the player already has a copy by that name", async () => {
+    const { createCopy, rename } = armoury(samples);
+    await createCopy(hunter);
+    expect((await createCopy(hunter)).name).toBe("Hunter copy 2");
+    const third = await createCopy(hunter);
+    expect(third.name).toBe("Hunter copy 3");
+    // It is the player's own from then on: it can be edited and renamed like any robot.
+    expect((await rename(third.id, "Stalker")).name).toBe("Stalker");
   });
 });

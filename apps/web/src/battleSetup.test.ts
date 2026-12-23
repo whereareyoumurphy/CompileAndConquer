@@ -105,7 +105,7 @@ describe("a setup collapsed to one line", () => {
 });
 
 describe("a remembered setup", () => {
-  const known = { arenas: ["Open field", "Pillars", "Divide"], samples: samples.map((sample) => sample.name), robots: [robot("a", "Stalker", 2)] };
+  const known = { arenas: ["Open field", "Pillars", "Divide"], samples: samples.map((sample) => sample.name), robots: [robot("a", "Stalker", 2)], edited: true };
 
   it("comes back as it was kept", () => {
     const kept = { arena: "Pillars", samples: { Hunter: 2 }, own: [{ robot: "a", version: "a-v1" }, { robot: "a", version: null }], minutes: 5 };
@@ -132,6 +132,14 @@ describe("a remembered setup", () => {
     const tidy = tidySetup(kept, known);
     expect(tidy.samples).toEqual({ Spinner: 6, Hunter: 1 });
     expect(tidy.own).toEqual([]);
+  });
+
+  it("has all 8 places to give while no robot is in the editor, as when a sample robot's program is on show", () => {
+    const kept = { arena: "Divide", samples: { Spinner: 6, Hunter: 6 }, own: [{ robot: "a", version: null }], minutes: 2 };
+    expect(tidySetup(kept, { ...known, edited: false }).samples).toEqual({ Spinner: 6, Hunter: 2 });
+    const mixed = { arena: "Divide", samples: { Spinner: 7 }, own: [{ robot: "a", version: null }], minutes: 2 };
+    expect(tidySetup(mixed, { ...known, edited: false })).toEqual(mixed);
+    expect(tidySetup(mixed, known).own).toEqual([]);
   });
 });
 

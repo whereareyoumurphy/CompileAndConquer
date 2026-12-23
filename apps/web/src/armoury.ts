@@ -6,6 +6,8 @@ import { starterProgram } from "./starterProgram.ts";
 export interface ArmouryOptions {
   now?: () => Date;
   newId?: () => string;
+  /** Names no robot of the player's may be given: those of the sample robots. */
+  reserved?: readonly string[];
 }
 
 /**
@@ -30,18 +32,20 @@ export class ArmouryRefusal extends Error {
 /** Two names are the same robot's name if they differ only in capitals. */
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The name as it will be kept, if `robots` (leaving out the robot being named) allow it. */
-function acceptedName(asked: string, robots: readonly Robot[], naming?: string): string {
+/** The name as it will be kept, if the reserved names and `robots` (leaving out the robot being named) allow it. */
+function acceptedName(asked: string, robots: readonly Robot[], reserved: readonly string[], naming?: string): string {
   const name = asked.trim();
   if (name === "") throw new ArmouryRefusal("A robot needs a name.");
+  const sample = reserved.find((kept) => sameName(kept, name));
+  if (sample !== undefined) throw new ArmouryRefusal(`"${sample}" is a sample robot's name. Choose another.`);
   const taken = robots.find((robot) => robot.id !== naming && sameName(robot.name, name));
   if (taken) throw new ArmouryRefusal(`You already have a robot called "${taken.name}".`);
   return name;
 }
 
-/** The first of `Robot 1`, `Robot 2`… (or `Hunter`, `Hunter 2`… for a name asked for) that no robot has. */
-function freeName(robots: readonly Robot[], wanted?: string): string {
-  const free = (name: string) => !robots.some((robot) => sameName(robot.name, name));
+/** The first of `Robot 1`, `Robot 2`… (or `Stalker`, `Stalker 2`… for a name asked for) that no robot has and that is not reserved. */
+function freeName(robots: readonly Robot[], reserved: readonly string[], wanted?: string): string {
+  const free = (name: string) => !robots.some((robot) => sameName(robot.name, name)) && !reserved.some((kept) => sameName(kept, name));
   if (wanted !== undefined && free(wanted)) return wanted;
   for (let n = wanted === undefined ? 1 : 2; ; n++) {
     const name = `${wanted ?? "Robot"} ${n}`;
@@ -56,7 +60,7 @@ export const latestVersion = (robot: Robot): RobotVersion => robot.versions[robo
  * A player's collection of robots, kept in the storage given. Every rule about robots and
  * their versions lives here; storage only keeps what it is handed.
  */
-export function createArmoury(storage: RobotStorage, { now = () => new Date(), newId = randomId }: ArmouryOptions = {}) {
+export function createArmoury(storage: RobotStorage, { now = () => new Date(), newId = randomId, reserved = [] }: ArmouryOptions = {}) {
   const timestamp = () => now().toISOString();
 
   /** Changes one robot, as one step: `change` is handed a copy to alter, and the time to mark it with. */
@@ -70,7 +74,24 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
       return { put: [robot], result: robot };
     });
 
-  const robots = async () => (await storage.read()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  /** The robots that hold a reserved name: made before the names were reserved, or by a game that reserved fewer. */
+  const misnamed = (robots: readonly Robot[]) => robots.filter((robot) => reserved.some((kept) => sameName(kept, robot.name)));
+
+  /**
+   * Every robot as kept, once any that holds a reserved name has been given the next name
+   * free and kept under it. Nothing else about such a robot changes, its times included.
+   */
+  const read = async (): Promise<Robot[]> => {
+    const kept = await storage.read();
+    if (misnamed(kept).length === 0) return kept;
+    return storage.update((robots) => {
+      const renamed = misnamed(robots);
+      for (const robot of renamed) robot.name = freeName(robots, reserved, robot.name);
+      return { put: renamed, result: robots };
+    });
+  };
+
+  const robots = async () => (await read()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 
   return {
     /** Every robot, in order of name. */
@@ -80,8 +101,20 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     create(asked?: string): Promise<Robot> {
       return storage.update((robots) => {
         const at = timestamp();
-        const name = asked === undefined ? freeName(robots) : acceptedName(asked, robots);
+        const name = asked === undefined ? freeName(robots, reserved) : acceptedName(asked, robots, reserved);
         const robot: Robot = { id: newId(), name, created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        return { put: [robot], result: robot };
+      });
+    },
+
+    /**
+     * Makes a robot as a copy of a sample robot: its first version is the sample's program,
+     * and it is named after the sample, as "Hunter copy". It is the player's own from then on.
+     */
+    createCopy(sample: { name: string; program: string }): Promise<Robot> {
+      return storage.update((robots) => {
+        const at = timestamp();
+        const robot: Robot = { id: newId(), name: freeName(robots, reserved, `${sample.name} copy`), created: at, edited: at, versions: [{ id: newId(), number: 1, program: sample.program, created: at, edited: at }] };
         return { put: [robot], result: robot };
       });
     },
@@ -91,7 +124,7 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
       return storage.update((robots) => {
         if (robots.length > 0) return { result: null };
         const at = timestamp();
-        const robot: Robot = { id: newId(), name: freeName(robots), created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        const robot: Robot = { id: newId(), name: freeName(robots, reserved), created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
         return { put: [robot], result: robot };
       });
     },
@@ -99,7 +132,7 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     /** Gives a robot another name. */
     rename: (id: string, asked: string) =>
       changeRobot(id, (robot, _at, robots) => {
-        robot.name = acceptedName(asked, robots, id);
+        robot.name = acceptedName(asked, robots, reserved, id);
       }),
 
     /** Saves a program to a robot's version, which must be its latest: every other version is frozen. */
@@ -154,7 +187,7 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
           arrived.push({
             ...robot,
             id: newId(),
-            name: freeName([...existing, ...arrived], robot.name),
+            name: freeName([...existing, ...arrived], reserved, robot.name),
             versions: robot.versions.map((version) => ({ ...version, id: newId() })),
           });
         }

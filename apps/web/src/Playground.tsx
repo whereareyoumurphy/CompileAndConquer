@@ -28,7 +28,7 @@ interface Props {
   remembered: Pick<RobotStorage, "readSetup" | "writeSetup">;
 }
 
-const known = (robots: readonly Robot[]): Known => ({ arenas: systemArenas.map((arena) => arena.name), samples: sampleRobots.map((sample) => sample.name), robots });
+const known = (robots: readonly Robot[], edited: boolean): Known => ({ arenas: systemArenas.map((arena) => arena.name), samples: sampleRobots.map((sample) => sample.name), robots, edited });
 
 /** A seed no battle has had: starting positions are new every battle unless the same start is asked for. */
 const newSeed = () => Math.floor(Math.random() * 0x1_0000_0000);
@@ -76,7 +76,8 @@ export function Playground({ armoury, remembered }: Props) {
       const read = await armoury.robots().catch(() => []);
       if (!current) return;
       setRobots(read);
-      setSetup(tidySetup(kept, known(read)));
+      // The first robot opens in the editor, if there is one.
+      setSetup(tidySetup(kept, known(read, read.length > 0)));
     })();
     return () => {
       current = false;
@@ -85,8 +86,10 @@ export function Playground({ armoury, remembered }: Props) {
   }, [armoury, remembered]);
 
   // What was chosen is kept as chosen; what is shown and run leaves out robots deleted since.
-  const tidy = useMemo(() => setup && tidySetup(setup, known(robots)), [setup, robots]);
+  // With a sample robot's program on show there is no robot in the editor: none of the player's enters unasked.
   const edited = shown(robots, selection);
+  const entered = edited.robot !== null;
+  const tidy = useMemo(() => setup && tidySetup(setup, known(robots, entered)), [setup, robots, entered]);
   const editedName = edited.robot && edited.version ? `${edited.robot.name} v${edited.version.number}` : null;
 
   const change = (next: Setup) => {
@@ -104,7 +107,7 @@ export function Playground({ armoury, remembered }: Props) {
       const all = await armoury.robots();
       const { robot, version } = shown(all, selection);
       const inEditor = robot && version ? { robot: robot.id, version: version.id } : null;
-      const chosen = tidySetup(setup, known(all));
+      const chosen = tidySetup(setup, known(all, inEditor !== null));
       const refused = setupRefusal(chosen, inEditor !== null);
       if (refused) return setRefusal(refused);
 
@@ -210,6 +213,7 @@ export function Playground({ armoury, remembered }: Props) {
       {ready && (
         <RobotsPanel
           armoury={armoury}
+          samples={sampleRobots}
           selection={selection}
           onSelect={(next) => {
             setSelection(next);

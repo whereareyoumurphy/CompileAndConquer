@@ -5,16 +5,23 @@ import { EditorBoundary } from "./EditorBoundary.tsx";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { backupFileName, robotFileName } from "./robotFile.ts";
 import type { Robot } from "./robotStorage.ts";
+import type { SampleRobot } from "./sampleRobots.ts";
 import styles from "./RobotsPanel.module.css";
 
-/** Which robot the panel is showing, and which of its versions: null is its latest. */
+/**
+ * Which robot the panel is showing, and which of its versions: null is its latest. Or, in
+ * their place, the sample robot whose program is on show, by name.
+ */
 export interface Selection {
   robot: string | null;
   version: string | null;
+  sample?: string | null;
 }
 
 interface Props {
   armoury: Armoury;
+  /** The sample robots, in ladder order: each can be read, and copied as a robot of the player's. */
+  samples: readonly SampleRobot[];
   selection: Selection;
   onSelect(selection: Selection): void;
   /** Told whenever the program in the editor is changed. */
@@ -29,9 +36,12 @@ interface Props {
   highlight?: { line: number } | null;
 }
 
-/** The robot and version that are on show for a selection: the first robot and the latest version, unless others are picked. */
+/**
+ * The robot and version that are on show for a selection: the first robot and the latest
+ * version, unless others are picked. None of the player's is on show while a sample robot is.
+ */
 export function shown(robots: readonly Robot[], selection: Selection) {
-  const robot = robots.find((candidate) => candidate.id === selection.robot) ?? robots[0] ?? null;
+  const robot = selection.sample ? null : (robots.find((candidate) => candidate.id === selection.robot) ?? robots[0] ?? null);
   const latest = robot && latestVersion(robot);
   const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
   return { robot, latest, version };
@@ -43,7 +53,7 @@ const whenEdited = (edited: string) => new Date(edited).toLocaleString(undefined
  * The player's robots, as two columns of the screen: the list, then the versions of the robot
  * picked with the code editor on the version picked. Every edit is saved as it is made; there is nothing to save by hand.
  */
-export function RobotsPanel({ armoury, selection, onSelect, onEdit, onRobots, onRefusal, program, highlight }: Props) {
+export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onRobots, onRefusal, program, highlight }: Props) {
   /** Null until the robots have been read. */
   const [robots, setRobots] = useState<Robot[] | null>(null);
   /** True while the robots could not be read at all: that is not the same as having none. */
@@ -120,6 +130,7 @@ export function RobotsPanel({ armoury, selection, onSelect, onEdit, onRobots, on
 
   const { robot, latest, version } = shown(robots ?? [], selection);
   const frozen = version !== latest;
+  const sample = samples.find((candidate) => candidate.name === selection.sample) ?? null;
 
   const select = (next: Selection) => {
     setNaming(null);
@@ -215,6 +226,23 @@ export function RobotsPanel({ armoury, selection, onSelect, onEdit, onRobots, on
         </ul>
       )}
 
+      <div className={styles.panelHead}>Sample robots</div>
+      <ul className={styles.samples} aria-label="Sample robots">
+        {samples.map((listed) => (
+          <li key={listed.name}>
+            <button
+              type="button"
+              className={listed === sample ? styles.picked : styles.row}
+              aria-current={listed === sample}
+              title={listed.description}
+              onClick={() => select({ robot: null, version: null, sample: listed.name })}
+            >
+              <span className={styles.name}>{listed.name}</span>
+              <span className={styles.version}>level {listed.level}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
     <section className={styles.editing} aria-label="Editor">
       {refusal && (
@@ -223,7 +251,40 @@ export function RobotsPanel({ armoury, selection, onSelect, onEdit, onRobots, on
         </p>
       )}
 
-      {robots !== null && !robot && <p className={styles.empty}>Make a robot and its program opens here.</p>}
+      {robots !== null && !robot && !sample && <p className={styles.empty}>Make a robot and its program opens here.</p>}
+      {sample && (
+        <>
+          <div className={styles.bar}>
+            <span className={styles.sampleName}>
+              {sample.name} <span className={styles.version}>sample robot · level {sample.level}</span>
+            </span>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={busy || robots === null}
+              title={`Make a robot of your own that starts as a copy of ${sample.name}`}
+              onClick={() => void act(async () => select({ robot: (await armoury.createCopy(sample)).id, version: null }))}
+            >
+              Copy as a new robot
+            </button>
+          </div>
+          <p className={styles.frozen}>
+            {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of your own that starts from it.
+          </p>
+          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
+            <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
+              <ProgramEditor
+                // A fresh editor for each sample, as for each version.
+                key={`sample ${sample.name}`}
+                program={sample.program}
+                readOnly
+                onChange={() => {}}
+                highlight={highlight}
+              />
+            </Suspense>
+          </EditorBoundary>
+        </>
+      )}
       {robot && version && latest && (
         <>
           <div className={styles.bar}>
