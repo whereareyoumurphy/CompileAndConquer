@@ -14,6 +14,26 @@ export interface SceneRobot {
   destroyed: boolean;
   /** How strongly the robot shows it has just been hit: 1 at the moment, fading to 0. */
   flash: number;
+  /** Whether this is the robot being watched. */
+  selected: boolean;
+}
+
+/** A number floating over a robot, saying what a hit cost it. */
+export interface SceneDamage {
+  /** Where the robot was when it was hurt. */
+  x: number;
+  y: number;
+  amount: number;
+  weapon: Weapon;
+  /** 0 as it appears, rising to 1 as it floats away and fades. */
+  age: number;
+}
+
+/** Where a robot has lately been. */
+export interface SceneTrail {
+  robot: number;
+  /** Its position at the end of each tick, oldest first, ending where it is at this moment. */
+  points: { x: number; y: number }[];
 }
 
 /** A shot in flight. */
@@ -60,11 +80,29 @@ export interface Scene {
   scans: SceneScan[];
   projectiles: SceneProjectile[];
   blasts: SceneBlast[];
+  /** The latest first. */
+  damages: SceneDamage[];
+  trails: SceneTrail[];
+}
+
+/** What of a battle to show, beyond what is always shown. */
+export interface SceneOptions {
+  /** The robot being watched, by its place in the recording's list of robots. */
+  selected?: number | null;
+  /** Show every robot's radar arc, not only the selected robot's. */
+  allScans?: boolean;
+  /** Show where each robot has lately been. */
+  trails?: boolean;
 }
 
 /** How long a robot's flash lasts after a hit, and how long a blast takes to spread and fade, in ticks. */
 const FLASH_TICKS = 6;
 const BLAST_TICKS = 6;
+/** How long a damage number floats, and how far back a trail reaches, in ticks. */
+const DAMAGE_TICKS = 24;
+const TRAIL_TICKS = 60;
+/** How near a robot's centre a point must be to pick it out: its circle and a little more. */
+const PICK_WITHIN = 45;
 
 /** The widest step, in degrees, between the rays that trace a radar arc's outline. */
 const OUTLINE_STEP = 1;
@@ -73,7 +111,8 @@ const OUTLINE_STEP = 1;
  * The scene at a moment of a recording. `time` is in ticks and may fall between two:
  * motion is interpolated, so scrubbing to a moment gives the same picture as playing to it.
  */
-export function sceneAt(recording: Recording, time: number): Scene {
+export function sceneAt(recording: Recording, time: number, options: SceneOptions = {}): Scene {
+  const selected = options.selected ?? null;
   const { header, frames } = recording;
   const last = frames.length - 1;
   const t = Math.min(last, Math.max(0, time));
@@ -119,16 +158,27 @@ export function sceneAt(recording: Recording, time: number): Scene {
       blasts.push({ x: happening.x, y: happening.y, radius: ruleset.blastRadius * progress, strength: 1 - progress });
     }
   }
+  const damages: SceneDamage[] = [];
+  for (const frame of recent(DAMAGE_TICKS)) {
+    // One number for all a robot lost in a tick: several drawn in one place could not be read.
+    const lost = new Map<number, SceneDamage>();
+    for (const happening of frame.happened) {
+      if (happening.type !== "hit" || happening.damage === 0) continue;
+      const { x, y } = frame.robots[happening.robot]!;
+      const sum = lost.get(happening.robot) ?? { x, y, amount: 0, weapon: happening.weapon, age: (t - frame.tick) / DAMAGE_TICKS };
+      sum.amount += happening.damage;
+      if (happening.weapon === "missile") sum.weapon = "missile";
+      lost.set(happening.robot, sum);
+    }
+    damages.push(...lost.values());
+  }
   /** How long ago, in ticks, a robot was last hurt; undefined if not lately. */
   const sinceHurt = (robot: number) => {
     const frame = recent(FLASH_TICKS).find((f) => f.happened.some((h) => h.type === "hit" && h.robot === robot && h.damage > 0));
     return frame && t - frame.tick;
   };
 
-  return {
-    arena: { width: header.arena.width, height: header.arena.height, walls: header.arena.walls },
-    robotRadius: header.ruleset.robotRadius,
-    robots: header.robots.map(({ name }, i) => {
+  const robots = header.robots.map(({ name }, i): SceneRobot => {
       const a = from.robots[i]!;
       const b = to.robots[i]!;
       return {
@@ -140,11 +190,28 @@ export function sceneAt(recording: Recording, time: number): Scene {
         health: a.health,
         destroyed: a.health === 0,
         flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
+        selected: i === selected,
       };
-    }),
+  });
+  const trails: SceneTrail[] = [];
+  if (options.trails) {
+    robots.forEach((robot, i) => {
+      if (robot.destroyed) return;
+      const points = frames.slice(Math.max(0, tick - TRAIL_TICKS + (part > 0 ? 1 : 0)), tick + 1).map((frame) => ({ x: frame.robots[i]!.x, y: frame.robots[i]!.y }));
+      if (part > 0) points.push({ x: robot.x, y: robot.y });
+      trails.push({ robot: i, points });
+    });
+  }
+
+  return {
+    arena: { width: header.arena.width, height: header.arena.height, walls: header.arena.walls },
+    robotRadius: header.ruleset.robotRadius,
+    robots,
     // The scans of the tick now under way. Each was made from where its robot stood as the tick began.
     scans: (tick < last ? to.happened : [])
       .filter((happening) => happening.type === "scan")
+      // Only the selected robot's radar arc, unless all are asked for.
+      .filter((scan) => options.allScans || scan.robot === selected)
       .map(({ robot, heading, width }) => {
         const { x, y } = from.robots[robot]!;
         const steps = Math.ceil(width / OUTLINE_STEP);
@@ -158,5 +225,21 @@ export function sceneAt(recording: Recording, time: number): Scene {
       }),
     projectiles,
     blasts,
+    damages,
+    trails,
   };
+}
+
+/** The robot at a point of a scene, for picking one out with a click: the nearest whose circle the point is in or just outside. */
+export function robotAt(scene: Scene, x: number, y: number): number | null {
+  let nearest: number | null = null;
+  let within = PICK_WITHIN;
+  scene.robots.forEach((robot, i) => {
+    const distance = Math.hypot(robot.x - x, robot.y - y);
+    if (distance < within) {
+      within = distance;
+      nearest = i;
+    }
+  });
+  return nearest;
 }

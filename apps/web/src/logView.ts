@@ -1,11 +1,11 @@
 import type { LogEntry } from "@battle-arena/engine";
 
 /**
- * How many of a log's entries had been written by the moment playback is showing:
+ * How many of a log's entries (or of the commentary's lines) had been written by the moment playback is showing:
  * those of every tick up to and including the one in progress. The entries before
  * that count are reached, the last of them is the latest, and the rest are still to come.
  */
-export function entriesReached(log: readonly LogEntry[], time: number): number {
+export function entriesReached(log: readonly { tick: number }[], time: number): number {
   const tick = Math.floor(time);
   // Entries are in the order they were written, so their ticks never go down.
   let low = 0;

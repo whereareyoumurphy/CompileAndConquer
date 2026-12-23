@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlayback } from "./playback.ts";
+import { createPlayback, SPEEDS } from "./playback.ts";
 
 describe("playback", () => {
   it("starts paused at the beginning", () => {
@@ -68,5 +68,48 @@ describe("playback", () => {
     expect(playback.time).toBe(300);
     playback.seek(-5);
     expect(playback.time).toBe(0);
+  });
+
+  it("plays at half speed up to eight times speed, and at normal speed until told otherwise", () => {
+    expect(SPEEDS).toEqual([0.5, 1, 2, 4, 8]);
+    const playback = createPlayback(3000);
+    expect(playback.speed).toBe(1);
+    playback.play();
+    playback.setSpeed(8);
+    playback.advance(1000);
+    expect(playback.time).toBe(240);
+    playback.setSpeed(0.5);
+    playback.advance(1000);
+    expect(playback.time).toBe(255);
+    expect(playback.speed).toBe(0.5);
+  });
+
+  it("steps one tick on or back to a whole tick, and holds there paused", () => {
+    const playback = createPlayback(300);
+    playback.play();
+    playback.advance(350);
+    expect(playback.time).toBe(10.5);
+    playback.step(1);
+    expect(playback.time).toBe(11);
+    expect(playback.playing).toBe(false);
+    playback.step(1);
+    expect(playback.time).toBe(12);
+    playback.step(-1);
+    expect(playback.time).toBe(11);
+    // From part-way through a tick, a step back goes to the tick before the one under way.
+    playback.play();
+    playback.advance(50);
+    expect(playback.time).toBe(12.5);
+    playback.step(-1);
+    expect(playback.time).toBe(11);
+  });
+
+  it("steps no further than the ends of the recording", () => {
+    const playback = createPlayback(2);
+    playback.step(-1);
+    expect(playback.time).toBe(0);
+    playback.seek(2);
+    playback.step(1);
+    expect(playback.time).toBe(2);
   });
 });

@@ -23,7 +23,7 @@ const areNumbers = (value: Fields, ...names: string[]) => names.every((name) => 
 /**
  * Reads the text of a recording file. No program is run: a recording already holds everything
  * there is to watch. A file is refused unless it has all a battle view needs to play it from
- * start to finish; what it says happened is taken on trust. Private parts may be left out,
+ * start to finish and tell of what happened; that it did happen is taken on trust. Private parts may be left out,
  * for all robots or for some.
  */
 export function readRecording(text: string): RecordingRead {
@@ -58,7 +58,14 @@ export function readRecording(text: string): RecordingRead {
     isList(frame.projectiles) &&
     frame.projectiles.every((shot) => isObject(shot) && typeof shot.weapon === "string" && isRobot(shot.owner) && areNumbers(shot, "id", "x", "y", "heading")) &&
     isList(frame.happened) &&
-    frame.happened.every((happening) => isObject(happening) && typeof happening.type === "string" && isRobot(happening.robot));
+    frame.happened.every(
+      (happening) =>
+        isObject(happening) &&
+        typeof happening.type === "string" &&
+        isRobot(happening.robot) &&
+        // A hit is told of by who fired and what it cost, so it must say both.
+        (happening.type !== "hit" || (isRobot(happening.by) && areNumbers(happening, "damage"))),
+    );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED);
 
   if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1) return refuse(DAMAGED);

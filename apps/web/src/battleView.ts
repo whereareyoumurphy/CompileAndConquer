@@ -1,10 +1,18 @@
 import type { Recording } from "@battle-arena/engine";
-import { sceneAt } from "./scene.ts";
+import { robotAt, sceneAt, type SceneOptions } from "./scene.ts";
 
-/** Draws a battle. The picture is a function of the recording and a moment in time, nothing else. */
+/** What the viewer has chosen to see. */
+export interface ViewOptions extends SceneOptions {
+  /** Draw a coordinate grid on the floor, numbered every 200 units. */
+  grid?: boolean;
+}
+
+/** Draws a battle. The picture is a function of the recording, a moment in time and what the viewer chose to see, nothing else. */
 export interface BattleView {
   /** Draw this moment of the recording. `time` is in ticks and may fall between two. */
-  draw(recording: Recording, time: number): void;
+  draw(recording: Recording, time: number, options?: ViewOptions): void;
+  /** The robot drawn at a point of the page at that moment, if there is one: for selecting a robot with a click. */
+  robotAt(recording: Recording, time: number, clientX: number, clientY: number): number | null;
 }
 
 export const ROBOT_COLOURS = ["#4cc9f0", "#f72585", "#ffd166", "#80ed99", "#b388ff", "#ff9f1c", "#2ec4b6", "#e9ecef"];
@@ -13,6 +21,7 @@ const LOOK = {
   page: "#0d1117",
   floor: "#131a23",
   grid: "#18212c",
+  gridText: "#4d5d72",
   boundary: "#3a4a60",
   wall: "#3a4a60",
   ink: "#0d1117",
@@ -34,6 +43,21 @@ const LOOK = {
   flash: "#ffffff",
   /** How strongly a destroyed robot's cross shows. */
   wreck: 0.35,
+  /** The ring round the selected robot. */
+  select: "#ffffff",
+  /** The health bar over a robot, in screen pixels, and its colours as health runs down. */
+  barWidth: 44,
+  barHeight: 4,
+  barBack: "#2a3646",
+  healthy: "#3ddc84",
+  hurt: "#ffb454",
+  critical: "#ff5252",
+  /** How strongly a trail shows. */
+  trail: 0.25,
+  /** A damage number: its colour by weapon, and how far it floats up before it has faded, in screen pixels. */
+  gunDamage: "#ffffff",
+  missileDamage: "#ffb454",
+  damageRise: 26,
   /** How much of the canvas the arena fills. */
   fit: 0.97,
 };
@@ -45,9 +69,22 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
   if (!context) throw new Error("This browser cannot draw on a 2D canvas.");
   const c = context;
 
+  /** How arena units map to the element on screen: the origin is bottom-left with y upwards, the screen's y runs down. */
+  const fit = (width: number, height: number) => {
+    const scale = Math.min(canvas.clientWidth / width, canvas.clientHeight / height) * LOOK.fit;
+    return { scale, left: (canvas.clientWidth - width * scale) / 2, top: (canvas.clientHeight - height * scale) / 2 };
+  };
+
   return {
-    draw(recording, time) {
+    robotAt(recording, time, clientX, clientY) {
       const scene = sceneAt(recording, time);
+      const { scale, left, top } = fit(scene.arena.width, scene.arena.height);
+      const box = canvas.getBoundingClientRect();
+      return robotAt(scene, (clientX - box.left - left) / scale, scene.arena.height - (clientY - box.top - top) / scale);
+    },
+
+    draw(recording, time, options = {}) {
+      const scene = sceneAt(recording, time, options);
       const { width, height, walls } = scene.arena;
 
       // Keep the drawing buffer in step with the element's size on screen.
@@ -62,10 +99,7 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       }
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      // Arena units to screen: the origin is bottom-left with y upwards, the screen's y runs down.
-      const scale = Math.min(viewWidth / width, viewHeight / height) * LOOK.fit;
-      const left = (viewWidth - width * scale) / 2;
-      const top = (viewHeight - height * scale) / 2;
+      const { scale, left, top } = fit(width, height);
       const X = (x: number) => left + x * scale;
       const Y = (y: number) => top + (height - y) * scale;
 
@@ -74,18 +108,26 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       c.fillStyle = LOOK.floor;
       c.fillRect(X(0), Y(height), width * scale, height * scale);
 
-      c.strokeStyle = LOOK.grid;
-      c.lineWidth = 1;
-      c.beginPath();
-      for (let x = 100; x < width; x += 100) {
-        c.moveTo(X(x), Y(0));
-        c.lineTo(X(x), Y(height));
+      if (options.grid) {
+        c.strokeStyle = LOOK.grid;
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let x = 100; x < width; x += 100) {
+          c.moveTo(X(x), Y(0));
+          c.lineTo(X(x), Y(height));
+        }
+        for (let y = 100; y < height; y += 100) {
+          c.moveTo(X(0), Y(y));
+          c.lineTo(X(width), Y(y));
+        }
+        c.stroke();
+        // Numbered every 200 units along the bottom and up the left side.
+        c.fillStyle = LOOK.gridText;
+        c.font = "10px ui-monospace, Consolas, monospace";
+        c.textAlign = "left";
+        for (let x = 0; x < width; x += 200) c.fillText(String(x), X(x) + 3, Y(0) - 4);
+        for (let y = 200; y < height; y += 200) c.fillText(String(y), X(0) + 3, Y(y) - 4);
       }
-      for (let y = 100; y < height; y += 100) {
-        c.moveTo(X(0), Y(y));
-        c.lineTo(X(width), Y(y));
-      }
-      c.stroke();
 
       c.strokeStyle = LOOK.boundary;
       c.lineWidth = 2;
@@ -111,6 +153,18 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.stroke();
         c.globalAlpha = 1;
       }
+
+      // Trails lie on the floor too: where each robot has lately been, in its colour.
+      c.lineWidth = 2;
+      c.lineJoin = "round";
+      c.globalAlpha = LOOK.trail;
+      for (const trail of scene.trails) {
+        c.strokeStyle = colourOf(trail.robot);
+        c.beginPath();
+        trail.points.forEach((point, i) => (i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y))));
+        c.stroke();
+      }
+      c.globalAlpha = 1;
 
       const radius = scene.robotRadius * scale;
       c.font = "600 11px system-ui, sans-serif";
@@ -169,8 +223,25 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.stroke();
         c.lineCap = "butt";
 
+        // The robot being watched has a dashed ring round it.
+        if (robot.selected) {
+          c.strokeStyle = LOOK.select;
+          c.lineWidth = 1.5;
+          c.setLineDash([3, 3]);
+          c.beginPath();
+          c.arc(x, y, radius + 6, 0, Math.PI * 2);
+          c.stroke();
+          c.setLineDash([]);
+        }
+
+        // Its name, and under that a bar of its health.
         c.fillStyle = LOOK.label;
-        c.fillText(robot.name, x, y - radius - 6);
+        c.fillText(robot.name, x, y - radius - 14);
+        const share = robot.health / recording.header.ruleset.startHealth;
+        c.fillStyle = LOOK.barBack;
+        c.fillRect(x - LOOK.barWidth / 2, y - radius - 10, LOOK.barWidth, LOOK.barHeight);
+        c.fillStyle = share > 0.5 ? LOOK.healthy : share > 0.25 ? LOOK.hurt : LOOK.critical;
+        c.fillRect(x - LOOK.barWidth / 2, y - radius - 10, LOOK.barWidth * share, LOOK.barHeight);
       });
 
       // Shots fly over the robots: a gun shot is a short streak, a missile a larger dot with a tail.
@@ -217,6 +288,16 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.fill();
         c.globalAlpha = 1;
       }
+
+      // What a hit cost floats up beside the robot and fades.
+      c.font = "700 12px system-ui, sans-serif";
+      c.textAlign = "center";
+      for (const damage of scene.damages) {
+        c.globalAlpha = 1 - damage.age;
+        c.fillStyle = damage.weapon === "missile" ? LOOK.missileDamage : LOOK.gunDamage;
+        c.fillText(`-${Math.round(damage.amount * 10) / 10}`, X(damage.x) + radius + 6, Y(damage.y) - 10 - damage.age * LOOK.damageRise);
+      }
+      c.globalAlpha = 1;
     },
   };
 }

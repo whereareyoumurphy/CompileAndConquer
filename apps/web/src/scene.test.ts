@@ -1,7 +1,7 @@
 import type { Recording } from "@battle-arena/engine";
 import { defaultRuleset, divide, openField, pillars } from "@battle-arena/engine";
 import { describe, expect, it } from "vitest";
-import { sceneAt } from "./scene.ts";
+import { robotAt, sceneAt } from "./scene.ts";
 
 /** A robot that has not been hurt and has not fired. */
 const FRESH = { health: 100, gunAmmo: 100, missileAmmo: 8 };
@@ -43,12 +43,14 @@ describe("the scene at a moment of a recording", () => {
       arena: { width: 1000, height: 1000, walls: [] },
       robotRadius: 20,
       robots: [
-        { name: "Alpha", x: 110, y: 102, heading: 96, turretHeading: 114, health: 100, destroyed: false, flash: 0 },
-        { name: "Beta", x: 500, y: 500, heading: 2, turretHeading: 350, health: 100, destroyed: false, flash: 0 },
+        { name: "Alpha", x: 110, y: 102, heading: 96, turretHeading: 114, health: 100, destroyed: false, flash: 0, selected: false },
+        { name: "Beta", x: 500, y: 500, heading: 2, turretHeading: 350, health: 100, destroyed: false, flash: 0, selected: false },
       ],
       scans: [],
       projectiles: [],
       blasts: [],
+      damages: [],
+      trails: [],
     });
   });
 
@@ -96,21 +98,37 @@ const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => M
 /** The compass heading from one point to another. */
 const headingFrom = (a: { x: number; y: number }, b: { x: number; y: number }) => (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI;
 
+/** Alpha is the robot being watched. */
+const WATCHING_ALPHA = { selected: 0 };
+
 describe("the radar arcs in a scene", () => {
+  it("are only the selected robot's, unless all are asked for", () => {
+    // Both robots look in tick 2.
+    const both: Recording = {
+      ...recording,
+      frames: recording.frames.map((frame) => (frame.tick === 2 ? { ...frame, happened: [...frame.happened, { type: "scan", robot: 1, heading: 180, width: 45 }] } : frame)),
+    };
+    expect(sceneAt(both, 1.5, { selected: 0 }).scans.map((scan) => scan.robot)).toEqual([0]);
+    expect(sceneAt(both, 1.5, { selected: 1 }).scans.map((scan) => scan.robot)).toEqual([1]);
+    expect(sceneAt(both, 1.5).scans).toEqual([]);
+    expect(sceneAt(both, 1.5, { selected: 1, allScans: true }).scans.map((scan) => scan.robot)).toEqual([0, 1]);
+    expect(sceneAt(both, 1.5, { allScans: true }).scans).toHaveLength(2);
+  });
+
   it("are the scans being made at that moment, each drawn from where its robot stood when it looked", () => {
     // Alpha's scan was made in tick 2, from its position at the end of tick 1: it shows from time 1 until time 2.
-    expect(sceneAt(recording, 0.99).scans).toEqual([]);
+    expect(sceneAt(recording, 0.99, WATCHING_ALPHA).scans).toEqual([]);
     for (const time of [1, 1.5, 1.99]) {
-      const { scans } = sceneAt(recording, time);
+      const { scans } = sceneAt(recording, time, WATCHING_ALPHA);
       expect(scans).toHaveLength(1);
       expect(scans[0]).toMatchObject({ robot: 0, x: 104, y: 100, heading: 90, width: 20 });
     }
-    expect(sceneAt(recording, 2).scans).toEqual([]);
-    expect(sceneAt(recording, 3).scans).toEqual([]);
+    expect(sceneAt(recording, 2, WATCHING_ALPHA).scans).toEqual([]);
+    expect(sceneAt(recording, 3, WATCHING_ALPHA).scans).toEqual([]);
   });
 
   it("have an outline that fans out from the robot across the arc to the radar's range", () => {
-    const [scan] = sceneAt(recording, 1).scans;
+    const [scan] = sceneAt(recording, 1, WATCHING_ALPHA).scans;
     const [origin, ...rim] = scan!.outline;
     expect(origin).toEqual({ x: 104, y: 100 });
     // From 80° round to 100°, in steps no coarser than a degree.
@@ -122,7 +140,7 @@ describe("the radar arcs in a scene", () => {
   });
 
   it("are cut off at the boundary", () => {
-    const [scan] = sceneAt(recording, 1).scans;
+    const [scan] = sceneAt(recording, 1, WATCHING_ALPHA).scans;
     const [origin, ...rim] = scan!.outline;
     // Alpha is 100 above the bottom boundary: its lowest ray, 10° below level, meets it 575.9 away.
     expect(rim.at(-1)!.y).toBeCloseTo(0, 9);
@@ -144,14 +162,14 @@ describe("the radar arcs in a scene", () => {
       result: NO_RESULT,
       private: [],
     };
-    const [, ...rim] = sceneAt(facingPillar, 0).scans[0]!.outline;
+    const [, ...rim] = sceneAt(facingPillar, 0, WATCHING_ALPHA).scans[0]!.outline;
     // 150 away, a 20° arc is 53 across: all of it lands on the pillar's 100-unit side.
     for (const point of rim) expect(point.x).toBeCloseTo(250, 9);
     expect(rim[0]!.y).toBeCloseTo(300 + 150 * Math.tan((10 * Math.PI) / 180), 9);
 
     // Looking 45° wide instead, the outer rays pass the pillar and run on; none ends inside a wall.
     const wide: Recording = { ...facingPillar, frames: [facingPillar.frames[0]!, { ...facingPillar.frames[1]!, happened: [{ type: "scan", robot: 0, heading: 90, width: 45 }] }] };
-    const [origin, ...wideRim] = sceneAt(wide, 0).scans[0]!.outline;
+    const [origin, ...wideRim] = sceneAt(wide, 0, WATCHING_ALPHA).scans[0]!.outline;
     expect(wideRim.some((p) => distance(origin!, p) > 400)).toBe(true);
     expect(wideRim.some((p) => Math.abs(p.x - 250) < 1e-9)).toBe(true);
     for (const point of wideRim) {
@@ -311,5 +329,111 @@ describe("the robots in a fight scene", () => {
     expect(beta(12)).toMatchObject({ destroyed: true, health: 0, x: 200, y: 30 });
     expect(beta(20).destroyed).toBe(true);
     expect(sceneAt(fight, 20).robots[0]!.destroyed).toBe(false);
+  });
+});
+
+describe("the selected robot in a scene", () => {
+  it("is marked, and no robot is when none is selected", () => {
+    expect(sceneAt(fight, 3, { selected: 1 }).robots.map((robot) => robot.selected)).toEqual([false, true]);
+    expect(sceneAt(fight, 3).robots.map((robot) => robot.selected)).toEqual([false, false]);
+  });
+});
+
+describe("the damage numbers in a scene", () => {
+  it("appear over a robot when it is hurt and age over 24 ticks, the latest first", () => {
+    expect(sceneAt(fight, 3.9).damages).toEqual([]);
+    // Beta, at (200, 30), loses 5 to the gun in tick 4 and 19 to its own missile in tick 5.
+    expect(sceneAt(fight, 4).damages).toEqual([{ x: 200, y: 30, amount: 5, weapon: "gun", age: 0 }]);
+    expect(sceneAt(fight, 11).damages).toEqual([
+      { x: 200, y: 30, amount: 19, weapon: "missile", age: 0.25 },
+      { x: 200, y: 30, amount: 5, weapon: "gun", age: 7 / 24 },
+    ]);
+    expect(sceneAt(fight, 16).damages[1]).toMatchObject({ amount: 5, age: 0.5 });
+  });
+
+  it("leave out a hit that cost nothing", () => {
+    // The hit in tick 11 found Beta with nothing left to lose.
+    expect(sceneAt(fight, 11).damages.map((damage) => damage.amount)).toEqual([19, 5]);
+  });
+
+  it("are one number for all that a robot lost in a tick, so that none is drawn over another", () => {
+    // In tick 5 Beta is also hit by Alpha's gun, and Alpha is caught by the blast.
+    const crowded = structuredClone(fight);
+    crowded.frames[5]!.happened.push(
+      { type: "hit", robot: 1, by: 0, weapon: "gun", projectile: 7, damage: 5, bearing: 270, x: 180, y: 30 },
+      { type: "hit", robot: 0, by: 1, weapon: "missile", projectile: 2, damage: 2.5, bearing: 90, x: 200, y: 0 },
+    );
+    expect(sceneAt(crowded, 5).damages.filter((damage) => damage.age === 0)).toEqual([
+      // A missile's share makes it a missile's number.
+      { x: 200, y: 30, amount: 24, weapon: "missile", age: 0 },
+      { x: 100, y: 30, amount: 2.5, weapon: "missile", age: 0 },
+    ]);
+  });
+
+  it("stay where the robot was when it was hurt", () => {
+    const moved = structuredClone(fight);
+    for (const frame of moved.frames) if (frame.tick > 4) frame.robots[1]!.x = 300;
+    expect(sceneAt(moved, 6).damages.map(({ x, amount }) => [x, amount])).toEqual([
+      [300, 19],
+      [200, 5],
+    ]);
+  });
+});
+
+describe("the trails in a scene", () => {
+  it("are not there unless asked for", () => {
+    expect(sceneAt(recording, 2.5).trails).toEqual([]);
+  });
+
+  it("follow each robot from where it has been to where it is at that moment", () => {
+    const [alpha, beta] = sceneAt(recording, 2.5, { trails: true }).trails;
+    expect(alpha).toEqual({ robot: 0, points: [{ x: 100, y: 100 }, { x: 104, y: 100 }, { x: 110, y: 102 }, { x: 113, y: 103 }] });
+    expect(beta!.robot).toBe(1);
+    expect(sceneAt(recording, 0, { trails: true }).trails[0]!.points).toEqual([{ x: 100, y: 100 }]);
+  });
+
+  it("reach back 60 ticks and no further", () => {
+    // A robot that moves one unit east every tick, for 100 ticks.
+    const march: Recording = {
+      ...recording,
+      header: { ...recording.header, robots: [recording.header.robots[0]!] },
+      frames: Array.from({ length: 101 }, (_, tick) => ({ tick, projectiles: [], happened: [], robots: [{ x: 100 + tick, y: 100, heading: 90, turretHeading: 90, speed: 1, ...FRESH }] })),
+    };
+    const { points } = sceneAt(march, 80, { trails: true }).trails[0]!;
+    expect(points[0]).toEqual({ x: 120, y: 100 });
+    expect(points.at(-1)).toEqual({ x: 180, y: 100 });
+    expect(points).toHaveLength(61);
+  });
+
+  it("are not drawn for a destroyed robot", () => {
+    expect(sceneAt(fight, 11, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0, 1]);
+    expect(sceneAt(fight, 12, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0]);
+  });
+});
+
+describe("the robot at a point of a scene", () => {
+  // Alpha is at (110, 102) and Beta at (500, 500); a robot's radius is 20.
+  const scene = sceneAt(recording, 2);
+
+  it("is the robot whose circle the point is in, or just outside", () => {
+    expect(robotAt(scene, 110, 102)).toBe(0);
+    expect(robotAt(scene, 125, 110)).toBe(0);
+    expect(robotAt(scene, 500, 470)).toBe(1);
+    expect(robotAt(scene, 110, 142)).toBe(0);
+  });
+
+  it("is none when the point is well clear of every robot", () => {
+    expect(robotAt(scene, 300, 300)).toBeNull();
+    expect(robotAt(scene, 110, 150)).toBeNull();
+  });
+
+  it("is the nearer of two robots that are both close", () => {
+    const close = sceneAt({ ...recording, frames: [{ ...recording.frames[0]!, robots: [{ ...recording.frames[0]!.robots[0]!, x: 100, y: 100 }, { ...recording.frames[0]!.robots[1]!, x: 150, y: 100 }] }] }, 0);
+    expect(robotAt(close, 120, 100)).toBe(0);
+    expect(robotAt(close, 130, 100)).toBe(1);
+  });
+
+  it("can be a destroyed robot, so its log can still be read", () => {
+    expect(robotAt(sceneAt(fight, 15), 200, 30)).toBe(1);
   });
 });

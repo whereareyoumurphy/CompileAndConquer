@@ -31,26 +31,130 @@
   margin: 0 0 12px;
 }
 
+/* The whole battle: the arena, and under it the commentary. */
 .stage {
   min-width: 0;
   min-height: 0;
-  padding: 10px;
+  display: flex;
+  flex-direction: column;
 }
 
 .canvas {
   display: block;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100%;
+  cursor: pointer;
+}
+
+.commentary {
+  flex: none;
+  height: 132px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #263041;
+  background: #111720;
+}
+
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+
+.comment {
+  display: flex;
+  gap: 8px;
+  padding: 2px 12px 2px 9px;
+  border-left: 3px solid var(--robot, transparent);
+  cursor: pointer;
+}
+
+.comment:hover {
+  background: #1a2230;
 }
 
 .controls {
   grid-column: 1 / -1;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 8px 14px;
   border-top: 1px solid #263041;
   background: #151b24;
+}
+
+.transport,
+.controls .choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.speed,
+.selectedSpeed {
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.selectedSpeed {
+  border-color: currentColor;
+  opacity: 1;
+}
+
+/* The scrub bar, with a mark over it where each robot was destroyed. */
+.scrub {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+
+.scrub input {
+  width: 100%;
+  margin: 0;
+  accent-color: #4cc9f0;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 9px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--robot);
+  cursor: pointer;
+}
+
+.options {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.option input {
+  margin: 0;
+  accent-color: #4cc9f0;
 }
 
 .play,
@@ -77,7 +181,8 @@
 }
 
 .clock {
-  margin-left: auto;
+  min-width: 170px;
+  text-align: right;
   font-family: ui-monospace, Consolas, monospace;
 }
 
@@ -118,40 +223,131 @@ select.button {
   background: #111720;
 }
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
+/* Every robot in the battle with its health. Choosing one shows its readings and log. */
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  padding: 8px;
   border-bottom: 1px solid #263041;
 }
 
-.tab,
-.selectedTab {
-  flex: 1;
-  padding: 8px 6px;
-  border: 0;
-  border-right: 1px solid #263041;
-  background: #151b24;
-  color: #8b98a8;
+.card,
+.selectedCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  padding: 6px 8px;
+  border: 1px solid #263041;
+  border-left: 3px solid var(--robot);
+  border-radius: 6px;
+  background: #0f141b;
+  color: inherit;
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.selectedTab {
-  background: #111720;
-  color: #dbe2ea;
-  font-weight: 600;
-  box-shadow: inset 0 -3px 0 var(--robot);
+.selectedCard {
+  border-color: #dbe2ea;
+  border-left-color: var(--robot);
+  background: #1a2230;
 }
 
-.logHead {
+.fallen {
+  opacity: 0.45;
+}
+
+.cardName {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardHealth {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.cardBar {
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 3px;
+  background: #263041;
+  overflow: hidden;
+}
+
+.cardBar i {
+  display: block;
+  height: 100%;
+  background: var(--robot);
+}
+
+/* Two readings to a row where there is room, one where the panel is narrow. */
+.readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 2px 14px;
+  margin: 8px 12px;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
+.readings div {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.readings dt {
+  flex: none;
+  width: 62px;
+  color: #8b98a8;
+}
+
+.readings dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The budget in whole units: one pip for each unit a program may use in a tick. */
+.pips {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+
+.pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #263041;
+}
+
+.pips .pipUsed {
+  background: #4cc9f0;
+}
+
+.pips .pipSpent {
+  background: #ff8a5c;
+}
+
+.panelHead {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
+  border-top: 1px solid #263041;
   border-bottom: 1px solid #263041;
   background: #151b24;
   color: #8b98a8;
+}
+
+.commentary .panelHead {
+  border-top: 0;
 }
 
 .logEmpty {
@@ -235,7 +431,9 @@ select.button {
 }
 
 .smallButton {
+  flex: none;
   padding: 1px 8px;
+  white-space: nowrap;
   border: 1px solid currentColor;
   border-radius: 5px;
   background: transparent;

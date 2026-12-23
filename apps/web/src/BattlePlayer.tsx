@@ -1,10 +1,12 @@
 import type { Recording } from "@battle-arena/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./BattleScreen.module.css";
-import { createBattleView, ROBOT_COLOURS } from "./battleView.ts";
+import { createBattleView, ROBOT_COLOURS, type BattleView, type ViewOptions } from "./battleView.ts";
+import { commentary, destructions } from "./commentary.ts";
 import { download } from "./download.ts";
 import { entriesReached, entryText } from "./logView.ts";
-import { createPlayback, TICKS_PER_SECOND } from "./playback.ts";
+import { createPlayback, SPEEDS, TICKS_PER_SECOND } from "./playback.ts";
+import { readingsAt, type WeaponReadings } from "./readings.ts";
 import { logFileName, logText } from "./recordingFile.ts";
 
 function clockText(time: number, lastTick: number): string {
@@ -13,82 +15,216 @@ function clockText(time: number, lastTick: number): string {
   return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
 }
 
-/** Plays a recording back: the canvas, the selected robot's log, the play and pause button and the clock. */
+const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
+const robotColour = (robot: number) => ({ "--robot": colourOf(robot) }) as React.CSSProperties;
+const weaponText = ({ ammo, reloadTicks }: WeaponReadings) => `${ammo} ammo, ${reloadTicks > 0 ? `reload ${reloadTicks}` : ammo > 0 ? "ready" : "empty"}`;
+
+/**
+ * Keeps a list of timed rows in step with playback: rows not yet reached are dimmed and the
+ * latest is highlighted and kept in sight. The rows are all on the page from the start, and
+ * only those whose state changed are touched, so this is cheap enough to do on every animation frame.
+ */
+function createMarker(list: () => HTMLElement | null, items: () => readonly { tick: number }[]) {
+  let marked: { rows: HTMLCollection | null; reached: number } = { rows: null, reached: -1 };
+  return (time: number) => {
+    const rows = list()?.children ?? null;
+    const reached = entriesReached(items(), time);
+    if (!rows || (rows === marked.rows && reached === marked.reached)) return;
+    // Unless another list has taken this one's place, only the rows between the old mark and the new.
+    const from = rows === marked.rows ? Math.min(reached, marked.reached) - 1 : 0;
+    const to = rows === marked.rows ? Math.max(reached, marked.reached) : rows.length;
+    for (let i = Math.max(0, from); i < to && i < rows.length; i++) {
+      rows[i]!.classList.toggle(styles.future!, i >= reached);
+      rows[i]!.classList.toggle(styles.latest!, i === reached - 1);
+    }
+    if (reached > 0) rows[reached - 1]?.scrollIntoView({ block: "nearest" });
+    else list()!.scrollTop = 0;
+    marked = { rows, reached };
+  };
+}
+
+/**
+ * Plays a recording back. The arena and the commentary on the whole battle are on one side;
+ * on the other are the roster of all robots and the selected robot's readings and log.
+ * Under them are the playback controls and the choices of what to show.
+ */
 export function BattlePlayer({ recording, children }: { recording: Recording; children?: React.ReactNode }) {
   const lastTick = recording.frames.length - 1;
   const playback = useMemo(() => createPlayback(lastTick), [recording, lastTick]);
+  const robots = recording.header.robots;
 
-  // React only knows whether the battle is playing, for the button. The moving picture
-  // and the clock are drawn straight to the page on every animation frame.
+  // React knows which tick is showing, for the roster and the readings, and whether the battle
+  // is playing, for the button. The moving picture, the clock, the scrub bar and the marks on
+  // the log and the commentary are put straight on the page on every animation frame.
   const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  // Held within this recording, whatever was showing of the one before it.
+  const tick = Math.max(0, Math.min(lastTick, time));
+  const [speed, setSpeed] = useState(1);
+  const [options, setOptions] = useState<ViewOptions>({ grid: true, trails: false, allScans: false });
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const viewRef = useRef<BattleView | null>(null);
   const clockRef = useRef<HTMLSpanElement>(null);
+  const scrubRef = useRef<HTMLInputElement>(null);
 
-  // The robot whose log is shown. Its entries are all on the page from the start; how far
-  // playback has got through them is marked on every animation frame, like the clock.
-  const [selected, setSelected] = useState(0);
+  // The robot being watched: its radar arc is drawn, and its readings and log are shown.
+  const [chosen, setSelected] = useState(0);
+  const selected = Math.min(chosen, robots.length - 1);
   // A recording can come without a robot's private part, and so without its log.
   const privatePart = recording.private[selected] ?? null;
   const log = privatePart?.log ?? [];
   const logRef = useRef<HTMLOListElement>(null);
-  const shown = useRef({ log, reached: -1 });
-  shown.current.log = log;
+  const feed = useMemo(() => commentary(recording), [recording]);
+  const feedRef = useRef<HTMLOListElement>(null);
+  const destroyed = useMemo(() => destructions(recording), [recording]);
+
+  // What the drawing loop reads afresh on every frame.
+  const showing = useRef({ log, feed, selected, options });
+  showing.current = { log, feed, selected, options };
 
   useEffect(() => {
     const view = createBattleView(canvasRef.current!);
+    viewRef.current = view;
+    playback.setSpeed(speed);
     playback.play();
-    let marked: { rows: HTMLCollection | null; reached: number } = { rows: null, reached: -1 };
-    const markReached = () => {
-      const rows = logRef.current?.children ?? null;
-      const reached = entriesReached(shown.current.log, playback.time);
-      // Only the rows whose state changed are touched, unless another robot's log has taken the list's place.
-      const from = rows === marked.rows ? Math.min(reached, marked.reached) - 1 : 0;
-      const to = rows === marked.rows ? Math.max(reached, marked.reached) : (rows?.length ?? 0);
-      if (!rows || (rows === marked.rows && reached === marked.reached)) return;
-      for (let i = Math.max(0, from); i < to && i < rows.length; i++) {
-        rows[i]!.classList.toggle(styles.future!, i >= reached);
-        rows[i]!.classList.toggle(styles.latest!, i === reached - 1);
-      }
-      if (reached > 0) rows[reached - 1]?.scrollIntoView({ block: "nearest" });
-      else logRef.current!.scrollTop = 0;
-      marked = { rows, reached };
-    };
+    const markLog = createMarker(() => logRef.current, () => showing.current.log);
+    const markFeed = createMarker(() => feedRef.current, () => showing.current.feed);
     let previous = performance.now();
     let request = requestAnimationFrame(function loop(now) {
-      // A tab left in the background must not leap ahead when it comes back.
-      playback.advance(Math.min(100, now - previous));
+      // A tab left in the background must not leap ahead when it comes back. And the first
+      // frame's time can be a moment before the clock read above: time never runs backwards.
+      playback.advance(Math.max(0, Math.min(100, now - previous)));
       previous = now;
-      view.draw(recording, playback.time);
+      view.draw(recording, playback.time, { ...showing.current.options, selected: showing.current.selected });
       clockRef.current!.textContent = clockText(playback.time, lastTick);
-      markReached();
+      scrubRef.current!.value = String(Math.floor(playback.time));
+      markLog(playback.time);
+      markFeed(playback.time);
       setPlaying(playback.playing);
+      setTime(Math.floor(playback.time));
       request = requestAnimationFrame(loop);
     });
     return () => cancelAnimationFrame(request);
+    // The speed is passed on when it is chosen; here it only carries over to a new recording.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording, playback, lastTick]);
+
+  const readings = readingsAt(recording, selected, tick);
+  const { budget } = readings;
+  const { startHealth } = recording.header.ruleset;
+  const reading = (name: string, value: React.ReactNode) => (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+
+  // The lists are built once for each log and each battle, not on every tick.
+  const logList = useMemo(
+    () => (
+      // A fresh list for each robot, so marks made on one log never carry over to another.
+      <ol key={selected} ref={logRef} className={styles.log}>
+        {log.map((entry, i) => (
+          <li key={i} className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`} onClick={() => playback.seek(entry.tick)}>
+            <span className={styles.entryTick}>{entry.tick}</span>
+            <span className={styles.entryText}>
+              {"note" in entry ? "⚠ " : ""}
+              {entryText(entry)}
+            </span>
+            {entry.line !== null && <span className={styles.entryLine}>line {entry.line}</span>}
+          </li>
+        ))}
+      </ol>
+    ),
+    [log, selected, playback],
+  );
+  const feedList = useMemo(
+    () => (
+      <ol ref={feedRef} className={styles.feed}>
+        {feed.map((comment, i) => (
+          <li key={i} className={`${styles.comment} ${styles.future}`} style={comment.robot === null ? undefined : robotColour(comment.robot)} onClick={() => playback.seek(comment.tick)}>
+            <span className={styles.entryTick}>{comment.tick}</span>
+            <span className={styles.entryText}>{comment.text}</span>
+          </li>
+        ))}
+      </ol>
+    ),
+    [feed, playback],
+  );
+
+  const option = (name: "grid" | "trails" | "allScans", label: string) => (
+    <label className={styles.option}>
+      <input type="checkbox" checked={options[name] ?? false} onChange={(event) => setOptions({ ...options, [name]: event.target.checked })} />
+      {label}
+    </label>
+  );
 
   return (
     <>
       <div className={styles.stage}>
-        <canvas ref={canvasRef} className={styles.canvas} />
+        <canvas
+          ref={canvasRef}
+          className={styles.canvas}
+          onClick={(event) => {
+            const robot = viewRef.current?.robotAt(recording, playback.time, event.clientX, event.clientY) ?? null;
+            if (robot !== null) setSelected(robot);
+          }}
+        />
+        <section className={styles.commentary} aria-label="Commentary">
+          <div className={styles.panelHead}>Commentary · the whole battle</div>
+          {feedList}
+        </section>
       </div>
       <aside className={styles.panel}>
-        <div className={styles.tabs} role="tablist" aria-label="Robot">
-          {recording.header.robots.map((robot, i) => (
-            <button
-              key={i}
-              type="button"
-              role="tab"
-              aria-selected={i === selected}
-              className={i === selected ? styles.selectedTab : styles.tab}
-              style={{ "--robot": ROBOT_COLOURS[i % ROBOT_COLOURS.length] } as React.CSSProperties}
-              onClick={() => setSelected(i)}
-            >
-              {robot.name}
-            </button>
-          ))}
+        <div className={styles.roster} role="group" aria-label="Robots">
+          {robots.map((robot, i) => {
+            const { health } = recording.frames[tick]!.robots[i]!;
+            return (
+              <button
+                key={i}
+                type="button"
+                aria-pressed={i === selected}
+                className={`${i === selected ? styles.selectedCard : styles.card} ${health === 0 ? styles.fallen : ""}`}
+                style={robotColour(i)}
+                onClick={() => setSelected(i)}
+              >
+                <span className={styles.cardName}>{robot.name}</span>
+                <span className={styles.cardHealth}>{health === 0 ? "destroyed" : Math.ceil(health)}</span>
+                <span className={styles.cardBar}>
+                  <i style={{ width: `${(health / startHealth) * 100}%` }} />
+                </span>
+              </button>
+            );
+          })}
         </div>
-        <div className={styles.logHead}>
+        <dl className={styles.readings} aria-label={`${robots[selected]!.name}'s readings`}>
+          {reading("position", `${Math.round(readings.x)}, ${Math.round(readings.y)}`)}
+          {reading("health", readings.destroyed ? "0 (destroyed)" : Math.round(readings.health * 10) / 10)}
+          {reading("heading", `${Math.round(readings.heading)}°`)}
+          {reading("gun", weaponText(readings.gun))}
+          {reading("turret", `${Math.round(readings.turretHeading)}°`)}
+          {reading("missile", weaponText(readings.missile))}
+          {reading("speed", readings.speed.toFixed(1))}
+          {reading(
+            "budget",
+            budget === null ? (
+              "not in this recording"
+            ) : budget.of === "setup" ? (
+              // Before the first tick the figure is setup's, which has a larger budget of its own.
+              `setup used ${budget.used} of ${budget.allowed}`
+            ) : (
+              <>
+                <span className={styles.pips} aria-hidden="true">
+                  {Array.from({ length: budget.allowed }, (_, unit) => (
+                    <i key={unit} className={unit < budget.used ? (budget.used === budget.allowed ? styles.pipSpent : styles.pipUsed) : undefined} />
+                  ))}
+                </span>
+                {budget.used} of {budget.allowed} used
+              </>
+            ),
+          )}
+        </dl>
+        <div className={styles.panelHead}>
           <span>Log · click an entry to jump to its tick</span>
           <button
             type="button"
@@ -104,36 +240,72 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
             {privatePart ? "Nothing was logged in this battle." : "This recording does not include this robot's log."}
           </p>
         ) : (
-          // A fresh list for each robot, so marks made on one log never carry over to another.
-          <ol key={selected} ref={logRef} className={styles.log}>
-            {log.map((entry, i) => (
-              <li
-                key={i}
-                className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`}
-                onClick={() => playback.seek(entry.tick)}
-              >
-                <span className={styles.entryTick}>{entry.tick}</span>
-                <span className={styles.entryText}>
-                  {"note" in entry ? "⚠ " : ""}
-                  {entryText(entry)}
-                </span>
-                {entry.line !== null && <span className={styles.entryLine}>line {entry.line}</span>}
-              </li>
-            ))}
-          </ol>
+          logList
         )}
       </aside>
       <div className={styles.controls}>
-        <button
-          type="button"
-          className={styles.play}
-          aria-label={playing ? "Pause" : "Play"}
-          onClick={() => (playback.playing ? playback.pause() : playback.play())}
-        >
-          {playing ? "❚❚" : "▶"}
-        </button>
-        {children}
-        <span ref={clockRef} className={styles.clock} />
+        <div className={styles.transport}>
+          <button
+            type="button"
+            className={styles.play}
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => (playback.playing ? playback.pause() : playback.play())}
+          >
+            {playing ? "❚❚" : "▶"}
+          </button>
+          <button type="button" className={styles.play} aria-label="Back one tick" title="Back one tick" onClick={() => playback.step(-1)}>
+            ◂
+          </button>
+          <button type="button" className={styles.play} aria-label="On one tick" title="On one tick" onClick={() => playback.step(1)}>
+            ▸
+          </button>
+          <span role="group" aria-label="Speed">
+            {SPEEDS.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={choice === speed}
+                className={choice === speed ? styles.selectedSpeed : styles.speed}
+                onClick={() => {
+                  playback.setSpeed(choice);
+                  setSpeed(choice);
+                }}
+              >
+                {choice}×
+              </button>
+            ))}
+          </span>
+          <span className={styles.scrub}>
+            {destroyed.map(({ tick: at, robot }) => (
+              <i
+                key={robot}
+                className={styles.mark}
+                title={`${robots[robot]!.name} destroyed at tick ${at}`}
+                style={{ ...robotColour(robot), left: `calc(8px + (100% - 16px) * ${lastTick === 0 ? 0 : at / lastTick})` }}
+                onClick={() => playback.seek(at)}
+              />
+            ))}
+            <input
+              ref={scrubRef}
+              type="range"
+              aria-label="Moment of the battle"
+              min={0}
+              max={lastTick}
+              step={1}
+              defaultValue={0}
+              onInput={(event) => playback.seek(Number(event.currentTarget.value))}
+            />
+          </span>
+          <span ref={clockRef} className={styles.clock} />
+        </div>
+        <div className={styles.choices}>
+          {children}
+          <span className={styles.options}>
+            {option("allScans", "All radar arcs")}
+            {option("grid", "Grid")}
+            {option("trails", "Trails")}
+          </span>
+        </div>
       </div>
     </>
   );
