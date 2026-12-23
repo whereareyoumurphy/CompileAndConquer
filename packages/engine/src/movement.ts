@@ -1,3 +1,4 @@
+import { cosDegrees, distance, headingOf, sinDegrees } from "./maths.ts";
 import type { Arena, Wall } from "./arena.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -59,8 +60,7 @@ interface Plan {
 export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collision[] {
   const radius = rules.robotRadius;
   const plans = bodies.map((body): Plan => {
-    const radians = (body.heading * Math.PI) / 180;
-    const plan: Plan = { body, x: body.x, y: body.y, dx: Math.sin(radians) * body.speed, dy: Math.cos(radians) * body.speed, travel: 1, collided: false, met: [] };
+    const plan: Plan = { body, x: body.x, y: body.y, dx: sinDegrees(body.heading) * body.speed, dy: cosDegrees(body.heading) * body.speed, travel: 1, collided: false, met: [] };
     if (body.speed !== 0) {
       const boundary = travelToBoundary(plan, arena, radius);
       if (boundary.at < 1) plan.obstacle = { at: boundary.at, with: "boundary", bearing: boundary.bearing };
@@ -91,7 +91,7 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
     }
     // It is a collision for both if either was moving until they touched.
     const { a, b, at } = earliest;
-    if (Math.max(Math.hypot(a.dx, a.dy) * Math.min(a.travel, at), Math.hypot(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP) {
+    if (Math.max(distance(a.dx, a.dy) * Math.min(a.travel, at), distance(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP) {
       a.met.push(b);
       b.met.push(a);
     }
@@ -107,14 +107,14 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
 
   // What each robot ran into, now that everything is where it stopped.
   const compass = (dx: number, dy: number) => {
-    const degrees = (Math.atan2(dx, dy) * 180) / Math.PI;
+    const degrees = headingOf(dx, dy);
     return degrees < 0 ? degrees + 360 : degrees;
   };
   const collisions: Collision[] = [];
   plans.forEach((plan, robot) => {
     const { body, obstacle } = plan;
     // A wall or boundary ahead was not reached if a robot stopped this one first.
-    if (obstacle && plan.travel === obstacle.at && Math.hypot(plan.dx, plan.dy) * plan.travel > RUN_UP) {
+    if (obstacle && plan.travel === obstacle.at && distance(plan.dx, plan.dy) * plan.travel > RUN_UP) {
       if (obstacle.wall) {
         const { x, y, width, height } = obstacle.wall;
         const nearestX = Math.min(Math.max(body.x, x), x + width);

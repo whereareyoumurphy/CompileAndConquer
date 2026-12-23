@@ -75,8 +75,8 @@ describe("a robot's log", () => {
   it("is each robot's own, stored with its program in the recording's private part", () => {
     const programs = [`onTick(() => { log("first"); });`, ``, `onTick(() => { log("third", robot.name); });`];
     const recording = battle(programs, 1);
-    expect(recording.private.map((p) => p.program)).toEqual(programs);
-    expect(recording.private.map((p) => p.log)).toEqual([
+    expect(recording.private.map((p) => p!.program)).toEqual(programs);
+    expect(recording.private.map((p) => p!.log)).toEqual([
       [{ tick: 1, line: 1, values: ["first"] }],
       [],
       [{ tick: 1, line: 1, values: ["third", "Robot 3"] }],

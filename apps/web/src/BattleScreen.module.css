@@ -121,6 +121,10 @@ select.button {
 }
 
 .logHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 12px;
   border-bottom: 1px solid #263041;
   background: #151b24;
@@ -201,4 +205,23 @@ select.button {
     border-left: 0;
     border-top: 1px solid #263041;
   }
+}
+
+.refusal {
+  color: #ff8b8b;
+}
+
+.smallButton {
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.smallButton:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

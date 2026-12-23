@@ -1,3 +1,4 @@
+import { distance } from "./maths.ts";
 import type { Arena, Wall } from "./arena.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
 import { findStartRoom } from "./start.ts";
@@ -128,5 +129,5 @@ function floorIsDivided({ width, height, walls }: Arena): boolean {
 function gapBetween(a: Wall, b: Wall): number {
   const dx = Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width));
   const dy = Math.max(0, a.y - (b.y + b.height), b.y - (a.y + a.height));
-  return Math.hypot(dx, dy);
+  return distance(dx, dy);
 }

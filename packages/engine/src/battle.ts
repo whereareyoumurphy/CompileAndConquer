@@ -6,6 +6,7 @@ import { seededRandom, type Random } from "./random.ts";
 import type { LogEntry } from "./log.ts";
 import { moveRobots } from "./movement.ts";
 import { rankRobots } from "./ranking.ts";
+import { RECORDING_FORMAT_VERSION } from "./recordingFile.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
 import { refusedScan, startProgram, type ProgramEvent, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
@@ -118,7 +119,7 @@ export interface Frame {
 }
 
 export interface RecordingHeader {
-  formatVersion: 1;
+  formatVersion: typeof RECORDING_FORMAT_VERSION;
   ruleset: Ruleset;
   /** The QuickJS build the programs ran in. */
   quickjsVersion: string;
@@ -168,10 +169,10 @@ export interface Recording {
   frames: Frame[];
   result: BattleResult;
   /**
-   * What only a robot's owner may see, by the robot's place in the list of robots. Everything
-   * else in a recording is public; this part can be left out without changing the rest.
+   * What only a robot's owner may see, by the robot's place in the list of robots: null where
+   * a robot's private part has been left out. Everything else in a recording is public.
    */
-  private: RobotPrivate[];
+  private: (RobotPrivate | null)[];
 }
 
 /** The private part of a recording for one robot. */
@@ -458,7 +459,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     const places = rankRobots(robots.map((robot) => ({ destroyedAt: robot.destroyedAt, health: robot.state.health, damageDealt: robot.statistics.damageDealt })));
     return {
       header: {
-        formatVersion: 1,
+        formatVersion: RECORDING_FORMAT_VERSION,
         ruleset: rules,
         quickjsVersion: sandbox.quickjsVersion,
         arena,

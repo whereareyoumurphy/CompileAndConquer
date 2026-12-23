@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { readRecording, writeRecording } from "./recordingFile.ts";
+import { battle } from "./testing.ts";
+
+const fighter = `
+  let look = 0;
+  onTick(() => {
+    const seen = scan(look, 45);
+    if (seen.robots.length === 0) { look += 45; return; }
+    look = seen.robots[0].bearing;
+    aimTo(look);
+    if (fire("gun").ok) log("fired at", seen.robots[0].name);
+    setSpeed(3);
+  });`;
+
+const recording = battle([fighter, fighter, "onTick(() => { while (true) {} });"], 120, 7);
+const file = writeRecording(recording);
+
+/** The file with something in it changed, as text. */
+const altered = (change: (contents: any) => void) => {
+  const contents = JSON.parse(file);
+  change(contents);
+  return JSON.stringify(contents);
+};
+const problemWith = (text: string) => {
+  const read = readRecording(text);
+  return read.ok ? "none" : read.problem;
+};
+
+describe("a recording file", () => {
+  it("is one piece of JSON holding the header, a frame for every tick, the result and the private parts", () => {
+    const contents = JSON.parse(file);
+    expect(Object.keys(contents)).toEqual(["header", "frames", "result", "private"]);
+    expect(contents.header.formatVersion).toBe(1);
+    expect(contents.frames).toHaveLength(121);
+    expect(contents.private).toHaveLength(3);
+  });
+
+  it("reads back as the recording it was written from", () => {
+    const read = readRecording(file);
+    expect(read.ok).toBe(true);
+    expect(read.ok && read.recording).toEqual(recording);
+  });
+});
+
+describe("a file that is not a recording this game can play", () => {
+  it("is refused when it is not JSON", () => {
+    expect(problemWith("")).toBe("This file is not a recording: it is not JSON.");
+    expect(problemWith("tick,x,y\n1,2,3")).toBe("This file is not a recording: it is not JSON.");
+    expect(problemWith(file.slice(0, file.length / 2))).toBe("This file is not a recording: it is not JSON.");
+  });
+
+  it("is refused when it is JSON of some other kind", () => {
+    const other = "This file is not a recording: it has no header with a format version.";
+    expect(problemWith("null")).toBe(other);
+    expect(problemWith("[1, 2, 3]")).toBe(other);
+    expect(problemWith('{"name": "something else"}')).toBe(other);
+    expect(problemWith('{"header": {"title": "x"}}')).toBe(other);
+  });
+
+  it("is refused when it is in another version of the format", () => {
+    expect(problemWith(altered((c) => (c.header.formatVersion = 2)))).toBe(
+      "This recording is in format version 2. This game plays version 1.",
+    );
+  });
+
+  it.each([
+    ["no frames", (c: any) => delete c.frames],
+    ["an empty list of frames", (c: any) => (c.frames = [])],
+    ["no result", (c: any) => delete c.result],
+    ["no arena", (c: any) => delete c.header.arena],
+    ["an arena without a name", (c: any) => delete c.header.arena.name],
+    ["an arena without walls", (c: any) => delete c.header.arena.walls],
+    ["no list of robots", (c: any) => delete c.header.robots],
+    ["a robot without a name", (c: any) => delete c.header.robots[1].name],
+    ["a frame missing", (c: any) => c.frames.splice(40, 1)],
+    ["a frame that is not one", (c: any) => (c.frames[40] = "frame")],
+    ["a frame without one of the robots", (c: any) => c.frames[40].robots.pop()],
+    ["a robot placed nowhere", (c: any) => (c.frames[40].robots[0].x = null)],
+    ["a robot without health", (c: any) => delete c.frames[40].robots[2].health],
+    ["a frame without its projectiles", (c: any) => delete c.frames[40].projectiles],
+    ["a projectile without a heading", (c: any) => c.frames[40].projectiles.push({ id: 1, weapon: "gun", x: 1, y: 2 })],
+    ["a frame without what happened", (c: any) => delete c.frames[40].happened],
+    ["something that happened to a robot not in the battle", (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 3 })],
+    ["a ranking that leaves a robot out", (c: any) => c.result.ranking.pop()],
+    ["a private part that is not a list", (c: any) => (c.private = "secret")],
+    ["a private part without a log", (c: any) => delete c.private[0].log],
+  ])("is refused as damaged when it has %s", (_, damage) => {
+    expect(problemWith(altered(damage))).toBe("This recording is damaged or incomplete, and cannot be played.");
+  });
+
+  it("is still a recording with every private part left out", () => {
+    for (const leaveOut of [(c: any) => delete c.private, (c: any) => (c.private = [null, null, null])]) {
+      const read = readRecording(altered(leaveOut));
+      expect(read.ok && read.recording.private).toEqual([null, null, null]);
+      expect(read.ok && read.recording.frames).toEqual(recording.frames);
+    }
+  });
+
+  it("is still a recording with only some robots' private parts", () => {
+    const read = readRecording(altered((c) => (c.private[1] = null)));
+    expect(read.ok && read.recording.private.map((part) => part?.log.length ?? "left out")).toEqual([
+      recording.private[0]!.log.length,
+      "left out",
+      120,
+    ]);
+  });
+});

@@ -1,3 +1,4 @@
+import { cosDegrees, distance as distanceAlong, headingOf, sinDegrees } from "./maths.ts";
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Arena, Wall } from "./arena.ts";
 import type { Random } from "./random.ts";
@@ -49,8 +50,8 @@ export function scan(
   const contact = (point: { x: number; y: number }): Contact | undefined => {
     const dx = point.x - look.x;
     const dy = point.y - look.y;
-    const distance = Math.hypot(dx, dy);
-    const bearing = normaliseHeading((Math.atan2(dx, dy) * 180) / Math.PI);
+    const distance = distanceAlong(dx, dy);
+    const bearing = normaliseHeading(headingOf(dx, dy));
     // A robot is in the arc when its centre is.
     if (distance > rules.radarRange || Math.abs(angleBetween(look.heading, bearing)) > look.width / 2) return undefined;
     // Walls block the radar: a thing is hidden if one crosses the straight line to it.
@@ -80,9 +81,8 @@ export function scan(
 
 /** How far it is from a point inside an arena, along a compass heading, to the nearest wall or the boundary. */
 export function distanceToObstacle(arena: Arena, from: { x: number; y: number }, heading: number): number {
-  const radians = (heading * Math.PI) / 180;
-  const dx = Math.sin(radians);
-  const dy = Math.cos(radians);
+  const dx = sinDegrees(heading);
+  const dy = cosDegrees(heading);
   const toEdge = (position: number, step: number, max: number) =>
     step > 0 ? (max - position) / step : step < 0 ? -position / step : Infinity;
   const boundary = Math.max(0, Math.min(toEdge(from.x, dx, arena.width), toEdge(from.y, dy, arena.height)));

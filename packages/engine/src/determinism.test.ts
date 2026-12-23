@@ -53,8 +53,8 @@ describe("determinism", () => {
     expect(statistics.reduce((n, s) => n + s.damageTaken, 0)).toBeGreaterThan(100);
     expect(first.frames.some((f) => f.happened.some((h) => h.type === "destroyed"))).toBe(true);
     // Logs and budget figures are part of the recording, so they were compared too.
-    expect(first.private.reduce((n, p) => n + p.log.length, 0)).toBeGreaterThan(20);
-    expect(first.private.every((p) => p.budgetUsed.length === last + 1)).toBe(true);
+    expect(first.private.reduce((n, p) => n + p!.log.length, 0)).toBeGreaterThan(20);
+    expect(first.private.every((p) => p!.budgetUsed.length === last + 1)).toBe(true);
   });
 
   it("gives a different battle for a different seed", () => {

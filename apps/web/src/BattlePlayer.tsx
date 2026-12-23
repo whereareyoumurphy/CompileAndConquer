@@ -2,8 +2,10 @@ import type { Recording } from "@battle-arena/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./BattleScreen.module.css";
 import { createBattleView, ROBOT_COLOURS } from "./battleView.ts";
+import { download } from "./download.ts";
 import { entriesReached, entryText } from "./logView.ts";
 import { createPlayback, TICKS_PER_SECOND } from "./playback.ts";
+import { logFileName, logText } from "./recordingFile.ts";
 
 function clockText(time: number, lastTick: number): string {
   const seconds = Math.floor(time / TICKS_PER_SECOND);
@@ -25,7 +27,9 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
   // The robot whose log is shown. Its entries are all on the page from the start; how far
   // playback has got through them is marked on every animation frame, like the clock.
   const [selected, setSelected] = useState(0);
-  const log = recording.private[selected]?.log ?? [];
+  // A recording can come without a robot's private part, and so without its log.
+  const privatePart = recording.private[selected] ?? null;
+  const log = privatePart?.log ?? [];
   const logRef = useRef<HTMLOListElement>(null);
   const shown = useRef({ log, reached: -1 });
   shown.current.log = log;
@@ -84,9 +88,21 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
             </button>
           ))}
         </div>
-        <div className={styles.logHead}>Log · click an entry to jump to its tick</div>
+        <div className={styles.logHead}>
+          <span>Log · click an entry to jump to its tick</span>
+          <button
+            type="button"
+            className={styles.smallButton}
+            disabled={!privatePart}
+            onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}
+          >
+            Download log
+          </button>
+        </div>
         {log.length === 0 ? (
-          <p className={styles.logEmpty}>Nothing was logged in this battle.</p>
+          <p className={styles.logEmpty}>
+            {privatePart ? "Nothing was logged in this battle." : "This recording does not include this robot's log."}
+          </p>
         ) : (
           // A fresh list for each robot, so marks made on one log never carry over to another.
           <ol key={selected} ref={logRef} className={styles.log}>

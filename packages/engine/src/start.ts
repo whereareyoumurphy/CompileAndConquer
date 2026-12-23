@@ -1,3 +1,4 @@
+import { distance } from "./maths.ts";
 import type { Arena, Wall } from "./arena.ts";
 import type { Random } from "./random.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -21,7 +22,7 @@ const SEARCH_STEP = 10;
 export function distanceToWall(point: Point, wall: Wall): number {
   const dx = Math.max(wall.x - point.x, 0, point.x - (wall.x + wall.width));
   const dy = Math.max(wall.y - point.y, 0, point.y - (wall.y + wall.height));
-  return Math.hypot(dx, dy);
+  return distance(dx, dy);
 }
 
 /** Whether a robot may start here: far enough from the boundary and from every wall. */
@@ -41,7 +42,7 @@ function spacedOut<P extends Point>(points: Iterable<P>, count: number, rules: R
   const kept: P[] = [];
   for (const point of points) {
     if (kept.length === count) break;
-    if (kept.every((k) => Math.hypot(k.x - point.x, k.y - point.y) >= rules.startSeparation)) kept.push(point);
+    if (kept.every((k) => distance(k.x - point.x, k.y - point.y) >= rules.startSeparation)) kept.push(point);
   }
   return kept;
 }

@@ -1,3 +1,4 @@
+import { cosDegrees, distance, headingOf, sinDegrees } from "./maths.ts";
 import { normaliseHeading } from "./angles.ts";
 import type { Arena } from "./arena.ts";
 import { distanceToObstacle } from "./radar.ts";
@@ -60,9 +61,8 @@ export function flyProjectiles(
   const blasts: Blast[] = [];
   for (const projectile of projectiles) {
     const speed = projectile.weapon === "gun" ? rules.gunSpeed : rules.missileSpeed;
-    const radians = (projectile.heading * Math.PI) / 180;
-    const dx = Math.sin(radians);
-    const dy = Math.cos(radians);
+    const dx = sinDegrees(projectile.heading);
+    const dy = cosDegrees(projectile.heading);
 
     // What it meets first within this tick's flight: a robot's body, or a wall or the boundary.
     const obstacle = distanceToObstacle(arena, projectile, projectile.heading);
@@ -93,10 +93,10 @@ export function flyProjectiles(
       blasts.push({ projectile: projectile.id, owner: projectile.owner, x, y });
       robots.forEach((robot, i) => {
         if (robot.health <= 0) return;
-        const gap = Math.max(0, Math.hypot(robot.x - x, robot.y - y) - rules.robotRadius);
+        const gap = Math.max(0, distance(robot.x - x, robot.y - y) - rules.robotRadius);
         const damage = Math.round(rules.missileDamage * (1 - gap / rules.blastRadius));
         if (damage <= 0) return;
-        const bearing = normaliseHeading((Math.atan2(x - robot.x, y - robot.y) * 180) / Math.PI);
+        const bearing = normaliseHeading(headingOf(x - robot.x, y - robot.y));
         hits.push({ ...spent(projectile), robot: i, damage, bearing, x, y });
       });
     }
