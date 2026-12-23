@@ -2,22 +2,8 @@ import quickjsPackage from "@jitl/quickjs-wasmfile-release-sync/package.json" wi
 import { describe, expect, it } from "vitest";
 import enginePackage from "../package.json" with { type: "json" };
 import { angleBetween } from "./angles.ts";
-import { battle, drive } from "./testing.ts";
+import { battle, drive, firstTurn, inSetup, inTick } from "./testing.ts";
 
-/** How far the robot turned in its first tick, in degrees clockwise. */
-const firstTurn = (program: string) => {
-  const [start, next] = drive(1, program);
-  return Math.round(angleBetween(start!.heading, next!.heading) * 1e6) / 1e6;
-};
-
-/**
- * Asks a question from inside a program. The program can only answer through its robot,
- * so it answers by turning: 5° clockwise for yes, not at all for no.
- */
-const inTick = (expression: string) => firstTurn(`onTick(() => { if (${expression}) turnBy(5); });`) === 5;
-/** The same, with the question asked during setup. */
-const inSetup = (expression: string) =>
-  firstTurn(`const answer = (${expression}); onTick(() => { if (answer) turnBy(5); });`) === 5;
 /** A number between -6 and 6 worked out inside a program, read back as a turn. */
 const numberInTick = (expression: string) => firstTurn(`onTick(() => { turnBy(${expression}); });`);
 
@@ -84,7 +70,9 @@ describe("readings", () => {
   it("include the ruleset's numbers", () => {
     expect(
       inTick(`rules.topSpeedForward === 6 && rules.topSpeedReverse === 3 && rules.acceleration === 0.5 &&
-        rules.braking === 1 && rules.bodyTurnRate === 6 && rules.robotRadius === 20 && rules.tickBudget === 5`),
+        rules.braking === 1 && rules.bodyTurnRate === 6 && rules.robotRadius === 20 && rules.tickBudget === 5 &&
+        rules.turretTurnRate === 12 && rules.radarRange === 600 && rules.radarArcMin === 1 && rules.radarArcMax === 45 &&
+        rules.radarDistanceError === 0.05 && rules.radarBearingError === 0.25`),
     ).toBe(true);
     expect(inTick(`(() => { try { rules.topSpeedForward = 60; } catch {} return rules.topSpeedForward === 6; })()`)).toBe(true);
   });
@@ -147,7 +135,7 @@ describe("the sandbox", () => {
       globalThis BigInt RegExp JSON Proxy Map Set WeakMap WeakSet ArrayBuffer SharedArrayBuffer Uint8ClampedArray
       Int8Array Uint8Array Int16Array Uint16Array Int32Array Uint32Array BigInt64Array BigUint64Array Float16Array
       Float32Array Float64Array DataView Promise WeakRef FinalizationRegistry`;
-    const api = `setSpeed turnTo turnBy random budgetLeft onTick robot battle rules`;
+    const api = `setSpeed turnTo turnBy aimTo aimBy scan random budgetLeft angleBetween headingTo distanceTo aimedAt onTick robot battle rules`;
     const allowed = JSON.stringify(`${language} ${api}`.split(/\s+/));
     expect(inTick(`Object.getOwnPropertyNames(globalThis).every((name) => ${allowed}.includes(name))`)).toBe(true);
     expect(inTick(`${JSON.stringify(api.split(" "))}.every((name) => name in globalThis)`)).toBe(true);

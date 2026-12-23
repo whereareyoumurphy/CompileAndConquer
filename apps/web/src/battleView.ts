@@ -17,6 +17,12 @@ const LOOK = {
   wall: "#3a4a60",
   ink: "#0d1117",
   label: "#dbe2ea",
+  turret: "#f4f6f8",
+  /** How far the turret reaches, in robot radii. */
+  turretLength: 1.5,
+  /** How strongly a radar arc and its edge show over the floor. */
+  radarFill: 0.1,
+  radarEdge: 0.35,
   /** How much of the canvas the arena fills. */
   fit: 0.97,
 };
@@ -78,6 +84,23 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       c.fillStyle = LOOK.wall;
       for (const wall of walls) c.fillRect(X(wall.x), Y(wall.y + wall.height), wall.width * scale, wall.height * scale);
 
+      const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
+
+      // Radar arcs lie on the floor, under the robots: a faint wash in the robot's colour, edged a little stronger.
+      for (const scan of scene.scans) {
+        c.beginPath();
+        scan.outline.forEach((point, i) => (i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y))));
+        c.closePath();
+        c.fillStyle = colourOf(scan.robot);
+        c.strokeStyle = colourOf(scan.robot);
+        c.lineWidth = 1;
+        c.globalAlpha = LOOK.radarFill;
+        c.fill();
+        c.globalAlpha = LOOK.radarEdge;
+        c.stroke();
+        c.globalAlpha = 1;
+      }
+
       const radius = scene.robotRadius * scale;
       c.font = "600 11px system-ui, sans-serif";
       c.textAlign = "center";
@@ -88,7 +111,7 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         // A solid coloured circle...
         c.beginPath();
         c.arc(x, y, radius, 0, Math.PI * 2);
-        c.fillStyle = ROBOT_COLOURS[i % ROBOT_COLOURS.length]!;
+        c.fillStyle = colourOf(i);
         c.fill();
         c.strokeStyle = LOOK.ink;
         c.lineWidth = 1.5;
@@ -100,6 +123,17 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.moveTo(x, y);
         c.lineTo(x + Math.sin(radians(robot.heading)) * radius, y - Math.cos(radians(robot.heading)) * radius);
         c.stroke();
+
+        // The turret: a pale line from the centre, reaching out past the body along its own heading.
+        const reach = radius * LOOK.turretLength;
+        c.strokeStyle = LOOK.turret;
+        c.lineWidth = 3;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + Math.sin(radians(robot.turretHeading)) * reach, y - Math.cos(radians(robot.turretHeading)) * reach);
+        c.stroke();
+        c.lineCap = "butt";
 
         c.fillStyle = LOOK.label;
         c.fillText(robot.name, x, y - radius - 6);

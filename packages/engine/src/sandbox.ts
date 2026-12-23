@@ -7,6 +7,7 @@ import {
   type QuickJSRuntime,
   type QuickJSWASMModule,
 } from "quickjs-emscripten-core";
+import type { Findings } from "./radar.ts";
 import type { Random } from "./random.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -40,9 +41,17 @@ export async function loadSandbox(options: LoadSandboxOptions = {}): Promise<San
 export interface Reply {
   ok: boolean;
   /** Why not, when `ok` is false; empty otherwise. */
-  reason: "" | "bad-value" | "in-setup";
+  reason: "" | "bad-value" | "already-scanned" | "in-setup";
   /** True if a number beyond a limit was cut down to the limit. */
   clamped: boolean;
+}
+
+/** What a scan answers: a reply plus what it found. */
+export interface ScanResult extends Reply, Findings {}
+
+/** The answer to a scan that was not made: it found nothing. */
+export function refusedScan(reason: Reply["reason"]): ScanResult {
+  return { ok: false, reason, clamped: false, wallSeen: false, wallDistance: 0, robots: [], missiles: [] };
 }
 
 /** The readings a program is given, fixed for the length of a tick. */
@@ -51,10 +60,11 @@ export interface Readings {
   x: number;
   y: number;
   heading: number;
+  turretHeading: number;
   speed: number;
 }
 
-export type ActionName = "setSpeed" | "turnTo" | "turnBy";
+export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy";
 
 /** What the battle provides to one robot's program. */
 export interface ProgramHost {
@@ -68,6 +78,8 @@ export interface ProgramHost {
   start: Readings;
   /** Carries out an action. `value` is undefined unless the program passed a number. */
   act(action: ActionName, value: number | undefined): Reply;
+  /** Makes a scan. Each argument is undefined unless the program passed a number. */
+  scan(heading: number | undefined, width: number | undefined): ScanResult;
 }
 
 /** One robot's running program. */
@@ -94,7 +106,7 @@ function ranOutOfMemory(ctx: QuickJSContext, error: QuickJSHandle): boolean {
 /** A quiet program's memory is measured every this many ticks: one second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
 
-const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy"];
+const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy"];
 
 // Reply codes passed from the host into the sandbox, where the reply record is built.
 const OK = 0;
@@ -106,18 +118,29 @@ const IN_SETUP = 3;
  * Runs inside the sandbox before the program. It turns the few host functions into the
  * robot API, then drops every other way of reaching them: the program sees only the API.
  */
-const PRELUDE = `(function (act, hostRandom, hostBudgetLeft, name, arenaWidth, arenaHeight, rulesJson) {
+const PRELUDE = `(function (act, hostScan, hostRandom, hostBudgetLeft, name, arenaWidth, arenaHeight, rulesJson) {
   "use strict";
   const REASONS = ["", "", "bad-value", "in-setup"];
   const reply = (code) => ({ ok: code < 2, reason: REASONS[code], clamped: code === 1 });
   const define = (key, value) =>
     Object.defineProperty(globalThis, key, { value, writable: false, enumerable: true, configurable: true });
   const freeze = Object.freeze;
+  const { atan2, hypot, abs, PI } = Math;
+  const compass = (degrees) => { const h = degrees % 360; return h < 0 ? h + 360 : h; };
+  const angleBetween = (from, to) => { const d = compass(to - from); return d > 180 ? d - 360 : d; };
   let tickHandler = null;
+  // The robot as this tick's readings give it, for the helpers that measure from it.
+  let self = null;
 
   ${ACTIONS.map((action, code) => `define("${action}", (value) => reply(act(${code}, value)));`).join("\n  ")}
+  // What a scan found crosses from the game as text.
+  define("scan", (heading, width) => JSON.parse(hostScan(heading, width)));
   define("random", () => hostRandom());
   define("budgetLeft", () => hostBudgetLeft());
+  define("angleBetween", (from, to) => angleBetween(from, to));
+  define("headingTo", (x, y) => compass(atan2(x - self.x, y - self.y) * 180 / PI));
+  define("distanceTo", (x, y) => hypot(x - self.x, y - self.y));
+  define("aimedAt", (heading, tolerance) => abs(angleBetween(self.turretHeading, heading)) <= tolerance);
   define("onTick", (handler) => {
     if (typeof handler !== "function") throw new TypeError("onTick needs a function");
     tickHandler = handler;
@@ -129,8 +152,9 @@ const PRELUDE = `(function (act, hostRandom, hostBudgetLeft, name, arenaWidth, a
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed) {
-      define("robot", freeze({ name, x, y, heading, speed }));
+    read(tick, x, y, heading, speed, turretHeading) {
+      self = freeze({ name, x, y, heading, speed, turretHeading });
+      define("robot", self);
       define("battle", freeze({ tick, arenaWidth, arenaHeight }));
     },
     tick() {
@@ -153,7 +177,7 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
   let tick: QuickJSHandle | undefined;
 
   const giveReadings = (ctx: QuickJSContext, r: Readings) => {
-    const args = [r.tick, r.x, r.y, r.heading, r.speed].map((n) => ctx.newNumber(n));
+    const args = [r.tick, r.x, r.y, r.heading, r.speed, r.turretHeading].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();
     } finally {
@@ -205,16 +229,21 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
     runtime.setInterruptHandler(() => ++used > allowance);
     const ctx = (context = runtime.newContext());
 
+    const numberIn = (value: QuickJSHandle) => (ctx.typeof(value) === "number" ? ctx.getNumber(value) : undefined);
     const hostAct = ctx.newFunction("act", (code, value) => {
       if (phase === "setup") return ctx.newNumber(IN_SETUP);
       const action = ACTIONS[ctx.getNumber(code)]!;
-      const result = host.act(action, ctx.typeof(value) === "number" ? ctx.getNumber(value) : undefined);
+      const result = host.act(action, numberIn(value));
       return ctx.newNumber(!result.ok ? BAD_VALUE : result.clamped ? OK_CLAMPED : OK);
     });
+    const hostScan = ctx.newFunction("scan", (heading, width) =>
+      ctx.newString(JSON.stringify(phase === "setup" ? refusedScan("in-setup") : host.scan(numberIn(heading), numberIn(width)))),
+    );
     const hostRandom = ctx.newFunction("random", () => ctx.newNumber(host.random()));
     const hostBudgetLeft = ctx.newFunction("budgetLeft", () => ctx.newNumber(Math.max(0, allowance - used)));
     const args = [
       hostAct,
+      hostScan,
       hostRandom,
       hostBudgetLeft,
       ctx.newString(host.name),

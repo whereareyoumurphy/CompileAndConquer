@@ -1,3 +1,4 @@
+import { angleBetween } from "./angles.ts";
 import { openField, type Arena } from "./arena.ts";
 import { runBattle, type Recording } from "./battle.ts";
 import { loadSandbox } from "./sandbox.ts";
@@ -22,3 +23,18 @@ export function battle(programs: string[], ticks: number, seed = 1, arena: Arena
 export function drive(ticks: number, program: string, seed = 1, arena: Arena = openField) {
   return battle([program], ticks, seed, arena).frames.map((f) => f.robots[0]!);
 }
+
+/** How far the robot turned in its first tick, in degrees clockwise. */
+export const firstTurn = (program: string) => {
+  const [start, next] = drive(1, program);
+  return Math.round(angleBetween(start!.heading, next!.heading) * 1e6) / 1e6;
+};
+
+/**
+ * Asks a question from inside a program. The program can only answer through its robot,
+ * so it answers by turning: 5° clockwise for yes, not at all for no.
+ */
+export const inTick = (expression: string) => firstTurn(`onTick(() => { if (${expression}) turnBy(5); });`) === 5;
+/** The same, with the question asked during setup. */
+export const inSetup = (expression: string) =>
+  firstTurn(`const answer = (${expression}); onTick(() => { if (answer) turnBy(5); });`) === 5;

@@ -61,6 +61,32 @@ onTick(() => {
 });
 `;
 
+/** Stands still, sweeps its radar round in slices, and keeps its turret on the nearest robot it finds. */
+const lookout = `
+const SLICE = 30;
+let look = 0;
+
+onTick(() => {
+  const seen = scan(look, SLICE);
+  if (seen.robots.length === 0) {
+    look = (look + SLICE) % 360;
+    return;
+  }
+  look = seen.robots[0].bearing;
+  aimTo(look);
+});
+`;
+
+/** Drives about looking where it is going, and turns away when the radar shows a wall or the boundary close ahead. */
+const scout = `
+onTick(() => {
+  const ahead = scan(robot.heading, 20);
+  aimTo(robot.heading);
+  if (ahead.wallSeen && ahead.wallDistance < 120) turnBy(100);
+  setSpeed(4);
+});
+`;
+
 export const walkers: RobotEntry[] = [
   { name: "Bouncer", program: bouncer(137) },
   { name: "Circler", program: circler },
@@ -68,4 +94,6 @@ export const walkers: RobotEntry[] = [
   { name: "Drifter", program: drifter },
   { name: "Homer", program: homer },
   { name: "Overrunner", program: overrunner },
+  { name: "Lookout", program: lookout },
+  { name: "Scout", program: scout },
 ];
