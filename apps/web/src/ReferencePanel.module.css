@@ -1,0 +1,155 @@
+/* Laid over the battle, beside the editor: the battle underneath carries on as it was. */
+.reference {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: #0f141b;
+}
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #263041;
+  background: #151b24;
+}
+
+.search {
+  flex: 1;
+  min-width: 80px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #3a4352;
+  border-radius: 6px;
+  background: #0d1117;
+  color: inherit;
+  font: inherit;
+}
+
+.close {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 32px;
+  line-height: 1.5;
+}
+
+/* No wider than reads comfortably, however wide the battle has been made. */
+.body > * {
+  max-width: 760px;
+}
+
+.body h2 {
+  margin: 22px 0 6px;
+  padding-top: 6px;
+  border-top: 1px solid #263041;
+  font-size: 15px;
+}
+
+.body p {
+  margin: 6px 0;
+}
+
+.body code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #1d2433;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+}
+
+.contents a {
+  color: #4cc9f0;
+  text-decoration: none;
+}
+
+.contents a:hover {
+  text-decoration: underline;
+}
+
+.example {
+  overflow-x: auto;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid #263041;
+  border-radius: 6px;
+  background: #0a0e13;
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+}
+
+.numbers,
+.members {
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.numbers th,
+.numbers td,
+.members td {
+  padding: 3px 14px 3px 0;
+  border-bottom: 1px solid #1d2433;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.numbers th {
+  color: #b9c4d2;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.members td:first-child {
+  white-space: nowrap;
+}
+
+.members td.value {
+  font: 12px ui-monospace, Consolas, monospace;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  margin: 10px 0;
+}
+
+.entry p {
+  margin: 3px 0 0;
+}
+
+/* How a function is called: on a line of its own, and broken only where it must be. */
+.body .signature {
+  display: block;
+  padding: 4px 8px;
+  border-left: 3px solid #4cc9f0;
+  overflow-wrap: anywhere;
+  color: #e6edf3;
+  font-size: 13px;
+}

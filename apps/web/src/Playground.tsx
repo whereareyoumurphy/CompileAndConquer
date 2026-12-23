@@ -10,6 +10,7 @@ import { TICKS_PER_SECOND } from "./playback.ts";
 import { runRefusal } from "./problems.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { recordingFileName } from "./recordingFile.ts";
+import { ReferencePanel } from "./ReferencePanel.tsx";
 import { RobotsPanel, shown, type Selection } from "./RobotsPanel.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
@@ -45,6 +46,8 @@ export function Playground({ armoury, remembered }: Props) {
   const [selection, setSelection] = useState<Selection>({ robot: null, version: null });
   const [setupOpen, setSetupOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  /** Whether the program reference is laid over the battle, to be read beside the editor. */
+  const [referenceOpen, setReferenceOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>({ is: "idle" });
   const computation = useRef<BattleComputation | null>(null);
   /** True from Run being pressed until the battle is handed to the worker, so that it is not pressed twice. */
@@ -148,6 +151,8 @@ export function Playground({ armoury, remembered }: Props) {
       });
       computation.current = battle;
       setSetupOpen(false);
+      // The battle is what was asked for: the reference gets out of its way.
+      setReferenceOpen(false);
       setPhase({ is: "computing", tick: 0, timeLimit });
       const sources = entered.map((entrant) => entrant.source);
       battle.recording.then(
@@ -249,6 +254,15 @@ export function Playground({ armoury, remembered }: Props) {
           <button
             type="button"
             className={`${styles.button} ${styles.expand}`}
+            aria-pressed={referenceOpen}
+            title="How a program works, and everything it can use"
+            onClick={() => setReferenceOpen(!referenceOpen)}
+          >
+            Reference
+          </button>
+          <button
+            type="button"
+            className={styles.button}
             aria-pressed={expanded}
             title={expanded ? "Shrink the battle back beside the editor" : "Expand the battle to fill the window"}
             onClick={() => setExpanded(!expanded)}
@@ -271,6 +285,8 @@ export function Playground({ armoury, remembered }: Props) {
           }}
         />
 
+        <div className={styles.under}>
+        {referenceOpen && <ReferencePanel onClose={() => setReferenceOpen(false)} />}
         {phase.is === "watching" ? (
           <BattlePlayer
             recording={phase.recording}
@@ -323,6 +339,7 @@ export function Playground({ armoury, remembered }: Props) {
             )}
           </div>
         )}
+        </div>
       </section>
     </main>
   );

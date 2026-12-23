@@ -68,6 +68,15 @@
   margin-left: auto;
 }
 
+/* What is under the setup: the battle, and over it the program reference when that is open. */
+.under {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* A recording being played: the arena beside the selected robot's panel, over the controls. */
 .player {
   flex: 1;
