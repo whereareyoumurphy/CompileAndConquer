@@ -41,8 +41,14 @@ export interface LogWriter {
   note(tick: number, kind: GameNoteKind, message: string, line?: number | null): void;
 }
 
-export function createLog(rules: Ruleset): LogWriter {
+/**
+ * `lines` is given for a program that was converted before it ran: for each line of what
+ * ran, first line first, the line of the program as written. Every line recorded is then
+ * a line of the program as written.
+ */
+export function createLog(rules: Ruleset, lines?: readonly (number | null)[]): LogWriter {
   const entries: LogEntry[] = [];
+  const asWritten = (line: number | null) => (lines === undefined || line === null ? line : (lines[line - 1] ?? null));
   const thousands = (n: number) => n.toLocaleString("en-GB");
   /** How many entries the program has had kept: in the whole battle, and in the tick being written. */
   let kept = 0;
@@ -53,7 +59,7 @@ export function createLog(rules: Ruleset): LogWriter {
   let tickLimitNoted = false;
   let lengthNoted = false;
   const note: LogWriter["note"] = (tick, kind, message, line = null) => {
-    entries.push({ tick, line, note: kind, message });
+    entries.push({ tick, line: asWritten(line), note: kind, message });
   };
 
   return {
@@ -87,7 +93,7 @@ export function createLog(rules: Ruleset): LogWriter {
         return;
       }
       if (!Array.isArray(data)) return;
-      entries.push({ tick, line, values: data as LogValue[] });
+      entries.push({ tick, line: asWritten(line), values: data as LogValue[] });
       kept++;
       keptThisTick++;
     },

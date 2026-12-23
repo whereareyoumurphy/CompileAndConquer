@@ -1,0 +1,125 @@
+.editor {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #263041;
+  background: #111720;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #263041;
+  background: #151b24;
+}
+
+.run,
+.close {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.run {
+  border-color: #3fb950;
+  background: #238636;
+  color: #fff;
+  font-weight: 600;
+}
+
+.run:disabled {
+  border-color: #3a4352;
+  background: #222a36;
+  color: #6b7a8d;
+  cursor: not-allowed;
+}
+
+.close {
+  margin-left: auto;
+}
+
+.refusal {
+  color: #ff8b8b;
+}
+
+.code {
+  flex: 1;
+  min-height: 0;
+}
+
+.problemsHead {
+  padding: 6px 12px;
+  border-top: 1px solid #263041;
+  border-bottom: 1px solid #263041;
+  background: #151b24;
+  color: #8b98a8;
+}
+
+.noProblems {
+  height: 120px;
+  margin: 0;
+  padding: 8px 12px;
+  color: #8b98a8;
+}
+
+.problems {
+  flex: none;
+  height: 120px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.syntax,
+.type {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 12px ui-monospace, Consolas, monospace;
+  text-align: left;
+  cursor: pointer;
+}
+
+.syntax:hover,
+.type:hover {
+  background: #1a2230;
+}
+
+.kind {
+  flex: none;
+  width: 56px;
+}
+
+.syntax .kind {
+  color: #ff8b8b;
+}
+
+.type .kind {
+  color: #ffb454;
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  flex: none;
+  color: #6b7a8d;
+}

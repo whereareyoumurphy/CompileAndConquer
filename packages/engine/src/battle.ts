@@ -14,8 +14,20 @@ import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapon
 
 export interface RobotEntry {
   name: string;
-  /** The robot's program, as JavaScript text. */
+  /** The robot's program as its player wrote it. It is run as it stands, as JavaScript, unless `converted` is given. */
   program: string;
+  /** What to run in the program's place, for a program written in a language that had to be converted. */
+  converted?: ConvertedProgram;
+}
+
+/** A program converted to the JavaScript the engine runs. */
+export interface ConvertedProgram {
+  javascript: string;
+  /**
+   * For each line of the JavaScript, first line first, the line of the program as written
+   * that it came from, or null for a line the conversion added. Logs give lines of the program as written.
+   */
+  lines: (number | null)[];
 }
 
 export interface BattleSetup {
@@ -269,7 +281,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   try {
     robots.forEach((robot, i) => {
       programs.push(
-        startProgram(sandbox, setup.robots[i]!.program, {
+        startProgram(sandbox, setup.robots[i]!.converted?.javascript ?? setup.robots[i]!.program, {
           name: robot.name,
           arenaWidth: arena.width,
           arenaHeight: arena.height,
@@ -315,7 +327,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
             return { ok: true, reason: "", clamped: arc !== width, ...scan(look, others, missiles, arena, rules, robot.radarRandom) };
           },
-        }),
+        }, setup.robots[i]!.converted?.lines),
       );
     });
     const snapshot = (tick: number): Frame => ({

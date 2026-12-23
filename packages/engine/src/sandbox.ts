@@ -146,6 +146,41 @@ function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: s
   }
 }
 
+/**
+ * Whether a program can be read at all, found without running any of it: null if it can,
+ * otherwise what QuickJS says of it and the line. This is the last word on a syntax error,
+ * since it is asked of the very thing that would run the program.
+ */
+export function findSyntaxError(sandbox: Sandbox, source: string): { message: string; line: number | null } | null {
+  const runtime = sandbox.module.newRuntime();
+  try {
+    const context = runtime.newContext();
+    try {
+      const compile = (type: "global" | "module") => context.evalCode(source, "program.js", { compileOnly: true, type });
+      const compiled = compile("global");
+      if (!compiled.error) {
+        compiled.value.dispose();
+        return null;
+      }
+      const problem = compiled.error.consume((error) => describeThrown(context, error));
+      // A program that exports something is run as a module, and so is read as one.
+      if (/\b(import|export)\b/.test(source)) {
+        const asModule = compile("module");
+        if (!asModule.error) {
+          asModule.value.dispose();
+          return null;
+        }
+        return asModule.error.consume((error) => describeThrown(context, error));
+      }
+      return problem;
+    } finally {
+      context.dispose();
+    }
+  } finally {
+    runtime.dispose();
+  }
+}
+
 const IDLE = "The robot sits idle for the rest of the battle.";
 
 /** A quiet program's memory is measured every this many ticks: one second of battle time. */
@@ -250,14 +285,18 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   };
 })`;
 
-export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost): ProgramInstance {
+/**
+ * Starts one robot's program. `source` is the JavaScript to run; `lines`, for a program that
+ * was converted to it, gives the line of the program as written for each line of `source`.
+ */
+export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost, lines?: readonly (number | null)[]): ProgramInstance {
   const { rules } = host;
   let phase: "setup" | "tick" | "idle" = "setup";
   // The budget is a count of work, never time: QuickJS calls the interrupt handler once per
   // meter unit, and the turn is cut short when it has used more than its allowance.
   let used = 0;
   let allowance = rules.setupBudget;
-  const log = createLog(rules);
+  const log = createLog(rules, lines);
   /** The tick whose turn is running; 0 during setup. */
   let now = 0;
 
