@@ -2,6 +2,7 @@ export * from "./angles.ts";
 export * from "./arena.ts";
 export * from "./arenaRules.ts";
 export * from "./battle.ts";
+export type { LogEntry, LogValue } from "./log.ts";
 export { distanceToObstacle, type Contact, type RobotContact } from "./radar.ts";
 export * from "./ruleset.ts";
 export type { Projectile, Weapon } from "./weapons.ts";

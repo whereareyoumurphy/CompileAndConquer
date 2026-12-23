@@ -46,4 +46,27 @@ describe("playback", () => {
     expect(playback.time).toBe(0);
     expect(playback.playing).toBe(true);
   });
+
+  it("jumps to a tick and holds there, paused", () => {
+    const playback = createPlayback(300);
+    playback.play();
+    playback.advance(1000);
+    playback.seek(120);
+    expect(playback.time).toBe(120);
+    expect(playback.playing).toBe(false);
+    playback.advance(1000);
+    expect(playback.time).toBe(120);
+    // Playing carries on from there.
+    playback.play();
+    playback.advance(1000);
+    expect(playback.time).toBe(150);
+  });
+
+  it("jumps no further than the ends of the recording", () => {
+    const playback = createPlayback(300);
+    playback.seek(999);
+    expect(playback.time).toBe(300);
+    playback.seek(-5);
+    expect(playback.time).toBe(0);
+  });
 });

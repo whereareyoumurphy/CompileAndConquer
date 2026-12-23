@@ -34,6 +34,7 @@ const recording: Recording = {
     { tick: 3, projectiles: [], happened: [], robots: [{ x: 116, y: 104, heading: 102, turretHeading: 120, speed: 6, ...FRESH }, { x: 500, y: 500, heading: 8, turretHeading: 2, speed: 0, ...FRESH }] },
   ],
   result: NO_RESULT,
+  private: [],
 };
 
 describe("the scene at a moment of a recording", () => {
@@ -141,6 +142,7 @@ describe("the radar arcs in a scene", () => {
         { tick: 1, projectiles: [], happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }], robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }] },
       ],
       result: NO_RESULT,
+      private: [],
     };
     const [, ...rim] = sceneAt(facingPillar, 0).scans[0]!.outline;
     // 150 away, a 20° arc is 53 across: all of it lands on the pillar's 100-unit side.
@@ -205,6 +207,7 @@ const fight: Recording = (() => {
       happened: happenings[tick] ?? [],
     })),
     result: NO_RESULT,
+    private: [],
   };
 })();
 

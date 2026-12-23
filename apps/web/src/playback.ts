@@ -9,6 +9,8 @@ export interface Playback {
   /** Start playing; from the beginning if the recording has already finished. */
   play(): void;
   pause(): void;
+  /** Jump to a tick, no further than either end of the recording, and hold there paused. */
+  seek(tick: number): void;
   /** Tell the playback that real time has passed. Does nothing while paused. */
   advance(milliseconds: number): void;
 }
@@ -29,6 +31,10 @@ export function createPlayback(lastTick: number): Playback {
       playing = true;
     },
     pause() {
+      playing = false;
+    },
+    seek(tick) {
+      time = Math.max(0, Math.min(lastTick, tick));
       playing = false;
     },
     advance(milliseconds) {

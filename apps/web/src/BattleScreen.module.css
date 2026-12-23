@@ -2,7 +2,8 @@
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 0.9fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   background: #0d1117;
   color: #dbe2ea;
   font: 13px system-ui, "Segoe UI", sans-serif;
@@ -20,6 +21,7 @@
 }
 
 .controls {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -58,6 +60,7 @@
 
 .waiting {
   grid-row: 1 / -1;
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -82,4 +85,120 @@
 
 select.button {
   background: #151b24;
+}
+
+.panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #263041;
+  background: #111720;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #263041;
+}
+
+.tab,
+.selectedTab {
+  flex: 1;
+  padding: 8px 6px;
+  border: 0;
+  border-right: 1px solid #263041;
+  background: #151b24;
+  color: #8b98a8;
+  font: inherit;
+  cursor: pointer;
+}
+
+.selectedTab {
+  background: #111720;
+  color: #dbe2ea;
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--robot);
+}
+
+.logHead {
+  padding: 6px 12px;
+  border-bottom: 1px solid #263041;
+  background: #151b24;
+  color: #8b98a8;
+}
+
+.logEmpty {
+  margin: 0;
+  padding: 10px 12px;
+  color: #8b98a8;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 0 24px;
+  list-style: none;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
+.entry,
+.gameNote {
+  display: flex;
+  gap: 8px;
+  padding: 2px 12px 2px 9px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.entry:hover,
+.gameNote:hover {
+  background: #1a2230;
+}
+
+/* What the game noted, as against what the program wrote. */
+.gameNote {
+  color: #ffb454;
+}
+
+/* Not reached yet at the moment being shown. */
+.future {
+  opacity: 0.35;
+}
+
+/* The last entry written by the moment being shown. */
+.latest {
+  border-left-color: #e0a800;
+  background: #2b2610;
+}
+
+.entryTick {
+  flex: none;
+  width: 44px;
+  color: #6b7a8d;
+}
+
+.entryText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.entryLine {
+  flex: none;
+  color: #6b7a8d;
+}
+
+@media (max-width: 760px) {
+  .screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  }
+
+  .panel {
+    border-left: 0;
+    border-top: 1px solid #263041;
+  }
 }

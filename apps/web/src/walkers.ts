@@ -17,7 +17,10 @@ onTick(() => {
 `;
 
 const circler = `
+log("Circler ready in an arena", battle.arenaWidth, "by", battle.arenaHeight);
+
 onTick(() => {
+  if (battle.tick % 300 === 0) log("still circling at", { x: Math.round(robot.x), y: Math.round(robot.y) });
   setSpeed(4);
   turnBy(5);
 });
@@ -35,9 +38,10 @@ onTick(() => {
 });
 `;
 
-/** Heads for the middle of the arena, pauses, then sets off for the edge again. */
+/** Heads for the middle of the arena, pauses, then sets off for the edge again. Two seconds in it trips over a mistake, which costs it that turn. */
 const homer = `
 onTick(() => {
+  if (battle.tick === 60) log("leaving for the edge again", route.length);
   const dx = battle.arenaWidth / 2 - robot.x;
   const dy = battle.arenaHeight / 2 - robot.y;
   const away = battle.tick % 600 >= 300;
@@ -59,6 +63,7 @@ onTick(() => {
 const lookout = `
 const SLICE = 30;
 let look = 0;
+let watching = "";
 
 onTick(() => {
   const seen = scan(look, SLICE);
@@ -67,6 +72,8 @@ onTick(() => {
     return;
   }
   const target = seen.robots[0];
+  if (target.name !== watching) log("watching", target.name, "at", Math.round(target.distance));
+  watching = target.name;
   look = target.bearing;
   aimTo(look);
   if (aimedAt(look, 4)) fire(target.distance < 250 ? "missile" : "gun");
@@ -76,7 +83,7 @@ onTick(() => {
 /** Drives about looking where it is going, turns away from walls and from hits, and shoots at any robot ahead. */
 const scout = `
 let dodge = 0;
-onHit((hit) => { dodge = hit.bearing + 90; });
+onHit((hit) => { dodge = hit.bearing + 90; log("hit", hit); });
 
 onTick(() => {
   const ahead = scan(robot.heading, 20);

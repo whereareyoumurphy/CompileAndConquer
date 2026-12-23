@@ -3,6 +3,7 @@ import type { Arena } from "./arena.ts";
 import { validateArena } from "./arenaRules.ts";
 import { scan } from "./radar.ts";
 import { seededRandom, type Random } from "./random.ts";
+import type { LogEntry } from "./log.ts";
 import { moveRobots } from "./movement.ts";
 import { rankRobots } from "./ranking.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
@@ -166,6 +167,20 @@ export interface Recording {
   /** The start (tick 0), then the full state at the end of every tick. */
   frames: Frame[];
   result: BattleResult;
+  /**
+   * What only a robot's owner may see, by the robot's place in the list of robots. Everything
+   * else in a recording is public; this part can be left out without changing the rest.
+   */
+  private: RobotPrivate[];
+}
+
+/** The private part of a recording for one robot. */
+export interface RobotPrivate {
+  /** The robot's program, as it entered the battle. */
+  program: string;
+  log: LogEntry[];
+  /** The budget its program used in setup (first) and then in each tick, in whole units. */
+  budgetUsed: number[];
 }
 
 /** One of a robot's weapons. */
@@ -310,6 +325,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     });
 
     const frames = [snapshot(0)];
+    const budgetUsed = programs.map((program) => [program.budgetUsed]);
     let ended: BattleResult["ended"] = "time-limit";
     for (let tick = 1; tick <= setup.timeLimit; tick++) {
       happened = [];
@@ -321,6 +337,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       robots.forEach((robot, i) => {
         if (robot.destroyedAt !== null) return;
         const running = programs[i]!.runTick(readingsOf(robot, tick), robot.events);
+        budgetUsed[i]![tick] = programs[i]!.budgetUsed;
         robot.events = [];
         // An idle robot has no orders: it brakes to a halt and stops turning and aiming.
         if (!running) {
@@ -425,6 +442,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         }
       }
 
+      for (const used of budgetUsed) used[tick] ??= 0;
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
 
@@ -455,6 +473,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         ranking: places.map((place, robot) => ({ robot, place })).sort((a, b) => a.place - b.place || a.robot - b.robot),
         statistics: robots.map((robot) => robot.statistics),
       },
+      private: robots.map((_, i) => ({ program: setup.robots[i]!.program, log: programs[i]!.log, budgetUsed: budgetUsed[i]! })),
     };
   } finally {
     for (const program of programs) program.dispose();

@@ -46,6 +46,12 @@ export interface Ruleset {
   tickBudget: number;
   /** Work a program may do in setup, before the first tick, in meter units. */
   setupBudget: number;
+  /** Entries a program may log in one tick, or in setup. */
+  logEntriesPerTick: number;
+  /** The longest entry a program may log, measured on its values written out as JSON text. */
+  logEntryCharacters: number;
+  /** Entries a program may log in a whole battle. */
+  logEntriesPerBattle: number;
   /** Memory one robot's program may hold. */
   memoryCapBytes: number;
   /**
@@ -82,6 +88,9 @@ export const defaultRuleset: Ruleset = {
   startClearance: 50,
   tickBudget: 5,
   setupBudget: 50,
+  logEntriesPerTick: 20,
+  logEntryCharacters: 2000,
+  logEntriesPerBattle: 20000,
   memoryCapBytes: 16 * 1024 * 1024,
   programStackBytes: 32 * 1024,
 };

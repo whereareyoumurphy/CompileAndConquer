@@ -7,6 +7,7 @@ import {
   type QuickJSRuntime,
   type QuickJSWASMModule,
 } from "quickjs-emscripten-core";
+import { createLog, type LogEntry } from "./log.ts";
 import type { Findings } from "./radar.ts";
 import type { Random } from "./random.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -105,6 +106,10 @@ export interface ProgramInstance {
    * program does. Returns false once the program has been shut down and its robot sits idle.
    */
   runTick(readings: Readings, events: ProgramEvent[]): boolean;
+  /** The budget the program's last turn used, or setup if it has had no turn: whole units, at most the allowance. */
+  readonly budgetUsed: number;
+  /** The robot's log so far: what the program wrote, and what the game noted. */
+  readonly log: LogEntry[];
   dispose(): void;
 }
 
@@ -118,6 +123,30 @@ function ranOutOfMemory(ctx: QuickJSContext, error: QuickJSHandle): boolean {
     return true;
   }
 }
+
+/** The line of the program named nearest the top of an error's stack, if any. */
+const lineIn = (stack: unknown): number | null => {
+  const found = typeof stack === "string" ? /program\.js:(\d+)/.exec(stack) : null;
+  return found ? Number(found[1]) : null;
+};
+
+/** What a program let escape, in words, and the line it came from. */
+function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: string; line: number | null } {
+  try {
+    const text = (key: string) => ctx.getProp(error, key).consume((h) => (ctx.typeof(h) === "string" ? ctx.getString(h) : undefined));
+    if (ctx.typeof(error) === "object") {
+      const name = text("name");
+      const message = text("message");
+      if (name !== undefined && message !== undefined) return { message: `${name}: ${message}`, line: lineIn(text("stack")) };
+    }
+    const thrown: unknown = ctx.dump(error);
+    return { message: `Thrown: ${typeof thrown === "string" ? thrown : JSON.stringify(thrown)}`, line: null };
+  } catch {
+    return { message: "An error that could not be read", line: null };
+  }
+}
+
+const IDLE = "The robot sits idle for the rest of the battle.";
 
 /** A quiet program's memory is measured every this many ticks: one second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
@@ -134,7 +163,7 @@ const codeFor = (reply: Reply) => (reply.ok ? (reply.clamped ? OK_CLAMPED : 0) :
  * Runs inside the sandbox before the program. It turns the few host functions into the
  * robot API, then drops every other way of reaching them: the program sees only the API.
  */
-const PRELUDE = `(function (act, hostFire, hostScan, hostRandom, hostBudgetLeft, name, arenaWidth, arenaHeight, rulesJson) {
+const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBudgetLeft, name, arenaWidth, arenaHeight, rulesJson) {
   "use strict";
   const REASONS = ${JSON.stringify(REASONS)};
   const reply = (code) => ({ ok: code < 2, reason: REASONS[code], clamped: code === 1 });
@@ -143,6 +172,14 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostRandom, hostBudgetLeft,
   const freeze = Object.freeze;
   const { atan2, hypot, abs, PI } = Math;
   const parse = JSON.parse;
+  const stringify = JSON.stringify;
+  const ProgramError = Error;
+  const ProgramString = String;
+  // The line of the program that called into the API: the nearest line of program.js on the stack.
+  const callingLine = () => {
+    const found = /program\\.js:(\\d+)/.exec(ProgramString(new ProgramError().stack));
+    return found === null ? 0 : Number(found[1]);
+  };
   const compass = (degrees) => { const h = degrees % 360; return h < 0 ? h + 360 : h; };
   const angleBetween = (from, to) => { const d = compass(to - from); return d > 180 ? d - 360 : d; };
   let tickHandler = null;
@@ -159,6 +196,19 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostRandom, hostBudgetLeft,
   // What a scan found crosses from the game as text.
   define("fire", (weapon) => reply(hostFire(weapon)));
   define("scan", (heading, width) => parse(hostScan(heading, width)));
+  // Logged values cross to the game as text, and are kept there as data.
+  // What cannot be kept as data is logged as text saying what it was.
+  const plain = (key, value) => {
+    const type = typeof value;
+    if (type === "undefined" || type === "symbol" || (type === "number" && value !== value) || value === Infinity || value === -Infinity) return ProgramString(value);
+    if (type === "bigint") return ProgramString(value) + "n";
+    if (type === "function") return "[function]";
+    return value;
+  };
+  const written = (value) => {
+    try { return stringify(value, plain); } catch { return '"[cannot be logged]"'; }
+  };
+  define("log", (...values) => { hostLog(callingLine(), "[" + values.map(written).join(",") + "]"); });
   define("random", () => hostRandom());
   define("budgetLeft", () => hostBudgetLeft());
   define("angleBetween", (from, to) => angleBetween(from, to));
@@ -207,6 +257,9 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
   // meter unit, and the turn is cut short when it has used more than its allowance.
   let used = 0;
   let allowance = rules.setupBudget;
+  const log = createLog(rules);
+  /** The tick whose turn is running; 0 during setup. */
+  let now = 0;
 
   let runtime: QuickJSRuntime | undefined;
   let context: QuickJSContext | undefined;
@@ -249,6 +302,9 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
     }
   };
 
+  const noteMemoryCap = () =>
+    log.note(now, "memory-cap", `The program went over the memory cap of ${rules.memoryCapBytes / (1024 * 1024)} MB. ${IDLE}`);
+
   /** Runs a program's turn. Returns undefined if the sandbox itself failed and the robot must sit idle. */
   const attempt = <T>(run: (ctx: QuickJSContext) => T): T | undefined => {
     try {
@@ -280,12 +336,17 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
     const hostScan = ctx.newFunction("scan", (heading, width) =>
       ctx.newString(JSON.stringify(phase === "setup" ? refusedScan("in-setup") : host.scan(numberIn(heading), numberIn(width)))),
     );
+    const hostLog = ctx.newFunction("log", (line, values) => {
+      const at = ctx.getNumber(line);
+      log.write(now, Number.isInteger(at) && at > 0 ? at : null, ctx.getString(values));
+    });
     const hostRandom = ctx.newFunction("random", () => ctx.newNumber(host.random()));
     const hostBudgetLeft = ctx.newFunction("budgetLeft", () => ctx.newNumber(Math.max(0, allowance - used)));
     const args = [
       hostAct,
       hostFire,
       hostScan,
+      hostLog,
       hostRandom,
       hostBudgetLeft,
       ctx.newString(host.name),
@@ -309,20 +370,33 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
     giveReadings(ctx, host.start);
     const setup = ctx.evalCode(source, "program.js");
     if (setup.error) {
+      const refusedMemory = ranOutOfMemory(ctx, setup.error);
+      const { message, line } = describeThrown(ctx, setup.error);
       setup.error.dispose();
+      if (refusedMemory) noteMemoryCap();
+      else if (used > allowance) log.note(0, "setup-failed", `Setup used up its budget of ${rules.setupBudget} units. ${IDLE}`, line);
+      else log.note(0, "setup-failed", `Setup failed with ${message}. ${IDLE}`, line);
       retire();
     } else {
       setup.value.dispose();
-      if (overMemoryCap()) retire();
-      else phase = "tick";
+      if (overMemoryCap()) {
+        noteMemoryCap();
+        retire();
+      } else phase = "tick";
     }
   } catch {
+    log.note(0, "setup-failed", `The game could not start the program. ${IDLE}`);
     retire();
   }
 
   return {
     runTick(readings, events) {
-      if (phase !== "tick") return false;
+      if (phase !== "tick") {
+        // An idle robot's program does no work.
+        used = 0;
+        return false;
+      }
+      now = readings.tick;
       used = 0;
       allowance = rules.tickBudget;
       const outcome = attempt((ctx) => {
@@ -336,15 +410,29 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
         }
         // An overrun or a thrown error only ends the turn; being refused memory ends the robot's battle.
         const refusedMemory = ranOutOfMemory(ctx, turn.error);
+        const { message, line } = describeThrown(ctx, turn.error);
         turn.error.dispose();
-        return refusedMemory ? "out-of-memory" : "cut-short";
+        if (refusedMemory) return "out-of-memory";
+        if (used > allowance) log.note(now, "overrun", `The program used up its budget of ${rules.tickBudget} units and its turn was cut short.`, line);
+        else log.note(now, "error", message, line);
+        return "cut-short";
       });
       // Exceeding the memory cap ends the robot's battle. Measuring is too slow to do every tick,
       // so it is done after any turn that did real work or failed, and otherwise once a second.
       const suspect = outcome === "cut-short" || used > 0 || readings.tick % MEMORY_CHECK_INTERVAL === 0;
-      if (outcome === undefined || outcome === "out-of-memory" || (suspect && overMemoryCap())) retire();
+      if (outcome === undefined) {
+        log.note(now, "error", `The game could not run the program any further. ${IDLE}`);
+        retire();
+      } else if (outcome === "out-of-memory" || (suspect && overMemoryCap())) {
+        noteMemoryCap();
+        retire();
+      }
       return phase === "tick";
     },
+    get budgetUsed() {
+      return Math.min(used, allowance);
+    },
+    log: log.entries,
     dispose: retire,
   };
 }

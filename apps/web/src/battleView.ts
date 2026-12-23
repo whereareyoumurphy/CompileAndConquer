@@ -7,7 +7,7 @@ export interface BattleView {
   draw(recording: Recording, time: number): void;
 }
 
-const ROBOT_COLOURS = ["#4cc9f0", "#f72585", "#ffd166", "#80ed99", "#b388ff", "#ff9f1c", "#2ec4b6", "#e9ecef"];
+export const ROBOT_COLOURS = ["#4cc9f0", "#f72585", "#ffd166", "#80ed99", "#b388ff", "#ff9f1c", "#2ec4b6", "#e9ecef"];
 
 const LOOK = {
   page: "#0d1117",

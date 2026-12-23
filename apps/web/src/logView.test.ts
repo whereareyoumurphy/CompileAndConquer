@@ -1,0 +1,46 @@
+import type { LogEntry } from "@battle-arena/engine";
+import { describe, expect, it } from "vitest";
+import { entriesReached, entryText } from "./logView.ts";
+
+const wrote = (tick: number, ...values: Extract<LogEntry, { values: unknown }>["values"]): LogEntry => ({ tick, line: 1, values });
+
+describe("how far playback has got through a log", () => {
+  // Entries in ticks 0 (setup), 3, 3, 3, 7 and 12.
+  const log = [wrote(0, "setup"), wrote(3, "a"), wrote(3, "b"), wrote(3, "c"), wrote(7, "d"), wrote(12, "e")];
+
+  it("counts the entries written up to the tick being shown", () => {
+    expect(entriesReached(log, 0)).toBe(1);
+    expect(entriesReached(log, 2.99)).toBe(1);
+    expect(entriesReached(log, 3)).toBe(4);
+    expect(entriesReached(log, 6.5)).toBe(4);
+    expect(entriesReached(log, 7)).toBe(5);
+    expect(entriesReached(log, 11.99)).toBe(5);
+    expect(entriesReached(log, 12)).toBe(6);
+    expect(entriesReached(log, 5400)).toBe(6);
+  });
+
+  it("is nothing for an empty log", () => {
+    expect(entriesReached([], 10)).toBe(0);
+  });
+
+  it("copes with a log of 20,000 entries", () => {
+    const long = Array.from({ length: 20000 }, (_, i) => wrote(Math.floor(i / 20) + 1, i));
+    expect(entriesReached(long, 0.5)).toBe(0);
+    expect(entriesReached(long, 1)).toBe(20);
+    expect(entriesReached(long, 500.9)).toBe(10000);
+    expect(entriesReached(long, 1000)).toBe(20000);
+  });
+});
+
+describe("a log entry as a line of text", () => {
+  it("shows text as it is and other values written out, separated by spaces", () => {
+    expect(entryText(wrote(1, "speed", 4.5, true, null))).toBe("speed 4.5 true null");
+    expect(entryText(wrote(1, "seen", [1, 2], { name: "Hunter", distance: 120 }))).toBe('seen [1,2] {"name":"Hunter","distance":120}');
+    expect(entryText(wrote(1))).toBe("");
+    expect(entryText(wrote(1, "", "two  spaces"))).toBe(" two  spaces");
+  });
+
+  it("shows a game note's message", () => {
+    expect(entryText({ tick: 4, line: 9, note: "error", message: "TypeError: no" })).toBe("TypeError: no");
+  });
+});
