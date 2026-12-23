@@ -16,7 +16,7 @@ export function logText(log: readonly LogEntry[]): string {
 }
 
 /** A name made safe for a file name: lower case, with anything but letters and digits turned to hyphens. */
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unnamed";
+export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unnamed";
 
 const battleName = (recording: Recording) => `battle-${slug(recording.header.arena.name)}-seed-${recording.header.seed}`;
 

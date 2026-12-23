@@ -1,0 +1,317 @@
+import type { RobotEntry } from "@battle-arena/engine";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
+import { download } from "./download.ts";
+import { EditorBoundary } from "./EditorBoundary.tsx";
+import { backupFileName, robotFileName } from "./robotFile.ts";
+import type { Robot } from "./robotStorage.ts";
+import styles from "./RobotsPanel.module.css";
+
+/** Which robot the panel is showing, and which of its versions: null is its latest. */
+export interface Selection {
+  robot: string | null;
+  version: string | null;
+}
+
+interface Props {
+  armoury: Armoury;
+  selection: Selection;
+  onSelect(selection: Selection): void;
+  /** Asked for with the version on show, converted for the engine. */
+  onRun(entry: RobotEntry): void;
+  onClose(): void;
+}
+
+const whenEdited = (edited: string) => new Date(edited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * The player's robots: the list, the versions of the robot picked, and the code editor on
+ * the version picked. Every edit is saved as it is made; there is nothing to save by hand.
+ */
+export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Props) {
+  /** Null until the robots have been read. */
+  const [robots, setRobots] = useState<Robot[] | null>(null);
+  /** True while the robots could not be read at all: that is not the same as having none. */
+  const [unread, setUnread] = useState(false);
+  /** True while something asked of the armoury is still being done, so that it is not asked twice. */
+  const [busy, setBusy] = useState(false);
+  const acting = useRef(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /** The name being typed for the robot on show, while it differs from the name it has. */
+  const [naming, setNaming] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [kept, setKept] = useState<boolean | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // The code editor brings Monaco with it, so it is fetched only when a robot is first
+  // shown. A fetch that failed is made again by counting up.
+  const [editorFetch, setEditorFetch] = useState(0);
+  const ProgramEditor = useMemo(() => lazy(() => import("./ProgramEditor.tsx")), [editorFetch]);
+
+  const reload = useCallback(async () => {
+    try {
+      setRobots(await armoury.robots());
+      setUnread(false);
+    } catch {
+      // What was last read stays on show; if nothing ever was, the panel says so and no more.
+      setUnread(true);
+    }
+  }, [armoury]);
+
+  useEffect(() => {
+    void reload();
+    // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
+    void navigator.storage
+      ?.persist?.()
+      .then(setKept)
+      .catch(() => setKept(false));
+  }, [reload]);
+
+  // Another tab may have changed the robots while this one was out of sight: coming back
+  // to it reads them again, before anything stale can be typed into.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [reload]);
+
+  /** Does something to the armoury, shows the reason if it is refused, and shows the robots as they then stand. */
+  const act = async (work: () => Promise<unknown>) => {
+    // One thing at a time: a second click while the first is being done is ignored.
+    if (acting.current) return;
+    acting.current = true;
+    setBusy(true);
+    setRefusal(null);
+    try {
+      await work();
+    } catch (error) {
+      setRefusal(error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.");
+    }
+    await reload();
+    acting.current = false;
+    setBusy(false);
+  };
+
+  const robot = robots?.find((candidate) => candidate.id === selection.robot) ?? robots?.[0] ?? null;
+  const latest = robot && latestVersion(robot);
+  const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
+  const frozen = version !== latest;
+
+  const select = (next: Selection) => {
+    setNaming(null);
+    setConfirmingDelete(false);
+    setRefusal(null);
+    onSelect(next);
+  };
+
+  const rename = () => {
+    if (!robot || naming === null) return;
+    if (naming.trim() === robot.name) return setNaming(null);
+    // Whether or not the name is accepted, the box goes back to showing the name the robot has.
+    void act(() => armoury.rename(robot.id, naming)).then(() => setNaming(null));
+  };
+
+  const importFile = (file: File) =>
+    act(async () => {
+      let text: string;
+      try {
+        text = await file.text();
+      } catch {
+        return setRefusal(`${file.name}: The file could not be read.`);
+      }
+      const read = await armoury.importRobots(text);
+      if (!read.ok) return setRefusal(`${file.name}: ${read.problem}`);
+      select({ robot: read.robots[0]!.id, version: null });
+    });
+
+  return (
+    <section className={styles.panel} aria-label="Robots">
+      <div className={styles.notice}>
+        <span>
+          Your robots are kept only in this browser, on this computer.
+          {kept === false ? " The browser may clear them if it runs short of space." : ""} Clearing this site's data deletes them.
+        </span>
+        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => void act(async () => download(backupFileName(new Date()), await armoury.exportAll(), "application/json"))}>
+          Back up
+        </button>
+      </div>
+
+      <div className={styles.bar}>
+        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => void act(async () => select({ robot: (await armoury.create()).id, version: null }))}>
+          New robot
+        </button>
+        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => fileInput.current!.click()}>
+          Import
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          aria-label="Robot file"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            // Cleared so that choosing the same file again is still a choice.
+            event.target.value = "";
+            if (file) void importFile(file);
+          }}
+        />
+        <button type="button" className={styles.close} onClick={onClose}>
+          Close
+        </button>
+      </div>
+
+      {unread && (
+        <div className={styles.confirm} role="alert">
+          <span>Your robots could not be read from this browser's storage. They have not been deleted.</span>
+          <button type="button" className={styles.button} onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {robots === null ? (
+        !unread && <p className={styles.empty}>Reading your robots…</p>
+      ) : robots.length === 0 ? (
+        <p className={styles.empty}>You have no robots yet. Make one with New robot, or import a robot file.</p>
+      ) : (
+        <ul className={styles.list} aria-label="Your robots">
+          {robots.map((listed) => (
+            <li key={listed.id}>
+              <button
+                type="button"
+                className={listed.id === robot?.id ? styles.picked : styles.row}
+                aria-current={listed.id === robot?.id}
+                onClick={() => select({ robot: listed.id, version: null })}
+              >
+                <span className={styles.name}>{listed.name}</span>
+                <span className={styles.version}>v{latestVersion(listed).number}</span>
+                <span className={styles.edited}>{whenEdited(listed.edited)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {refusal && (
+        <p role="alert" className={styles.refusal}>
+          {refusal}
+        </p>
+      )}
+
+      {robot && version && latest && (
+        <>
+          <div className={styles.bar}>
+            <input
+              className={styles.nameInput}
+              aria-label="Robot name"
+              value={naming ?? robot.name}
+              onChange={(event) => setNaming(event.target.value)}
+              onBlur={rename}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") setNaming(null);
+              }}
+            />
+            <select
+              className={styles.button}
+              aria-label="Version"
+              value={version.id}
+              onChange={(event) => select({ robot: robot.id, version: event.target.value === latest.id ? null : event.target.value })}
+            >
+              {robot.versions.map((listed) => (
+                <option key={listed.id} value={listed.id}>
+                  v{listed.number}
+                  {listed === latest ? " (latest)" : " (frozen)"}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={busy}
+              title={frozen ? `Start version ${latest.number + 1} as a copy of version ${version.number}` : `Freeze version ${version.number} and start version ${latest.number + 1} as a copy`}
+              onClick={() =>
+                void act(async () => {
+                  await armoury.evolve(robot.id, version.id);
+                  select({ robot: robot.id, version: null });
+                })
+              }
+            >
+              {frozen ? `Evolve from v${version.number}` : "Evolve"}
+            </button>
+            <button type="button" className={styles.button} disabled={busy} onClick={() => void act(async () => download(robotFileName(robot), await armoury.exportRobot(robot.id), "application/json"))}>
+              Export
+            </button>
+            <button type="button" className={styles.button} onClick={() => {
+                setRefusal(null);
+                setConfirmingDelete(true);
+              }}>
+              Delete
+            </button>
+          </div>
+          {confirmingDelete && (
+            <div className={styles.confirm} role="alertdialog" aria-label="Delete robot">
+              <span>
+                Delete {robot.name} and {robot.versions.length === 1 ? "its one version" : `all ${robot.versions.length} of its versions`}? This cannot be undone.
+              </span>
+              <button
+                type="button"
+                className={styles.danger}
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await armoury.remove(robot.id);
+                    select({ robot: null, version: null });
+                  })
+                }
+              >
+                Delete {robot.name}
+              </button>
+              <button type="button" className={styles.button} onClick={() => setConfirmingDelete(false)}>
+                Keep it
+              </button>
+            </div>
+          )}
+          {frozen && (
+            <p className={styles.frozen}>
+              Version {version.number} is frozen: it can fight, but not be changed. Evolve from it to carry on from here.
+            </p>
+          )}
+          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)} onClose={onClose}>
+            <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
+              <ProgramEditor
+                // A fresh editor for each version, so one version's text and undo never reach another.
+                key={version.id}
+                program={version.program}
+                readOnly={frozen}
+                onChange={(program) =>
+                  void armoury.edit(robot.id, version.id, program).then(
+                    // Saved: the list shows the new time without the robots being read again.
+                    (saved) => setRobots((had) => had && had.map((kept) => (kept.id === saved.id ? saved : kept))),
+                    (error: unknown) => {
+                      // The editor stays as it is, on this version, so that nothing typed is lost:
+                      // if the version has been frozen from another tab, it turns read-only here.
+                      onSelect({ robot: robot.id, version: version.id });
+                      setRefusal(
+                        error instanceof ArmouryRefusal
+                          ? `${error.message} What you typed since is not saved, but is still in the editor to copy.`
+                          : "Your last change could not be saved to this browser's storage.",
+                      );
+                      void reload();
+                    },
+                  )
+                }
+                onRun={(program, converted) => onRun({ name: robot.name, program, converted })}
+              />
+            </Suspense>
+          </EditorBoundary>
+        </>
+      )}
+    </section>
+  );
+}

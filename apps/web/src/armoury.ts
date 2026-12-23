@@ -1,0 +1,157 @@
+import { readRobots, writeRobots, type RobotsRead } from "./robotFile.ts";
+import type { Robot, RobotStorage, RobotVersion } from "./robotStorage.ts";
+import { starterProgram } from "./starterProgram.ts";
+
+/** What an armoury needs from outside: the time, and ids that are never repeated. */
+export interface ArmouryOptions {
+  now?: () => Date;
+  newId?: () => string;
+}
+
+/**
+ * An id that is never repeated: a random UUID. Browsers offer crypto.randomUUID only on a
+ * page they count as secure, so elsewhere the same kind of id is made from random bytes.
+ */
+function randomId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // The two fixed fields that mark a UUID as random (version 4).
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Something the armoury will not do, with the reason in words for the player. */
+export class ArmouryRefusal extends Error {
+  override name = "ArmouryRefusal";
+}
+
+/** Two names are the same robot's name if they differ only in capitals. */
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The name as it will be kept, if `robots` (leaving out the robot being named) allow it. */
+function acceptedName(asked: string, robots: readonly Robot[], naming?: string): string {
+  const name = asked.trim();
+  if (name === "") throw new ArmouryRefusal("A robot needs a name.");
+  const taken = robots.find((robot) => robot.id !== naming && sameName(robot.name, name));
+  if (taken) throw new ArmouryRefusal(`You already have a robot called "${taken.name}".`);
+  return name;
+}
+
+/** The first of `Robot 1`, `Robot 2`… (or `Hunter`, `Hunter 2`… for a name asked for) that no robot has. */
+function freeName(robots: readonly Robot[], wanted?: string): string {
+  const free = (name: string) => !robots.some((robot) => sameName(robot.name, name));
+  if (wanted !== undefined && free(wanted)) return wanted;
+  for (let n = wanted === undefined ? 1 : 2; ; n++) {
+    const name = `${wanted ?? "Robot"} ${n}`;
+    if (free(name)) return name;
+  }
+}
+
+/** A robot's latest version: the only one that can be edited, and the one a new battle enters by default. */
+export const latestVersion = (robot: Robot): RobotVersion => robot.versions[robot.versions.length - 1]!;
+
+/**
+ * A player's collection of robots, kept in the storage given. Every rule about robots and
+ * their versions lives here; storage only keeps what it is handed.
+ */
+export function createArmoury(storage: RobotStorage, { now = () => new Date(), newId = randomId }: ArmouryOptions = {}) {
+  const timestamp = () => now().toISOString();
+
+  /** Changes one robot, as one step: `change` is handed a copy to alter, and the time to mark it with. */
+  const changeRobot = (id: string, change: (robot: Robot, at: string, robots: readonly Robot[]) => void): Promise<Robot> =>
+    storage.update((robots) => {
+      const robot = robots.find((candidate) => candidate.id === id);
+      if (!robot) throw new ArmouryRefusal("That robot has been deleted.");
+      const at = timestamp();
+      change(robot, at, robots);
+      robot.edited = at;
+      return { put: [robot], result: robot };
+    });
+
+  const robots = async () => (await storage.read()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+
+  return {
+    /** Every robot, in order of name. */
+    robots,
+
+    /** Makes a robot whose first version is the starter program, with a name of its own if none is asked for. */
+    create(asked?: string): Promise<Robot> {
+      return storage.update((robots) => {
+        const at = timestamp();
+        const name = asked === undefined ? freeName(robots) : acceptedName(asked, robots);
+        const robot: Robot = { id: newId(), name, created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        return { put: [robot], result: robot };
+      });
+    },
+
+    /** Gives a robot another name. */
+    rename: (id: string, asked: string) =>
+      changeRobot(id, (robot, _at, robots) => {
+        robot.name = acceptedName(asked, robots, id);
+      }),
+
+    /** Saves a program to a robot's version, which must be its latest: every other version is frozen. */
+    edit: (id: string, versionId: string, program: string) =>
+      changeRobot(id, (robot, at) => {
+        const latest = latestVersion(robot);
+        if (latest.id !== versionId) {
+          const asked = robot.versions.find((version) => version.id === versionId);
+          throw new ArmouryRefusal(
+            asked ? `Version ${asked.number} of ${robot.name} is frozen. Only its latest version, ${latest.number}, can be edited.` : "That version does not exist.",
+          );
+        }
+        latest.program = program;
+        latest.edited = at;
+      }),
+
+    /**
+     * Freezes a robot's latest version and starts the next as a copy: of the latest, or of
+     * the older version given.
+     */
+    evolve: (id: string, fromVersionId?: string) =>
+      changeRobot(id, (robot, at) => {
+        const latest = latestVersion(robot);
+        const from = fromVersionId === undefined ? latest : robot.versions.find((version) => version.id === fromVersionId);
+        if (!from) throw new ArmouryRefusal("That version does not exist.");
+        robot.versions.push({ id: newId(), number: latest.number + 1, program: from.program, created: at, edited: at });
+      }),
+
+    /** Deletes a whole robot, with every version of it. */
+    remove: (id: string): Promise<void> => storage.update(() => ({ remove: [id], result: undefined })),
+
+    /** One robot, with all its versions, as the text of a file. */
+    async exportRobot(id: string): Promise<string> {
+      const robot = (await storage.read()).find((candidate) => candidate.id === id);
+      if (!robot) throw new ArmouryRefusal("That robot has been deleted.");
+      return writeRobots([robot], now());
+    },
+
+    /** Every robot as the text of one backup file. */
+    exportAll: async (): Promise<string> => writeRobots(await robots(), now()),
+
+    /**
+     * Takes in the robots of a file, all or none. Each arrives as a new robot beside those
+     * already here: with new ids, and with a number after its name if the name is taken.
+     */
+    async importRobots(text: string): Promise<RobotsRead> {
+      const read = readRobots(text);
+      if (!read.ok) return read;
+      return storage.update((existing) => {
+        const arrived: Robot[] = [];
+        for (const robot of read.robots) {
+          arrived.push({
+            ...robot,
+            id: newId(),
+            name: freeName([...existing, ...arrived], robot.name),
+            versions: robot.versions.map((version) => ({ ...version, id: newId() })),
+          });
+        }
+        return { put: arrived, result: { ok: true, robots: arrived } };
+      });
+    },
+  };
+}
+
+export type Armoury = ReturnType<typeof createArmoury>;

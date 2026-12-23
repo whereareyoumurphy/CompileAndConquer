@@ -13,7 +13,8 @@ interface Props {
   onChange(program: string): void;
   /** Asked for with a program that has no syntax error, as written and as converted for the engine. */
   onRun(program: string, converted: ConvertedProgram): void;
-  onClose(): void;
+  /** True for a program that may be read and run but not changed. */
+  readOnly?: boolean;
 }
 
 /**
@@ -21,7 +22,7 @@ interface Props {
  * the Run button. Importing this file loads Monaco, so the app imports it only when the
  * editor is opened.
  */
-export default function ProgramEditor({ program, onChange, onRun, onClose }: Props) {
+export default function ProgramEditor({ program, onChange, onRun, readOnly = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const opened = useRef<{ model: monaco.editor.ITextModel; editor: monaco.editor.IStandaloneCodeEditor } | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -79,6 +80,10 @@ export default function ProgramEditor({ program, onChange, onRun, onClose }: Pro
     };
   }, []);
 
+  useEffect(() => {
+    opened.current?.editor.updateOptions({ readOnly });
+  }, [readOnly]);
+
   const goTo = (problem: Problem) => {
     const editor = opened.current?.editor;
     if (!editor) return;
@@ -120,9 +125,6 @@ export default function ProgramEditor({ program, onChange, onRun, onClose }: Pro
             {refusal ?? failure}
           </span>
         )}
-        <button type="button" className={styles.close} onClick={onClose}>
-          Close editor
-        </button>
       </div>
       <div ref={host} className={styles.code} />
       <div className={styles.problemsHead}>

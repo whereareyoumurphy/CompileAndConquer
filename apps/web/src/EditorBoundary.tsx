@@ -24,7 +24,7 @@ export class EditorBoundary extends Component<Props, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     return (
       <div className={styles.editorLoading} role="alert">
-        <p>The editor could not be loaded. Your program and the battle are unharmed.</p>
+        <p>The editor could not be loaded. Your robots and the battle are unharmed.</p>
         <div className={styles.choices}>
           <button type="button" className={styles.button} onClick={this.props.onRetry}>
             Try again

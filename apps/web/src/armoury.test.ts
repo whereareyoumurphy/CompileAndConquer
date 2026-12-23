@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ArmouryRefusal, createArmoury } from "./armoury.ts";
+import { createMemoryStorage } from "./robotStorage.ts";
+import { starterProgram } from "./starterProgram.ts";
+
+const realCrypto = globalThis.crypto;
+
+/** An armoury over storage of its own, with a clock that the test moves and ids that count up. */
+function armoury() {
+  const clock = { time: Date.parse("2026-12-23T10:00:00.000Z") };
+  let ids = 0;
+  const made = createArmoury(createMemoryStorage(), { now: () => new Date(clock.time), newId: () => `id-${++ids}` });
+  /** Moves the clock on by so many minutes. */
+  const later = (minutes: number) => void (clock.time += minutes * 60_000);
+  return { ...made, later };
+}
+
+describe("a new robot", () => {
+  it("starts as version 1 with the starter program, and has its own id and times", async () => {
+    const { create, robots } = armoury();
+    const robot = await create("Hunter");
+    expect(robot).toEqual({
+      id: "id-1",
+      name: "Hunter",
+      created: "2026-12-23T10:00:00.000Z",
+      edited: "2026-12-23T10:00:00.000Z",
+      versions: [{ id: "id-2", number: 1, program: starterProgram, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" }],
+    });
+    expect(await robots()).toEqual([robot]);
+  });
+
+  it("is given a name of its own when none is asked for", async () => {
+    const { create } = armoury();
+    expect((await create()).name).toBe("Robot 1");
+    expect((await create()).name).toBe("Robot 2");
+    await create("Robot 4");
+    expect((await create()).name).toBe("Robot 3");
+    expect((await create()).name).toBe("Robot 5");
+  });
+});
+
+describe("a robot's name", () => {
+  it("is kept without the spaces around it", async () => {
+    const { create } = armoury();
+    expect((await create("  Hunter  ")).name).toBe("Hunter");
+  });
+
+  it("must be unique among the player's robots, whatever the capitals", async () => {
+    const { create, robots } = armoury();
+    await create("Hunter");
+    await expect(create("hunter ")).rejects.toThrow(new ArmouryRefusal(`You already have a robot called "Hunter".`));
+    expect(await robots()).toHaveLength(1);
+  });
+
+  it("cannot be empty", async () => {
+    const { create } = armoury();
+    await expect(create("   ")).rejects.toThrow(new ArmouryRefusal("A robot needs a name."));
+  });
+
+  it("can be changed, which counts as an edit of the robot but of none of its versions", async () => {
+    const { create, rename, robots, later } = armoury();
+    const hunter = await create("Hunter");
+    later(5);
+    const renamed = await rename(hunter.id, " Stalker ");
+    expect(renamed).toMatchObject({ id: hunter.id, name: "Stalker", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:05:00.000Z" });
+    expect(renamed.versions).toEqual(hunter.versions);
+    expect(await robots()).toEqual([renamed]);
+  });
+
+  it("cannot be changed to another robot's name, but can be changed in its own capitals", async () => {
+    const { create, rename } = armoury();
+    const hunter = await create("Hunter");
+    await create("Dodger");
+    await expect(rename(hunter.id, "dodger")).rejects.toThrow(new ArmouryRefusal(`You already have a robot called "Dodger".`));
+    expect((await rename(hunter.id, "HUNTER")).name).toBe("HUNTER");
+  });
+});
+
+describe("editing a robot's program", () => {
+  it("saves to its latest version, and marks when", async () => {
+    const { create, edit, robots, later } = armoury();
+    const hunter = await create("Hunter");
+    later(2);
+    const edited = await edit(hunter.id, hunter.versions[0]!.id, "onTick(() => {});");
+    expect(edited.edited).toBe("2026-12-23T10:02:00.000Z");
+    expect(edited.versions).toEqual([{ id: hunter.versions[0]!.id, number: 1, program: "onTick(() => {});", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:02:00.000Z" }]);
+    expect(await robots()).toEqual([edited]);
+  });
+
+  it("is refused for a robot that has been deleted", async () => {
+    const { create, edit, remove, robots } = armoury();
+    const hunter = await create("Hunter");
+    await remove(hunter.id);
+    await expect(edit(hunter.id, hunter.versions[0]!.id, "// lost")).rejects.toThrow(new ArmouryRefusal("That robot has been deleted."));
+    expect(await robots()).toEqual([]);
+  });
+});
+
+describe("evolving a robot", () => {
+  it("freezes its latest version and starts the next as a copy of it", async () => {
+    const { create, edit, evolve, later } = armoury();
+    const hunter = await create("Hunter");
+    const v1 = hunter.versions[0]!;
+    await edit(hunter.id, v1.id, "// first idea");
+    later(10);
+    const evolved = await evolve(hunter.id);
+    expect(evolved.edited).toBe("2026-12-23T10:10:00.000Z");
+    expect(evolved.versions).toEqual([
+      { id: v1.id, number: 1, program: "// first idea", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" },
+      { id: expect.not.stringMatching(v1.id), number: 2, program: "// first idea", created: "2026-12-23T10:10:00.000Z", edited: "2026-12-23T10:10:00.000Z" },
+    ]);
+
+    // The frozen version never changes; the new one is where edits go.
+    await expect(edit(hunter.id, v1.id, "// too late")).rejects.toThrow(new ArmouryRefusal("Version 1 of Hunter is frozen. Only its latest version, 2, can be edited."));
+    const v2 = evolved.versions[1]!;
+    expect((await edit(hunter.id, v2.id, "// second idea")).versions.map((v) => v.program)).toEqual(["// first idea", "// second idea"]);
+  });
+
+  it("from an older version starts a new latest version as a copy of that one", async () => {
+    const { create, edit, evolve } = armoury();
+    const hunter = await create("Hunter");
+    await edit(hunter.id, hunter.versions[0]!.id, "// one");
+    const two = await evolve(hunter.id);
+    await edit(hunter.id, two.versions[1]!.id, "// two");
+    const three = await evolve(hunter.id);
+    await edit(hunter.id, three.versions[2]!.id, "// three");
+
+    // Going back to version 2's approach makes version 4, a copy of 2.
+    const four = await evolve(hunter.id, two.versions[1]!.id);
+    expect(four.versions.map((v) => [v.number, v.program])).toEqual([[1, "// one"], [2, "// two"], [3, "// three"], [4, "// two"]]);
+  });
+});
+
+describe("deleting a robot", () => {
+  it("takes the whole robot away, every version of it, and frees its name", async () => {
+    const { create, evolve, remove, robots } = armoury();
+    const hunter = await create("Hunter");
+    const dodger = await create("Dodger");
+    await evolve(hunter.id);
+    await remove(hunter.id);
+    expect(await robots()).toEqual([dodger]);
+    expect((await create("Hunter")).versions).toHaveLength(1);
+  });
+});
+
+describe("exporting and importing robots", () => {
+  /** An armoury holding Hunter (two versions) and Dodger (one). */
+  async function stocked() {
+    const made = armoury();
+    const first = await made.create("Hunter");
+    await made.edit(first.id, first.versions[0]!.id, "// hunter one");
+    const hunter = await made.evolve(first.id);
+    const dodger = await made.create("Dodger");
+    return { ...made, hunter, dodger };
+  }
+
+  it("writes one robot, with all its versions, as a file another armoury can take in", async () => {
+    const { exportRobot, hunter } = await stocked();
+    const file = await exportRobot(hunter.id);
+
+    const elsewhere = armoury();
+    const read = await elsewhere.importRobots(file);
+    expect(read).toEqual({ ok: true, robots: [expect.objectContaining({ name: "Hunter" })] });
+    const [arrived] = await elsewhere.robots();
+    expect(arrived!.versions.map((v) => [v.number, v.program])).toEqual([[1, "// hunter one"], [2, "// hunter one"]]);
+    expect(arrived).toMatchObject({ created: hunter.created, edited: hunter.edited });
+  });
+
+  it("writes everything as one backup file", async () => {
+    const { exportAll } = await stocked();
+    const elsewhere = armoury();
+    await elsewhere.importRobots(await exportAll());
+    expect((await elsewhere.robots()).map((robot) => [robot.name, robot.versions.length])).toEqual([["Dodger", 1], ["Hunter", 2]]);
+  });
+
+  it("brings an imported robot in as a new robot beside any it already has: new ids, and a name of its own", async () => {
+    const { exportRobot, importRobots, robots, hunter } = await stocked();
+    const file = await exportRobot(hunter.id);
+    await importRobots(file);
+    await importRobots(file);
+
+    const all = await robots();
+    expect(all.map((robot) => robot.name)).toEqual(["Dodger", "Hunter", "Hunter 2", "Hunter 3"]);
+    const ids = all.flatMap((robot) => [robot.id, ...robot.versions.map((version) => version.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+    // The robot it came from is untouched.
+    expect(all[1]).toEqual(hunter);
+  });
+
+  it.each([
+    ["not JSON", "{ robots: ", "This file is not a robot file: it is not JSON."],
+    ["something else, such as a recording", `{"header":{"formatVersion":1},"frames":[]}`, "This file is not a robot file."],
+    ["a later format", `{"robotsFormatVersion":2,"robots":[]}`, "This robot file is in format version 2. This game reads version 1."],
+    ["empty", `{"robotsFormatVersion":1,"robots":[]}`, "This robot file has no robots in it."],
+    ["a robot with no versions", `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[]}]}`, "This robot file is damaged or incomplete, and cannot be imported."],
+    ["a version without a program", `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`, "This robot file is damaged or incomplete, and cannot be imported."],
+  ])("refuses a file that is %s, and takes nothing in", async (_, text, problem) => {
+    const { importRobots, robots } = armoury();
+    expect(await importRobots(text)).toEqual({ ok: false, problem });
+    expect(await robots()).toEqual([]);
+  });
+
+  it("takes in all of a file's robots or none of them", async () => {
+    const { exportAll } = await stocked();
+    const file = JSON.parse(await exportAll()) as { robots: { versions: unknown[] }[] };
+    file.robots[1]!.versions = [];
+    expect(file.robots).toHaveLength(2);
+    const elsewhere = armoury();
+    expect(await elsewhere.importRobots(JSON.stringify(file))).toMatchObject({ ok: false });
+    expect(await elsewhere.robots()).toEqual([]);
+  });
+
+  it("numbers an imported robot's versions from 1 in the order the file has them", async () => {
+    const text = JSON.stringify({
+      robotsFormatVersion: 1,
+      robots: [{ name: "Odd", created: "2026-01-01T00:00:00.000Z", edited: "2026-01-02T00:00:00.000Z", versions: [3, 7].map((number) => ({ number, program: `// ${number}`, created: "2026-01-01T00:00:00.000Z", edited: "2026-01-01T00:00:00.000Z" })) }],
+    });
+    const { importRobots, robots } = armoury();
+    await importRobots(text);
+    expect((await robots())[0]!.versions.map((v) => [v.number, v.program])).toEqual([[1, "// 3"], [2, "// 7"]]);
+  });
+});
+
+describe("the robot list", () => {
+  it("is in order of name, with numbers counted as numbers", async () => {
+    const { create, robots } = armoury();
+    for (const name of ["Robot 10", "hunter", "Robot 2", "Dodger"]) await create(name);
+    expect((await robots()).map((robot) => robot.name)).toEqual(["Dodger", "hunter", "Robot 2", "Robot 10"]);
+  });
+});
+
+describe("the ids an armoury gives out by itself", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it("are unique, for robots and versions alike", async () => {
+    const { create, evolve } = createArmoury(createMemoryStorage());
+    const robot = await evolve((await create()).id);
+    const ids = [robot.id, ...robot.versions.map((version) => version.id)];
+    expect(new Set(ids).size).toBe(3);
+    for (const id of ids) expect(id).toMatch(UUID);
+  });
+
+  it("are still given on a page the browser does not count as secure, which has no crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: (into: Uint8Array<ArrayBuffer>) => realCrypto.getRandomValues(into) });
+    const { create } = createArmoury(createMemoryStorage());
+    const [one, two] = [await create(), await create()];
+    expect(one.id).toMatch(UUID);
+    expect(one.versions[0]!.id).toMatch(UUID);
+    expect(new Set([one.id, one.versions[0]!.id, two.id, two.versions[0]!.id]).size).toBe(4);
+  });
+});

@@ -1,7 +1,6 @@
 /**
- * The program the editor opens with until robots are kept (see the starter program in the
- * glossary): a tick handler that scans and fires. Type annotations are optional; one is
- * shown so a new player sees that they may be used.
+ * The starter program: what a new robot begins with. A tick handler that scans and fires.
+ * Type annotations are optional; one is shown so a new player sees that they may be used.
  */
 export const starterProgram = `// Your robot's program. The game runs the tick handler once every tick.
 let look: number = 0;
