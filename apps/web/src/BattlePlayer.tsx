@@ -1,5 +1,6 @@
 import type { Recording } from "@battle-arena/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { resultHeadline, resultRows } from "./battleResult.ts";
 import styles from "./BattleScreen.module.css";
 import { createBattleView, ROBOT_COLOURS, type BattleView, type ViewOptions } from "./battleView.ts";
 import { commentary, destructions } from "./commentary.ts";
@@ -43,12 +44,23 @@ function createMarker(list: () => HTMLElement | null, items: () => readonly { ti
   };
 }
 
+interface Props {
+  recording: Recording;
+  /** Further choices, shown with the choices of what to draw. */
+  children?: React.ReactNode;
+  /** Further choices offered with the result, after watching again. */
+  resultChoices?: React.ReactNode;
+  /** Told when a log entry that names a line of its robot's program is clicked. */
+  onLogLine?(robot: number, line: number): void;
+}
+
 /**
  * Plays a recording back. The arena and the commentary on the whole battle are on one side;
  * on the other are the roster of all robots and the selected robot's readings and log.
- * Under them are the playback controls and the choices of what to show.
+ * Under them are the playback controls and the choices of what to show. When playback ends,
+ * or when asked, the result is shown over the arena.
  */
-export function BattlePlayer({ recording, children }: { recording: Recording; children?: React.ReactNode }) {
+export function BattlePlayer({ recording, children, resultChoices, onLogLine }: Props) {
   const lastTick = recording.frames.length - 1;
   const playback = useMemo(() => createPlayback(lastTick), [recording, lastTick]);
   const robots = recording.header.robots;
@@ -61,6 +73,8 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
   // Held within this recording, whatever was showing of the one before it.
   const tick = Math.max(0, Math.min(lastTick, time));
   const [speed, setSpeed] = useState(1);
+  // The result is shown once playback has run to the end, or when asked for, and for as long as the end is what is showing.
+  const [resultShown, setResultShown] = useState(false);
   const [options, setOptions] = useState<ViewOptions>({ grid: true, trails: false, allScans: false });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<BattleView | null>(null);
@@ -79,22 +93,25 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
   const destroyed = useMemo(() => destructions(recording), [recording]);
 
   // What the drawing loop reads afresh on every frame.
-  const showing = useRef({ log, feed, selected, options });
-  showing.current = { log, feed, selected, options };
+  const showing = useRef({ log, feed, selected, options, onLogLine });
+  showing.current = { log, feed, selected, options, onLogLine };
 
   useEffect(() => {
     const view = createBattleView(canvasRef.current!);
     viewRef.current = view;
     playback.setSpeed(speed);
     playback.play();
+    setResultShown(false);
     const markLog = createMarker(() => logRef.current, () => showing.current.log);
     const markFeed = createMarker(() => feedRef.current, () => showing.current.feed);
     let previous = performance.now();
     let request = requestAnimationFrame(function loop(now) {
       // A tab left in the background must not leap ahead when it comes back. And the first
       // frame's time can be a moment before the clock read above: time never runs backwards.
-      playback.advance(Math.max(0, Math.min(100, now - previous)));
+      const ended = playback.advance(Math.max(0, Math.min(100, now - previous)));
       previous = now;
+      if (ended) setResultShown(true);
+      else if (playback.time < lastTick) setResultShown(false);
       view.draw(recording, playback.time, { ...showing.current.options, selected: showing.current.selected });
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
@@ -125,7 +142,11 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
       // A fresh list for each robot, so marks made on one log never carry over to another.
       <ol key={selected} ref={logRef} className={styles.log}>
         {log.map((entry, i) => (
-          <li key={i} className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`} onClick={() => playback.seek(entry.tick)}>
+          <li key={i} className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`} onClick={() => {
+              playback.seek(entry.tick);
+              if (entry.line !== null) showing.current.onLogLine?.(selected, entry.line);
+            }}
+          >
             <span className={styles.entryTick}>{entry.tick}</span>
             <span className={styles.entryText}>
               {"note" in entry ? "⚠ " : ""}
@@ -159,8 +180,14 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
     </label>
   );
 
+  const downloadLog = (
+    <button type="button" className={styles.smallButton} disabled={!privatePart} onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}>
+      Download log
+    </button>
+  );
+
   return (
-    <>
+    <div className={styles.player}>
       <div className={styles.stage}>
         <canvas
           ref={canvasRef}
@@ -174,6 +201,62 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
           <div className={styles.panelHead}>Commentary · the whole battle</div>
           {feedList}
         </section>
+        {resultShown && (
+          <section className={styles.result} aria-label="Result">
+            <h2 className={styles.resultHead}>{resultHeadline(recording)}</h2>
+            <div className={styles.resultTable}>
+              <table>
+                <thead>
+                  <tr>
+                    <th />
+                    <th>Robot</th>
+                    <th>Health</th>
+                    <th>Damage dealt</th>
+                    <th>Damage taken</th>
+                    <th>Kills</th>
+                    <th title="Shots that hit another robot, out of shots fired">Gun hits</th>
+                    <th title="Missiles that hit another robot, out of missiles fired">Missile hits</th>
+                    <th>Survived</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultRows(recording).map((row) => (
+                    <tr key={row.robot} className={row.robot === selected ? styles.resultSelected : undefined} onClick={() => setSelected(row.robot)}>
+                      <td>{row.place}</td>
+                      <td>
+                        <i className={styles.dot} style={robotColour(row.robot)} />
+                        {row.name}
+                      </td>
+                      <td>{row.health}</td>
+                      <td>{row.damageDealt}</td>
+                      <td>{row.damageTaken}</td>
+                      <td>{row.kills}</td>
+                      <td>{row.gun}</td>
+                      <td>{row.missile}</td>
+                      <td>{row.survived}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className={styles.choices}>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => {
+                  playback.seek(0);
+                  playback.play();
+                }}
+              >
+                ↺ Watch again
+              </button>
+              {resultChoices}
+              <button type="button" className={styles.button} disabled={!privatePart} onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}>
+                Download {robots[selected]!.name}'s log
+              </button>
+            </div>
+          </section>
+        )}
       </div>
       <aside className={styles.panel}>
         <div className={styles.roster} role="group" aria-label="Robots">
@@ -225,15 +308,8 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
           )}
         </dl>
         <div className={styles.panelHead}>
-          <span>Log · click an entry to jump to its tick</span>
-          <button
-            type="button"
-            className={styles.smallButton}
-            disabled={!privatePart}
-            onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}
-          >
-            Download log
-          </button>
+          <span>Log · click an entry to jump to its tick and its line</span>
+          {downloadLog}
         </div>
         {log.length === 0 ? (
           <p className={styles.logEmpty}>
@@ -297,6 +373,16 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
             />
           </span>
           <span ref={clockRef} className={styles.clock} />
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => {
+              playback.seek(lastTick);
+              setResultShown(true);
+            }}
+          >
+            Skip to result
+          </button>
         </div>
         <div className={styles.choices}>
           {children}
@@ -307,6 +393,6 @@ export function BattlePlayer({ recording, children }: { recording: Recording; ch
           </span>
         </div>
       </div>
-    </>
+    </div>
   );
 }

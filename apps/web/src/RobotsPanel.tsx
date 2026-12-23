@@ -1,8 +1,8 @@
-import type { RobotEntry } from "@battle-arena/engine";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
+import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { backupFileName, robotFileName } from "./robotFile.ts";
 import type { Robot } from "./robotStorage.ts";
 import styles from "./RobotsPanel.module.css";
@@ -17,18 +17,33 @@ interface Props {
   armoury: Armoury;
   selection: Selection;
   onSelect(selection: Selection): void;
-  /** Asked for with the version on show, converted for the engine. */
-  onRun(entry: RobotEntry): void;
-  onClose(): void;
+  /** Told whenever the program in the editor is changed. */
+  onEdit?(): void;
+  /** Told the robots whenever they are read or change. */
+  onRobots?(robots: Robot[]): void;
+  /** Told why the program in the editor may not be run, or null when it may or when no editor is open. */
+  onRefusal?(refusal: string | null): void;
+  /** Held while an editor is open: the way to ask it for the program as it stands. */
+  program?: { current: ProgramHandle | null };
+  /** A line of the program on show to highlight. */
+  highlight?: { line: number } | null;
+}
+
+/** The robot and version that are on show for a selection: the first robot and the latest version, unless others are picked. */
+export function shown(robots: readonly Robot[], selection: Selection) {
+  const robot = robots.find((candidate) => candidate.id === selection.robot) ?? robots[0] ?? null;
+  const latest = robot && latestVersion(robot);
+  const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
+  return { robot, latest, version };
 }
 
 const whenEdited = (edited: string) => new Date(edited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * The player's robots: the list, the versions of the robot picked, and the code editor on
- * the version picked. Every edit is saved as it is made; there is nothing to save by hand.
+ * The player's robots, as two columns of the screen: the list, then the versions of the robot
+ * picked with the code editor on the version picked. Every edit is saved as it is made; there is nothing to save by hand.
  */
-export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Props) {
+export function RobotsPanel({ armoury, selection, onSelect, onEdit, onRobots, onRefusal, program, highlight }: Props) {
   /** Null until the robots have been read. */
   const [robots, setRobots] = useState<Robot[] | null>(null);
   /** True while the robots could not be read at all: that is not the same as having none. */
@@ -56,6 +71,12 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
       setUnread(true);
     }
   }, [armoury]);
+
+  const reported = useRef(onRobots);
+  reported.current = onRobots;
+  useEffect(() => {
+    if (robots) reported.current?.(robots);
+  }, [robots]);
 
   useEffect(() => {
     void reload();
@@ -97,9 +118,7 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
     setBusy(false);
   };
 
-  const robot = robots?.find((candidate) => candidate.id === selection.robot) ?? robots?.[0] ?? null;
-  const latest = robot && latestVersion(robot);
-  const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
+  const { robot, latest, version } = shown(robots ?? [], selection);
   const frozen = version !== latest;
 
   const select = (next: Selection) => {
@@ -130,7 +149,9 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
     });
 
   return (
+    <>
     <section className={styles.panel} aria-label="Robots">
+      <div className={styles.panelHead}>My robots</div>
       <div className={styles.notice}>
         <span>
           Your robots are kept only in this browser, on this computer.
@@ -161,9 +182,6 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
             if (file) void importFile(file);
           }}
         />
-        <button type="button" className={styles.close} onClick={onClose}>
-          Close
-        </button>
       </div>
 
       {unread && (
@@ -197,12 +215,15 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
         </ul>
       )}
 
+    </section>
+    <section className={styles.editing} aria-label="Editor">
       {refusal && (
         <p role="alert" className={styles.refusal}>
           {refusal}
         </p>
       )}
 
+      {robots !== null && !robot && <p className={styles.empty}>Make a robot and its program opens here.</p>}
       {robot && version && latest && (
         <>
           <div className={styles.bar}>
@@ -282,14 +303,16 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
               Version {version.number} is frozen: it can fight, but not be changed. Evolve from it to carry on from here.
             </p>
           )}
-          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)} onClose={onClose}>
+          {!frozen && <p className={styles.saved}>Every change is saved as you type.</p>}
+          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
             <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
               <ProgramEditor
                 // A fresh editor for each version, so one version's text and undo never reach another.
                 key={version.id}
                 program={version.program}
                 readOnly={frozen}
-                onChange={(program) =>
+                onChange={(program) => {
+                  onEdit?.();
                   void armoury.edit(robot.id, version.id, program).then(
                     // Saved: the list shows the new time without the robots being read again.
                     (saved) => setRobots((had) => had && had.map((kept) => (kept.id === saved.id ? saved : kept))),
@@ -304,14 +327,17 @@ export function RobotsPanel({ armoury, selection, onSelect, onRun, onClose }: Pr
                       );
                       void reload();
                     },
-                  )
-                }
-                onRun={(program, converted) => onRun({ name: robot.name, program, converted })}
+                  );
+                }}
+                onRefusal={onRefusal}
+                handle={program}
+                highlight={highlight}
               />
             </Suspense>
           </EditorBoundary>
         </>
       )}
     </section>
+    </>
   );
 }

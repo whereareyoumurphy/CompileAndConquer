@@ -112,4 +112,18 @@ describe("playback", () => {
     playback.step(1);
     expect(playback.time).toBe(2);
   });
+
+  it("says when it has played to the end, once, and not when the end is reached any other way", () => {
+    const playback = createPlayback(45);
+    playback.play();
+    expect(playback.advance(1000)).toBe(false);
+    expect(playback.advance(1000)).toBe(true);
+    expect(playback.advance(1000)).toBe(false);
+    // Taken to the end by hand, there was nothing left to play.
+    playback.seek(45);
+    expect(playback.advance(1000)).toBe(false);
+    playback.seek(44);
+    playback.step(1);
+    expect(playback.advance(1000)).toBe(false);
+  });
 });

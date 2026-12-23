@@ -89,5 +89,19 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
       ]);
       expect(await connect().read()).toEqual([robot("a", "Stalker", "// edited")]);
     });
+
+    it("remembers no battle setup to begin with", async () => {
+      expect(await newStore()().readSetup()).toBeNull();
+    });
+
+    it("remembers the last battle setup it was handed, for every tab, beside the robots", async () => {
+      const connect = newStore();
+      const storage = connect();
+      await storage.update(() => ({ put: [robot("a", "Hunter")], result: null }));
+      await storage.writeSetup({ arena: "Pillars", samples: { Spinner: 2 }, own: [], minutes: 5 });
+      await storage.writeSetup({ arena: "Divide", samples: { Spinner: 1 }, own: [{ robot: "a", version: null }], minutes: 2 });
+      expect(await connect().readSetup()).toEqual({ arena: "Divide", samples: { Spinner: 1 }, own: [{ robot: "a", version: null }], minutes: 2 });
+      expect(await connect().read()).toEqual([robot("a", "Hunter")]);
+    });
   });
 }

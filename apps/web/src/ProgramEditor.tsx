@@ -1,8 +1,7 @@
-import type { ConvertedProgram } from "@battle-arena/engine";
 import { useEffect, useRef, useState } from "react";
 import { runRefusal, type Problem } from "./problems.ts";
 import styles from "./ProgramEditor.module.css";
-import { examineProgram, markProblems, monaco, openProgram } from "./programLanguage.ts";
+import { examineProgram, markProblems, monaco, openProgram, type Examined } from "./programLanguage.ts";
 
 /** How long after the last keystroke the program is checked again, in milliseconds. */
 const CHECK_DELAY = 250;
@@ -11,28 +10,40 @@ interface Props {
   /** The program to open with. Later changes come from the editor itself and are reported, not read back. */
   program: string;
   onChange(program: string): void;
-  /** Asked for with a program that has no syntax error, as written and as converted for the engine. */
-  onRun(program: string, converted: ConvertedProgram): void;
   /** True for a program that may be read and run but not changed. */
   readOnly?: boolean;
+  /** Told why the program may not be run, in words for the player, or null when it may, whenever that changes. */
+  onRefusal?(refusal: string | null): void;
+  /** Held while the editor is open: the way to ask it for the program as it stands. */
+  handle?: { current: ProgramHandle | null };
+  /** A line of the program to show highlighted. A new object highlights afresh, even for the same line. */
+  highlight?: { line: number } | null;
+}
+
+/** What the rest of the screen may ask of an open editor. */
+export interface ProgramHandle {
+  /**
+   * Examines the program as it stands now, and brings the problems listed up to date with it.
+   * What is run, what is recorded as written and the problems all come from the one examination.
+   */
+  examine(): Promise<Examined>;
 }
 
 /**
- * The code editor: Monaco, mounted by hand, with the program's problems listed under it and
- * the Run button. Importing this file loads Monaco, so the app imports it only when the
+ * The code editor: Monaco, mounted by hand, with the program's problems listed under it.
+ * Importing this file loads Monaco, so the app imports it only when the
  * editor is opened.
  */
-export default function ProgramEditor({ program, onChange, onRun, readOnly = false }: Props) {
+export default function ProgramEditor({ program, onChange, readOnly = false, onRefusal, handle, highlight = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const opened = useRef<{ model: monaco.editor.ITextModel; editor: monaco.editor.IStandaloneCodeEditor } | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   // False while the list may be behind the program: a check failed, so only Run's own check can say.
   const [listed, setListed] = useState(true);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
   // The handlers as of the latest render, for the editor's own events to call.
-  const latest = useRef({ onChange });
-  latest.current = { onChange };
+  const latest = useRef({ onChange, onRefusal });
+  latest.current = { onChange, onRefusal };
+  const highlighted = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   const firstProgram = useRef(program);
 
   useEffect(() => {
@@ -65,20 +76,50 @@ export default function ProgramEditor({ program, onChange, onRun, readOnly = fal
     let waiting: ReturnType<typeof setTimeout> | undefined;
     const edits = model.onDidChangeContent(() => {
       latest.current.onChange(model.getValue());
-      setFailure(null);
+      // Once the program changes, the line a log entry named may no longer be the line that wrote it.
+      highlighted.current?.clear();
       clearTimeout(waiting);
       waiting = setTimeout(() => void check(), CHECK_DELAY);
     });
     void check();
 
+    const asked: ProgramHandle = {
+      async examine() {
+        // Examined afresh, in case the list is a keystroke behind.
+        const examined = await examineProgram(model);
+        if (!model.isDisposed()) {
+          markProblems(model, examined.problems);
+          setProblems(examined.problems);
+          setListed(true);
+        }
+        return examined;
+      },
+    };
+    if (handle) handle.current = asked;
+
     return () => {
+      if (handle?.current === asked) handle.current = null;
+      latest.current.onRefusal?.(null);
       clearTimeout(waiting);
       edits.dispose();
       editor.dispose();
       model.dispose();
       opened.current = null;
+      highlighted.current = null;
     };
+    // The handle is one object for as long as the editor is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const now = opened.current;
+    if (!now || !highlight) return;
+    const line = Math.min(Math.max(1, highlight.line), now.model.getLineCount());
+    const marks = [{ range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: styles.highlighted } }];
+    if (highlighted.current) highlighted.current.set(marks);
+    else highlighted.current = now.editor.createDecorationsCollection(marks);
+    now.editor.revealLineInCenterIfOutsideViewport(line);
+  }, [highlight]);
 
   useEffect(() => {
     opened.current?.editor.updateOptions({ readOnly });
@@ -92,40 +133,13 @@ export default function ProgramEditor({ program, onChange, onRun, readOnly = fal
     editor.focus();
   };
 
-  const run = async () => {
-    const model = opened.current?.model;
-    if (!model || running) return;
-    setRunning(true);
-    setFailure(null);
-    try {
-      // Examined afresh, in case the list is a keystroke behind. What is run, what is
-      // recorded as written and the problems all come from the one examination.
-      const { program: written, problems: found, converted } = await examineProgram(model);
-      if (model.isDisposed()) return;
-      markProblems(model, found);
-      setProblems(found);
-      setListed(true);
-      if (converted) onRun(written, converted);
-    } catch (error) {
-      if (!model.isDisposed()) setFailure(error instanceof Error ? error.message : "The program could not be examined.");
-    } finally {
-      setRunning(false);
-    }
-  };
-
+  // While the list may be behind the program it decides nothing: running examines the program itself.
   const refusal = listed ? runRefusal(problems) : null;
+  useEffect(() => {
+    latest.current.onRefusal?.(refusal);
+  }, [refusal]);
   return (
     <section className={styles.editor} aria-label="Program">
-      <div className={styles.bar}>
-        <button type="button" className={styles.run} disabled={refusal !== null || running} onClick={() => void run()}>
-          ▶ Run
-        </button>
-        {(refusal ?? failure) && (
-          <span role="alert" className={styles.refusal}>
-            {refusal ?? failure}
-          </span>
-        )}
-      </div>
       <div ref={host} className={styles.code} />
       <div className={styles.problemsHead}>
         Problems{problems.length > 0 ? ` (${problems.length})` : ""}

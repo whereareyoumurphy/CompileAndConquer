@@ -86,6 +86,9 @@ describe("a file that is not a recording this game can play", () => {
     ["a hit that does not say who fired", (c: any) => c.frames[40].happened.push({ type: "hit", robot: 1, weapon: "gun", projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 })],
     ["a hit that does not say what it cost", (c: any) => c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, weapon: "gun", projectile: 1, bearing: 0, x: 1, y: 2 })],
     ["a ranking that leaves a robot out", (c: any) => c.result.ranking.pop()],
+    ["statistics that leave a figure out", (c: any) => delete c.result.statistics[1].kills],
+    ["statistics that do not say how a weapon did", (c: any) => (c.result.statistics[0].gun = {})],
+    ["a ranking in which no robot is first", (c: any) => c.result.ranking.forEach((entry: any) => (entry.place += 1))],
     ["a private part that is not a list", (c: any) => (c.private = "secret")],
     ["a private part without a log", (c: any) => delete c.private[0].log],
   ])("is refused as damaged when it has %s", (_, damage) => {

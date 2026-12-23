@@ -86,6 +86,16 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
       });
     },
 
+    /** Makes a new player's first robot, from the starter program. A player who has any robot is given none: the answer is null. */
+    createFirst(): Promise<Robot | null> {
+      return storage.update((robots) => {
+        if (robots.length > 0) return { result: null };
+        const at = timestamp();
+        const robot: Robot = { id: newId(), name: freeName(robots), created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        return { put: [robot], result: robot };
+      });
+    },
+
     /** Gives a robot another name. */
     rename: (id: string, asked: string) =>
       changeRobot(id, (robot, _at, robots) => {

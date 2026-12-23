@@ -5,12 +5,11 @@ interface Props {
   children: ReactNode;
   /** Asked for when the player wants the editor fetched again. */
   onRetry(): void;
-  onClose(): void;
 }
 
 /**
  * Keeps a code editor that could not be loaded from taking the rest of the screen with it:
- * the editor is fetched only when opened, and that can fail when the battle on screen is
+ * the editor is fetched apart from the rest, and that can fail when the battle on screen is
  * the only copy of its recording.
  */
 export class EditorBoundary extends Component<Props, { failed: boolean }> {
@@ -28,9 +27,6 @@ export class EditorBoundary extends Component<Props, { failed: boolean }> {
         <div className={styles.choices}>
           <button type="button" className={styles.button} onClick={this.props.onRetry}>
             Try again
-          </button>
-          <button type="button" className={styles.button} onClick={this.props.onClose}>
-            Close
           </button>
         </div>
       </div>

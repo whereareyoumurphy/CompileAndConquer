@@ -1,15 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createArmoury } from "./armoury.ts";
-import { BattleScreen } from "./BattleScreen.tsx";
 import { openBrowserStorage } from "./browserStorage.ts";
 import "./global.css";
+import { Playground } from "./Playground.tsx";
 
-// The player's robots live in this browser's own storage, behind the one small interface.
-const armoury = createArmoury(openBrowserStorage());
+// The player's robots, and the battle setup last used, live in this browser's own storage, behind the one small interface.
+const storage = openBrowserStorage();
+const armoury = createArmoury(storage);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BattleScreen armoury={armoury} />
+    <Playground armoury={armoury} remembered={storage} />
   </StrictMode>,
 );

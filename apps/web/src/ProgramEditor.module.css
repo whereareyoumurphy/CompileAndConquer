@@ -6,42 +6,9 @@
   flex-direction: column;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-bottom: 1px solid #263041;
-  background: #151b24;
-}
-
-.run {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.run {
-  border-color: #3fb950;
-  background: #238636;
-  color: #fff;
-  font-weight: 600;
-}
-
-.run:disabled {
-  border-color: #3a4352;
-  background: #222a36;
-  color: #6b7a8d;
-  cursor: not-allowed;
-}
-
-.refusal {
-  color: #ff8b8b;
+/* The line of the program that wrote the log entry last clicked. */
+.highlighted {
+  background: #4a3f12;
 }
 
 .code {

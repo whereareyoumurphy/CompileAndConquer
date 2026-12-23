@@ -1,7 +1,7 @@
 import { openField } from "@battle-arena/engine";
 import { describe, expect, it } from "vitest";
 import { computeBattle } from "./computeBattle.ts";
-import { convertProgram, examineProgram, openProgram } from "./programLanguage.ts";
+import { convertProgram, examineProgram, examineSource, openProgram } from "./programLanguage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
 import { walkers } from "./walkers.ts";
 
@@ -177,6 +177,29 @@ describe("examining a program that is edited meanwhile", () => {
       }
     } finally {
       model.dispose();
+    }
+  });
+});
+
+describe("a program that is not open in an editor", () => {
+  it("is examined as an open one is: converted if it can enter a battle, and not if a syntax error keeps it out", async () => {
+    const good = await examineSource(typed);
+    expect(good.program).toBe(typed);
+    expect(good.converted).toEqual(await convertProgram(typed));
+
+    const broken = await examineSource("onTick(() => {\n  setSpeed(3;\n});\n");
+    expect(broken.converted).toBeNull();
+    expect(broken.problems.find((problem) => problem.kind === "syntax")?.line).toBe(2);
+  });
+
+  it("is examined while another program is open, without closing it", async () => {
+    const open = openProgram(typed);
+    try {
+      expect((await examineSource(typed)).converted).not.toBeNull();
+      expect(open.isDisposed()).toBe(false);
+      expect((await examineProgram(open)).converted).not.toBeNull();
+    } finally {
+      open.dispose();
     }
   });
 });

@@ -1,8 +1,7 @@
-import type { Robot } from "./robotStorage.ts";
 import { describeRobotStorage } from "./robotStorage.contract.ts";
-import { createMemoryStorage } from "./robotStorage.ts";
+import { createMemoryStorage, type MemoryStore } from "./robotStorage.ts";
 
 describeRobotStorage("in memory", () => {
-  const kept = new Map<string, Robot>();
+  const kept: MemoryStore = { robots: new Map(), setup: null };
   return () => createMemoryStorage(kept);
 });

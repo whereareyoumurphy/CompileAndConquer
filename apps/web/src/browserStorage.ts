@@ -3,10 +3,13 @@ import type { Robot, RobotStorage } from "./robotStorage.ts";
 /** The database the game keeps a player's robots in. */
 const DATABASE = "battle-arena";
 const ROBOTS = "robots";
+/** Where what is remembered besides the robots is kept, each thing under a name of its own. */
+const REMEMBERED = "remembered";
+const SETUP = "battle-setup";
 
 /**
  * Robot storage in the browser's IndexedDB: one record per robot, with its versions inside
- * it. Every tab that opens the same database shares its robots.
+ * it, and beside them the battle setup last used. Every tab that opens the same database shares its robots.
  */
 export function openBrowserStorage(name: string = DATABASE): RobotStorage {
   let opening: Promise<IDBDatabase> | undefined;
@@ -16,9 +19,11 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
   };
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name, 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore(ROBOTS, { keyPath: "id" });
+      const request = indexedDB.open(name, 2);
+      request.onupgradeneeded = (event) => {
+        // A database from before battle setups were remembered already has its robots.
+        if (event.oldVersion < 1) request.result.createObjectStore(ROBOTS, { keyPath: "id" });
+        request.result.createObjectStore(REMEMBERED);
       };
       request.onsuccess = () => {
         const opened = request.result;
@@ -78,6 +83,24 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
         };
         transaction.oncomplete = () => resolve(result);
         transaction.onabort = () => reject(thrown ? thrown.error : (transaction.error ?? new Error("The browser's storage could not be written to.")));
+      });
+    },
+
+    async readSetup() {
+      const store = (await database()).transaction(REMEMBERED, "readonly").objectStore(REMEMBERED);
+      return new Promise<unknown>((resolve, reject) => {
+        const request = store.get(SETUP);
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error ?? new Error("The browser's storage could not be read."));
+      });
+    },
+
+    async writeSetup(setup) {
+      const transaction = (await database()).transaction(REMEMBERED, "readwrite");
+      transaction.objectStore(REMEMBERED).put(setup, SETUP);
+      return new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error("The browser's storage could not be written to."));
       });
     },
   };

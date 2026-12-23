@@ -153,6 +153,20 @@ function conversionIn(outputFiles: readonly { name: string; text: string }[]): C
   return { javascript: javascript.replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n"), lines: sourceLines(map) };
 }
 
+/**
+ * Examines a program that is not open in an editor: whether it can enter a battle, and what
+ * it converts to. Its type problems are not to be relied on while another program is open,
+ * since open programs share their names.
+ */
+export async function examineSource(source: string): Promise<Examined> {
+  const model = openProgram(source);
+  try {
+    return await examineProgram(model);
+  } finally {
+    model.dispose();
+  }
+}
+
 /** Converts a program that is not open in an editor, whatever its problems. */
 export async function convertProgram(source: string): Promise<ConvertedProgram> {
   const model = openProgram(source);

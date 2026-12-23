@@ -19,8 +19,11 @@ export interface Playback {
   seek(tick: number): void;
   /** Move on (1) or back (-1) by one tick, to a whole tick, and hold there paused. */
   step(ticks: 1 | -1): void;
-  /** Tell the playback that real time has passed. Does nothing while paused. */
-  advance(milliseconds: number): void;
+  /**
+   * Tell the playback that real time has passed. Does nothing while paused. Answers true
+   * when this is what played the recording to its end.
+   */
+  advance(milliseconds: number): boolean;
 }
 
 export function createPlayback(lastTick: number): Playback {
@@ -56,12 +59,12 @@ export function createPlayback(lastTick: number): Playback {
       this.seek(Math.floor(time) + ticks);
     },
     advance(milliseconds) {
-      if (!playing) return;
+      if (!playing) return false;
       time += (milliseconds / 1000) * TICKS_PER_SECOND * speed;
-      if (time >= lastTick) {
-        time = lastTick;
-        playing = false;
-      }
+      if (time < lastTick) return false;
+      time = lastTick;
+      playing = false;
+      return true;
     },
   };
 }

@@ -41,22 +41,36 @@ export interface RobotStorage {
    * nothing else can come between. If `change` throws, nothing is written and the error is passed on.
    */
   update<T>(change: (robots: Robot[]) => Update<T>): Promise<T>;
+  /** The battle setup last handed to `writeSetup`, as it was handed over, or null if none ever was. */
+  readSetup(): Promise<unknown>;
+  /** Remembers a battle setup in place of the one before it. */
+  writeSetup(setup: unknown): Promise<void>;
+}
+
+/** What storage in memory keeps. */
+export interface MemoryStore {
+  robots: Map<string, Robot>;
+  setup: unknown;
 }
 
 /**
  * Storage that lasts only as long as the page: for tests, and for a browser that offers none.
- * Storages made over the same `kept` share their robots, as two tabs share a browser's storage.
+ * Storages made over the same `kept` share what they keep, as two tabs share a browser's storage.
  */
-export function createMemoryStorage(kept: Map<string, Robot> = new Map()): RobotStorage {
-  // Robots are copied on the way in and out, as real storage copies them.
-  const read = () => [...kept.values()].map((robot) => structuredClone(robot));
+export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), setup: null }): RobotStorage {
+  // What is kept is copied on the way in and out, as real storage copies it.
+  const read = () => [...kept.robots.values()].map((robot) => structuredClone(robot));
   return {
     read: async () => read(),
     async update(change) {
       const { put = [], remove = [], result } = change(read());
-      for (const id of remove) kept.delete(id);
-      for (const robot of put) kept.set(robot.id, structuredClone(robot));
+      for (const id of remove) kept.robots.delete(id);
+      for (const robot of put) kept.robots.set(robot.id, structuredClone(robot));
       return result;
+    },
+    readSetup: async () => structuredClone(kept.setup),
+    async writeSetup(setup) {
+      kept.setup = structuredClone(setup);
     },
   };
 }

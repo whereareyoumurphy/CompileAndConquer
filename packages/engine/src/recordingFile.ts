@@ -71,7 +71,12 @@ export function readRecording(text: string): RecordingRead {
   if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1) return refuse(DAMAGED);
   if (!isList(result.ranking) || result.ranking.length !== robots.length) return refuse(DAMAGED);
   if (!result.ranking.every((entry) => isObject(entry) && isRobot(entry.robot) && Number.isInteger(entry.place))) return refuse(DAMAGED);
-  if (!isList(result.statistics) || result.statistics.length !== robots.length || !result.statistics.every(isObject)) return refuse(DAMAGED);
+  // The result names who came first, so some robot must have.
+  if (!result.ranking.some((entry) => isObject(entry) && entry.place === 1)) return refuse(DAMAGED);
+  const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit");
+  const isStatistics = (statistics: unknown) =>
+    isObject(statistics) && areNumbers(statistics, "damageDealt", "damageTaken", "kills", "ticksSurvived") && isWeapon(statistics.gun) && isWeapon(statistics.missile);
+  if (!isList(result.statistics) || result.statistics.length !== robots.length || !result.statistics.every(isStatistics)) return refuse(DAMAGED);
 
   const parts = file.private ?? robots.map(() => null);
   const isPart = (part: unknown) =>

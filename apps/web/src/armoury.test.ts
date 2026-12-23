@@ -250,3 +250,16 @@ describe("the ids an armoury gives out by itself", () => {
     expect(new Set([one.id, one.versions[0]!.id, two.id, two.versions[0]!.id]).size).toBe(4);
   });
 });
+
+describe("a new player's first robot", () => {
+  it("is made for them with the starter program, once: a player who has a robot is given no other", async () => {
+    const { createFirst, create, robots } = armoury();
+    const first = await createFirst();
+    expect(first).toMatchObject({ name: "Robot 1", versions: [{ number: 1, program: starterProgram }] });
+    // Asked again, as when two tabs open at once, it makes nothing.
+    expect(await createFirst()).toBeNull();
+    await create("Hunter");
+    expect(await createFirst()).toBeNull();
+    expect((await robots()).map((robot) => robot.name)).toEqual(["Hunter", "Robot 1"]);
+  });
+});

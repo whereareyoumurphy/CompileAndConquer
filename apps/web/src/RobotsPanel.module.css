@@ -1,12 +1,36 @@
-.panel {
-  grid-column: 1;
-  grid-row: 1;
+/* The first column of the screen: the list of the player's robots. */
+.panel,
+.editing {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #263041;
   background: #111720;
+}
+
+.panel {
+  border-right: 1px solid #263041;
+}
+
+.panelHead {
+  padding: 8px 12px 6px;
+  color: #8b98a8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notice {
+  flex-wrap: wrap;
+}
+
+.saved {
+  margin: 0;
+  padding: 3px 12px;
+  border-bottom: 1px solid #263041;
+  color: #6b7a8d;
+  font-size: 12px;
 }
 
 .notice,
@@ -34,7 +58,6 @@
 }
 
 .button,
-.close,
 .danger {
   flex: none;
   height: 28px;
@@ -57,10 +80,6 @@ select.button {
   background: #151b24;
 }
 
-.close {
-  margin-left: auto;
-}
-
 .danger {
   border-color: #f85149;
   background: #8e1519;
@@ -72,8 +91,8 @@ select.button {
 }
 
 .list {
-  flex: none;
-  max-height: 132px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   margin: 0;
   padding: 0;
@@ -84,7 +103,8 @@ select.button {
 .row,
 .picked {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   width: 100%;
   padding: 5px 12px;
   border: 0;
@@ -121,8 +141,9 @@ select.button {
   font-weight: 400;
 }
 
-.version {
-  width: 34px;
+.edited {
+  flex-basis: 100%;
+  font-size: 12px;
 }
 
 .nameInput {
