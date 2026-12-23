@@ -9,7 +9,7 @@ import { entrants } from "./entrants.ts";
 import { TICKS_PER_SECOND } from "./playback.ts";
 import { recordingFileName } from "./recordingFile.ts";
 import { RobotsPanel, type Selection } from "./RobotsPanel.tsx";
-import { walkers } from "./walkers.ts";
+import { sampleRobots } from "./sampleRobots.ts";
 
 /** The time limits on offer, in minutes; three is the default. */
 const TIME_LIMITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -35,7 +35,7 @@ export function BattleScreen({ armoury }: { armoury: Armoury }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // The player's robots, shown beside the battle when asked for, and the robot of theirs
-  // that was last run: until one has been, the battles are between the stand-in robots alone.
+  // that was last run: until one has been, the battles are between the sample robots alone.
   const [editing, setEditing] = useState(false);
   const [selection, setSelection] = useState<Selection>({ robot: null, version: null });
   const [entered, setEntered] = useState<RobotEntry | null>(null);
@@ -45,7 +45,7 @@ export function BattleScreen({ armoury }: { armoury: Armoury }) {
     let current = true;
     setPhase({ is: "computing", tick: 0 });
     const arena = systemArenas.find((a) => a.name === arenaName)!;
-    const robots = entrants(entered, walkers, MOST_ROBOTS);
+    const robots = entrants(entered, sampleRobots, MOST_ROBOTS);
     const battle = computeBattle({ arena, robots, seed, timeLimit }, (tick) => {
       if (current) setPhase({ is: "computing", tick });
     });

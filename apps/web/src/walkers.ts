@@ -1,8 +1,9 @@
 import type { RobotEntry } from "@battle-arena/engine";
 
 /**
- * Stand-in robots, each a small program run in the sandbox like any player's.
- * They go once the sample robots and the Playground arrive.
+ * Stand-in robots, each a small program run in the sandbox like any player's. The battles on
+ * screen are between the sample robots now; these remain for the tests that want eight robots
+ * which between them log, make a mistake and overrun.
  */
 
 /** Drives flat out and, when the boundary stops it, turns away by a fixed angle and sets off again. */

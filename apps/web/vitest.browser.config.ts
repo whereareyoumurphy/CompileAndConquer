@@ -2,6 +2,7 @@ import { loadSandbox, runBattle, writeRecording, type BattleSetup } from "@battl
 import { playwright } from "@vitest/browser-playwright";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { programs } from "./programPlugin.ts";
 import { sha256 } from "./src/sha256.ts";
 
 // The tests that need a real browser: `pnpm test:browser`. They drive the Microsoft Edge
@@ -10,7 +11,7 @@ import { sha256 } from "./src/sha256.ts";
 const channel = "msedge";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), programs()],
   test: {
     include: ["src/**/*.browser.test.ts"],
     testTimeout: 120_000,

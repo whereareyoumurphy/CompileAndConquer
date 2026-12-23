@@ -2,6 +2,7 @@ import { openField } from "@battle-arena/engine";
 import { describe, expect, it } from "vitest";
 import { computeBattle } from "./computeBattle.ts";
 import { convertProgram, examineProgram, openProgram } from "./programLanguage.ts";
+import { sampleRobots } from "./sampleRobots.ts";
 import { walkers } from "./walkers.ts";
 
 // A program as a player might write it: types that take up lines of their own, and blank lines.
@@ -63,6 +64,10 @@ describe("the problems the editor finds in a program", () => {
     for (const { name, program } of walkers.filter((walker) => walker.name !== "Homer")) {
       expect(await problemsWith(program), name).toEqual([]);
     }
+  });
+
+  it("are none for any sample robot's program: they are written in the language players use", async () => {
+    for (const { name, program } of sampleRobots) expect(await problemsWith(program), name).toEqual([]);
   });
 
   it("are none for a program that uses every part of the robot API, with or without annotations", async () => {
