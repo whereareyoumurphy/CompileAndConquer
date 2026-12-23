@@ -1,0 +1,57 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background: #0d1117;
+  color: #dbe2ea;
+  font: 13px system-ui, "Segoe UI", sans-serif;
+}
+
+.stage {
+  min-height: 0;
+  padding: 10px;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid #263041;
+  background: #151b24;
+}
+
+.play,
+.button {
+  height: 30px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.play {
+  width: 34px;
+}
+
+.button {
+  padding: 0 10px;
+}
+
+.seed {
+  opacity: 0.65;
+}
+
+.clock {
+  margin-left: auto;
+  font-family: ui-monospace, Consolas, monospace;
+}

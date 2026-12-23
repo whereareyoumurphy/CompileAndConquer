@@ -1,0 +1,11 @@
+{
+  "name": "battle-arena",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "dev": "pnpm --filter @battle-arena/web dev",
+    "build": "pnpm --filter @battle-arena/web build"
+  }
+}
