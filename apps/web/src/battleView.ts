@@ -14,6 +14,7 @@ const LOOK = {
   floor: "#131a23",
   grid: "#18212c",
   boundary: "#3a4a60",
+  wall: "#3a4a60",
   ink: "#0d1117",
   label: "#dbe2ea",
   /** How much of the canvas the arena fills. */
@@ -30,7 +31,7 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
   return {
     draw(recording, time) {
       const scene = sceneAt(recording, time);
-      const { width, height } = scene.arena;
+      const { width, height, walls } = scene.arena;
 
       // Keep the drawing buffer in step with the element's size on screen.
       const ratio = window.devicePixelRatio || 1;
@@ -72,6 +73,10 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       c.strokeStyle = LOOK.boundary;
       c.lineWidth = 2;
       c.strokeRect(X(0), Y(height), width * scale, height * scale);
+
+      // A wall is given by its bottom-left corner; the canvas wants the top-left.
+      c.fillStyle = LOOK.wall;
+      for (const wall of walls) c.fillRect(X(wall.x), Y(wall.y + wall.height), wall.width * scale, wall.height * scale);
 
       const radius = scene.robotRadius * scale;
       c.font = "600 11px system-ui, sans-serif";

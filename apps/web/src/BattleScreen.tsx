@@ -1,4 +1,4 @@
-import { openField, type Recording } from "@battle-arena/engine";
+import { systemArenas, type Recording } from "@battle-arena/engine";
 import { useEffect, useRef, useState } from "react";
 import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./BattleScreen.module.css";
@@ -15,14 +15,16 @@ type Phase =
 
 export function BattleScreen() {
   const [seed, setSeed] = useState(1);
+  const [arenaName, setArenaName] = useState(systemArenas[0]!.name);
   const [phase, setPhase] = useState<Phase>({ is: "computing", tick: 0 });
   const computation = useRef<BattleComputation | null>(null);
 
-  // Each seed is a new battle, computed in a worker; leaving one behind abandons it.
+  // Each seed or arena is a new battle, computed in a worker; leaving one behind abandons it.
   useEffect(() => {
     let current = true;
     setPhase({ is: "computing", tick: 0 });
-    const battle = computeBattle({ arena: openField, robots: walkers, seed, timeLimit: TIME_LIMIT }, (tick) => {
+    const arena = systemArenas.find((a) => a.name === arenaName)!;
+    const battle = computeBattle({ arena, robots: walkers, seed, timeLimit: TIME_LIMIT }, (tick) => {
       if (current) setPhase({ is: "computing", tick });
     });
     computation.current = battle;
@@ -34,16 +36,28 @@ export function BattleScreen() {
       current = false;
       battle.cancel();
     };
-  }, [seed]);
+  }, [seed, arenaName]);
 
   const cancel = () => {
     computation.current?.cancel();
     setPhase({ is: "cancelled" });
   };
   const newBattle = (
-    <button type="button" className={styles.button} onClick={() => setSeed((s) => s + 1)}>
-      New battle
-    </button>
+    <>
+      <button type="button" className={styles.button} onClick={() => setSeed((s) => s + 1)}>
+        New battle
+      </button>
+      <select
+        className={styles.button}
+        aria-label="Arena"
+        value={arenaName}
+        onChange={(event) => setArenaName(event.target.value)}
+      >
+        {systemArenas.map((arena) => (
+          <option key={arena.name}>{arena.name}</option>
+        ))}
+      </select>
+    </>
   );
 
   if (phase.is === "watching") {
@@ -72,13 +86,13 @@ export function BattleScreen() {
         {phase.is === "cancelled" && (
           <>
             <p>Battle abandoned. Nothing was recorded.</p>
-            {newBattle}
+            <div className={styles.choices}>{newBattle}</div>
           </>
         )}
         {phase.is === "failed" && (
           <>
             <p role="alert">The battle could not be computed: {phase.message}</p>
-            {newBattle}
+            <div className={styles.choices}>{newBattle}</div>
           </>
         )}
       </div>

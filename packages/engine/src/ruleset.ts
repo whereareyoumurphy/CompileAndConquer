@@ -12,8 +12,8 @@ export interface Ruleset {
   bodyTurnRate: number;
   /** Least distance between two robots' starting positions. */
   startSeparation: number;
-  /** Least distance from a starting position to the boundary. */
-  startBoundaryClearance: number;
+  /** Least distance from a starting position to the boundary and to any wall. */
+  startClearance: number;
   /** Work a program may do in one tick, in meter units (one unit is 10,000 QuickJS checkpoints). */
   tickBudget: number;
   /** Work a program may do in setup, before the first tick, in meter units. */
@@ -35,7 +35,7 @@ export const defaultRuleset: Ruleset = {
   braking: 1,
   bodyTurnRate: 6,
   startSeparation: 200,
-  startBoundaryClearance: 50,
+  startClearance: 50,
   tickBudget: 5,
   setupBudget: 50,
   memoryCapBytes: 16 * 1024 * 1024,

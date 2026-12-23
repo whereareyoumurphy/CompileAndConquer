@@ -1,6 +1,8 @@
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Arena } from "./arena.ts";
+import { validateArena } from "./arenaRules.ts";
 import { seededRandom } from "./random.ts";
+import { moveRobots } from "./movement.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
 import { startProgram, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
@@ -78,6 +80,10 @@ export interface BattleOptions {
 export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleOptions = {}): Recording {
   const rules = defaultRuleset;
   const { arena } = setup;
+  const problems = validateArena(arena, rules);
+  if (problems.length > 0) {
+    throw new Error(`The arena "${arena.name}" cannot be used. ${problems.map((p) => p.message).join(" ")}`);
+  }
   const random = seededRandom(setup.seed);
   const starts = startPositions(setup.robots.length, arena, rules, random);
   const robots: Robot[] = starts.map((start, i) => ({
@@ -133,10 +139,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       for (const robot of robots) turnBody(robot, rules);
 
       // 3. Speeds change, robots move, collisions are resolved.
-      for (const robot of robots) {
-        robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
-        move(robot, arena, rules);
-      }
+      for (const robot of robots) robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
+      moveRobots(robots.map((robot) => robot.state), arena, rules);
 
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
@@ -173,36 +177,4 @@ function nextSpeed(speed: number, target: number, rules: Ruleset): number {
   if (speed < 0 && target > speed) return Math.min(speed + rules.braking, target, 0);
   if (target > speed) return Math.min(speed + rules.acceleration, target);
   return Math.max(speed - rules.acceleration, target);
-}
-
-/** Moves a robot one tick's distance, stopping it dead where it meets the boundary. */
-function move(robot: Robot, arena: Arena, rules: Ruleset): void {
-  const { state } = robot;
-  const radians = (state.heading * Math.PI) / 180;
-  const dx = Math.sin(radians) * state.speed;
-  const dy = Math.cos(radians) * state.speed;
-  const min = rules.robotRadius;
-  const maxX = arena.width - rules.robotRadius;
-  const maxY = arena.height - rules.robotRadius;
-
-  // How much of the step fits before the robot's edge meets the boundary.
-  const fits = Math.min(1, room(state.x, dx, min, maxX), room(state.y, dy, min, maxY));
-  if (fits < 1) state.speed = 0;
-  state.x = Math.min(maxX, Math.max(min, state.x + dx * fits));
-  state.y = Math.min(maxY, Math.max(min, state.y + dy * fits));
-}
-
-/**
- * A step that would cross the boundary by less than this is not a collision. Sines and
- * cosines of right angles come out a hair off zero, and without this a robot resting
- * against the boundary could not drive along it.
- */
-const CONTACT_TOLERANCE = 1e-9;
-
-/** The fraction of a step along one axis that stays within [min, max]. */
-function room(position: number, step: number, min: number, max: number): number {
-  const end = position + step;
-  if (end > max + CONTACT_TOLERANCE) return Math.max(0, (max - position) / step);
-  if (end < min - CONTACT_TOLERANCE) return Math.max(0, (min - position) / step);
-  return 1;
 }

@@ -1,4 +1,4 @@
-import { angleBetween, normaliseHeading, type Recording } from "@battle-arena/engine";
+import { angleBetween, normaliseHeading, type Recording, type Wall } from "@battle-arena/engine";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -11,7 +11,7 @@ export interface SceneRobot {
 
 /** Everything to draw at one moment of a recording, in arena units. */
 export interface Scene {
-  arena: { width: number; height: number };
+  arena: { width: number; height: number; walls: Wall[] };
   robotRadius: number;
   robots: SceneRobot[];
 }
@@ -30,7 +30,7 @@ export function sceneAt(recording: Recording, time: number): Scene {
   const to = frames[Math.min(last, tick + 1)]!;
 
   return {
-    arena: { width: header.arena.width, height: header.arena.height },
+    arena: { width: header.arena.width, height: header.arena.height, walls: header.arena.walls },
     robotRadius: header.ruleset.robotRadius,
     robots: header.robots.map(({ name }, i) => {
       const a = from.robots[i]!;
