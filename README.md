@@ -85,6 +85,8 @@ One screen, the Playground, holds everything:
 - **Middle:** the code editor. Programs are written in TypeScript; plain JavaScript is accepted. Every change is saved as you type. Problems are listed under the editor, and a syntax error keeps the program out of a battle.
 - **Right:** the battle. The setup is one line (arena, number of robots, time limit); click it to change it. **Run** computes a battle and plays it straight away. When it ends you get the ranking and statistics, and can run again from the same start or a new one. Clicking a log entry jumps to its tick and highlights the line of your program that wrote it.
 
+**Reference**, beside Run, opens the program reference next to the editor: a guide to how a program works and the rules a battle is fought under, then every handler, action, reading and helper a program can use. The search box filters the API. It closes when you run a battle and can be reopened while one plays.
+
 Your robots are kept only in the browser you made them in. Use **Back up** in the robot list to save them to a file, and **Import** to bring them back.
 
 ## How the repo is laid out
