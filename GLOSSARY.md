@@ -75,6 +75,10 @@ _Avoid_: Boost, dash, sprint
 Running into another robot during a charge, which damages both; any other contact is a harmless collision.
 _Avoid_: Crash, bump
 
+**Slide**:
+To move round another robot while touching it, without pushing it; walls and the boundary stop a robot instead.
+_Avoid_: Push, bounce, glance
+
 **Mine**:
 A weapon left on the arena floor that explodes when any robot, its owner included, comes to it.
 _Avoid_: Trap, bomb
