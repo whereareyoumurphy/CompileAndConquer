@@ -207,7 +207,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   const define = (key, value) =>
     Object.defineProperty(globalThis, key, { value, writable: false, enumerable: true, configurable: true });
   const freeze = Object.freeze;
-  const { atan2, hypot, abs, PI } = Math;
+  const { atan2, hypot, abs, sin, cos, PI } = Math;
   const parse = JSON.parse;
   const stringify = JSON.stringify;
   const ProgramError = Error;
@@ -251,6 +251,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   define("angleBetween", (from, to) => angleBetween(from, to));
   define("headingTo", (x, y) => compass(atan2(x - self.x, y - self.y) * 180 / PI));
   define("distanceTo", (x, y) => hypot(x - self.x, y - self.y));
+  define("pointAt", (bearing, distance) => freeze({ x: self.x + sin(bearing * PI / 180) * distance, y: self.y + cos(bearing * PI / 180) * distance }));
   define("aimedAt", (heading, tolerance) => abs(angleBetween(self.turretHeading, heading)) <= tolerance);
   handlerSetter("onTick", (handler) => { tickHandler = handler; });
   handlerSetter("onHit", (handler) => { eventHandlers.hit = handler; });
