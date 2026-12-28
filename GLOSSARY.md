@@ -59,6 +59,34 @@ The value from which all of a battle's randomness is drawn, so the same seed giv
 The part of a robot that carries its weapons and is aimed independently of the body.
 _Avoid_: Gun (the gun is one of the weapons on the turret)
 
+**Energy**:
+A robot's store of power for its special abilities, which refills by itself; moving, aiming, scanning and firing never use it.
+_Avoid_: Fuel, power, mana
+
+**Shield**:
+A half-circle of protection a robot raises along a chosen heading, which stops shots and blasts from that side.
+_Avoid_: Barrier, armour
+
+**Charge**:
+A short burst above top speed in a straight line, which cannot be steered once begun.
+_Avoid_: Boost, dash, sprint
+
+**Ramming**:
+Running into another robot during a charge, which damages both; any other contact is a harmless collision.
+_Avoid_: Crash, bump
+
+**Mine**:
+A weapon left on the arena floor that explodes when any robot, its owner included, comes to it.
+_Avoid_: Trap, bomb
+
+**Replenishment**:
+Something lying in an arena that restores part of the health or the ammunition of the robot that reaches it.
+_Avoid_: Pickup, power-up, item
+
+**Drain**:
+The steady loss of health every robot suffers when robots have done too little damage to each other for too long.
+_Avoid_: Sudden death, inactivity rule
+
 **Scan**:
 One use of the radar: a look along a chosen heading and arc that reports what is there.
 _Avoid_: Ping, sweep
