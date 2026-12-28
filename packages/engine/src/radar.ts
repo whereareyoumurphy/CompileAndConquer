@@ -40,11 +40,13 @@ export interface Findings {
  */
 export function scan(
   look: Look,
-  others: { name: string; x: number; y: number }[],
+  others: { name: string; x: number; y: number; shieldUp?: boolean }[],
   missiles: { x: number; y: number }[],
   arena: Arena,
   rules: Ruleset,
   random: Random,
+  mines: { x: number; y: number }[] = [],
+  stores: { x: number; y: number; kind: string }[] = [],
 ): Findings {
   /** What the radar reports of something at a point: nothing if it is out of the arc, out of range or behind a wall. */
   const contact = (point: { x: number; y: number }): Contact | undefined => {
@@ -67,7 +69,7 @@ export function scan(
   const robots: RobotContact[] = [];
   for (const other of others) {
     const found = contact(other);
-    if (found) robots.push({ name: other.name, ...found });
+    if (found) robots.push({ name: other.name, shieldUp: other.shieldUp === true, ...found } as any);
   }
   const seenMissiles = missiles.map(contact).filter((found) => found !== undefined);
   const obstacle = distanceToObstacle(arena, look, look.heading);
@@ -76,7 +78,9 @@ export function scan(
     wallDistance: Math.min(obstacle, rules.radarRange),
     robots: robots.sort(nearestFirst),
     missiles: seenMissiles.sort(nearestFirst),
-  };
+    mines: mines.filter((m) => distanceAlong(m.x - look.x, m.y - look.y) <= rules.mineRadarRange!).map(contact).filter((f) => f !== undefined).sort(nearestFirst),
+    replenishments: stores.map((s) => { const f = contact(s); return f && { kind: s.kind, ...f }; }).filter((f) => f !== undefined).sort(nearestFirst),
+  } as any;
 }
 
 /** How far it is from a point inside an arena, along a compass heading, to the nearest wall or the boundary. */

@@ -76,9 +76,11 @@ export type ProgramEvent =
   | { type: "hit"; event: { weapon: string; damage: number; bearing: number } }
   | { type: "collide"; event: { with: "wall" | "boundary" | "robot"; bearing: number } }
   | { type: "shotLanded"; event: { weapon: string; target: string; damage: number } }
-  | { type: "robotDestroyed"; event: { name: string } };
+  | { type: "robotDestroyed"; event: { name: string } }
+  | { type: "shieldHit"; event: { weapon: string; damage: number; bearing: number } }
+  | { type: "replenished"; event: { kind: string } };
 
-export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy";
+export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy" | "raiseShield" | "lowerShield" | "charge" | "layMine";
 
 /** What the battle provides to one robot's program. */
 export interface ProgramHost {
@@ -186,10 +188,10 @@ const IDLE = "The robot sits idle for the rest of the battle.";
 /** A quiet program's memory is measured every this many ticks: one second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
 
-const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy"];
+const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "raiseShield", "lowerShield", "charge", "layMine"];
 
 // Reply codes passed from the host into the sandbox, where the reply record is built.
-const REASONS: Reply["reason"][] = ["", "", "bad-value", "in-setup", "reloading", "no-ammo"];
+const REASONS: Reply["reason"][] = ["", "", "bad-value", "in-setup", "reloading", "no-ammo", "no-energy", "shield-up", "shield-waiting", "charging", "firing"] as any;
 const OK_CLAMPED = 1;
 const IN_SETUP = 3;
 const codeFor = (reply: Reply) => (reply.ok ? (reply.clamped ? OK_CLAMPED : 0) : REASONS.indexOf(reply.reason));
@@ -218,7 +220,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   const compass = (degrees) => { const h = degrees % 360; return h < 0 ? h + 360 : h; };
   const angleBetween = (from, to) => { const d = compass(to - from); return d > 180 ? d - 360 : d; };
   let tickHandler = null;
-  const eventHandlers = { hit: null, collide: null, shotLanded: null, robotDestroyed: null };
+  const eventHandlers = { hit: null, collide: null, shotLanded: null, robotDestroyed: null, shieldHit: null, replenished: null };
   const handlerSetter = (apiName, set) =>
     define(apiName, (handler) => {
       if (typeof handler !== "function") throw new TypeError(apiName + " needs a function");
@@ -255,6 +257,8 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   handlerSetter("onCollide", (handler) => { eventHandlers.collide = handler; });
   handlerSetter("onShotLanded", (handler) => { eventHandlers.shotLanded = handler; });
   handlerSetter("onRobotDestroyed", (handler) => { eventHandlers.robotDestroyed = handler; });
+  handlerSetter("onShieldHit", (handler) => { eventHandlers.shieldHit = handler; });
+  handlerSetter("onReplenished", (handler) => { eventHandlers.replenished = handler; });
   define("rules", freeze(parse(rulesJson)));
 
   // Programs have no dates and no built-in random function.
@@ -262,15 +266,17 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload) {
+    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, energy, up, shieldHeading, waitTicks, chargeTicks, mineAmmo, mineReload, draining) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
         name, x, y, heading, speed, turretHeading, health,
         gun: weapon(gunAmmo, gunReload),
         missile: weapon(missileAmmo, missileReload),
+        mine: weapon(mineAmmo, mineReload), energy, chargeTicks,
+        shield: freeze({ up: up === 1, heading: shieldHeading, waitTicks }),
       });
       define("robot", self);
-      define("battle", freeze({ tick, arenaWidth, arenaHeight }));
+      define("battle", freeze({ tick, arenaWidth, arenaHeight, draining: draining === 1 }));
     },
     // The previous tick's events arrive as text, in the order they happened; then the tick handler runs.
     tick(events) {
@@ -306,7 +312,7 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
   let tick: QuickJSHandle | undefined;
 
   const giveReadings = (ctx: QuickJSContext, r: Readings) => {
-    const args = [r.tick, r.x, r.y, r.heading, r.speed, r.turretHeading, r.health, r.gunAmmo, r.gunReload, r.missileAmmo, r.missileReload].map((n) => ctx.newNumber(n));
+    const args = [r.tick, r.x, r.y, r.heading, r.speed, r.turretHeading, r.health, r.gunAmmo, r.gunReload, r.missileAmmo, r.missileReload, ...(r as any).extra].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();
     } finally {

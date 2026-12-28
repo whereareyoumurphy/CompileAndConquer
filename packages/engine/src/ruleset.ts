@@ -23,6 +23,7 @@ export interface Ruleset {
   radarBearingError: number;
   /** The health every robot starts with. */
   startHealth: number;
+  [more: string]: number;
   /** Units per tick. */
   gunSpeed: number;
   gunDamage: number;
@@ -75,13 +76,18 @@ export const defaultRuleset: Ruleset = {
   radarDistanceError: 0.05,
   radarBearingError: 0.25,
   startHealth: 100,
+  startEnergy: 100, energyRefill: 0.2, shieldUpkeep: 0.5, shieldLeastEnergy: 10, shieldTurnRate: 12, shieldWait: 10,
+  chargeCost: 40, chargeTicks: 24, chargeSpeed: 12, chargeAcceleration: 1, rammingDamage: 1.5, rammingDamageToSelf: 1.25,
+  mineAmmo: 3, mineReload: 120, mineDelay: 24, mineTrigger: 10, mineDamage: 35, mineBlastRadius: 60, mineRadarRange: 300,
+  repairAmount: 25, restockGun: 25, restockMissile: 2, restockMine: 1, replenishmentWait: 240,
+  drainWindow: 360, drainLeastDamage: 10, drainEvery: 12,
   gunSpeed: 20,
   gunDamage: 5,
-  gunReload: 10,
+  gunReload: 20,
   gunAmmo: 100,
   missileSpeed: 8,
   missileDamage: 25,
-  missileReload: 60,
+  missileReload: 120,
   missileAmmo: 8,
   blastRadius: 40,
   startSeparation: 200,

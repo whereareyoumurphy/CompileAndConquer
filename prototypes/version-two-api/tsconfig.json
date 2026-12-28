@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": false, "strictNullChecks": true, "noEmit": true, "target": "ES2023", "lib": ["ES2023"], "types": [], "moduleDetection": "force" }, "files": ["robot-api.d.ts", "1-guard.ts", "2-scavenger.ts", "3-bull.ts"] }

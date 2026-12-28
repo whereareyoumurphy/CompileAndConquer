@@ -58,6 +58,8 @@ interface Plan {
  * stop. All robots move at once, so the outcome does not depend on their order.
  */
 export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collision[] {
+  const V = (globalThis as any).VARIANT ?? "today";
+  if (V !== "today" && V !== "release") return moveNew(bodies, arena, rules, V);
   const radius = rules.robotRadius;
   const plans = bodies.map((body): Plan => {
     const plan: Plan = { body, x: body.x, y: body.y, dx: sinDegrees(body.heading) * body.speed, dy: cosDegrees(body.heading) * body.speed, travel: 1, collided: false, met: [] };
@@ -86,6 +88,9 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
     }
     if (!earliest) break;
     for (const plan of [earliest.a, earliest.b]) {
+      const o = plan === earliest.a ? earliest.b : earliest.a;
+      const closing = (o.body.x - plan.body.x) * plan.dx + (o.body.y - plan.body.y) * plan.dy > 0;
+      if ((globalThis as any).VARIANT === "release" && !closing) continue;
       plan.travel = Math.min(plan.travel, earliest.at);
       plan.collided = true;
     }
@@ -233,4 +238,85 @@ function meeting(a: Plan, b: Plan, touching: number): number | undefined {
     return from + Math.max(0, Math.min(contact ? contact.enters : 0, to - from));
   }
   return undefined;
+}
+
+const touched = new WeakMap<Body, Set<unknown>>();
+export const stats = { overlap: 0 };
+/** THROWAWAY. slide: past robots only. slideAll: robots, walls and boundary. pushAll: slideAll plus shoving. */
+function moveNew(bodies: Body[], arena: Arena, rules: Ruleset, V: string): Collision[] {
+  const r = rules.robotRadius;
+  const n = bodies.length;
+  const want = bodies.map((b) => ({ x: sinDegrees(b.heading) * b.speed, y: cosDegrees(b.heading) * b.speed }));
+  if (V === "slide") bodies.forEach((b, i) => {
+    // walls and boundary still stop a robot dead
+    const plan: Plan = { body: b, x: b.x, y: b.y, dx: want[i]!.x, dy: want[i]!.y, travel: 1, collided: false, met: [] };
+    if (b.speed === 0) return;
+    let t = travelToBoundary(plan, arena, r).at;
+    for (const w of arena.walls) t = Math.min(t, travelToWall(plan, w, r));
+    if (t < 1) { want[i]!.x *= t; want[i]!.y *= t; (b as any).walled = true; }
+  });
+  const v = want.map((w) => ({ ...w }));
+  const statics = (i: number) => {
+    const b = bodies[i]!;
+    const out = [
+      { nx: 1, ny: 0, gap: arena.width - r - b.x, bearing: 90, with: "boundary" as const, key: "E" as unknown },
+      { nx: -1, ny: 0, gap: b.x - r, bearing: 270, with: "boundary" as const, key: "W" as unknown },
+      { nx: 0, ny: 1, gap: arena.height - r - b.y, bearing: 0, with: "boundary" as const, key: "N" as unknown },
+      { nx: 0, ny: -1, gap: b.y - r, bearing: 180, with: "boundary" as const, key: "S" as unknown },
+    ] as { nx: number; ny: number; gap: number; bearing: number; with: "boundary" | "wall"; key: unknown }[];
+    for (const w of arena.walls) {
+      const qx = Math.min(Math.max(b.x, w.x), w.x + w.width) - b.x, qy = Math.min(Math.max(b.y, w.y), w.y + w.height) - b.y;
+      const d = Math.sqrt(qx * qx + qy * qy);
+      if (d > 0) out.push({ nx: qx / d, ny: qy / d, gap: d - r, bearing: (headingOf(qx, qy) + 360) % 360, with: "wall", key: w });
+    }
+    return out;
+  };
+  const st = bodies.map((_, i) => statics(i));
+  for (let k = 0; k < 60; k++) {
+    const add = v.map(() => ({ x: 0, y: 0, c: 0 }));
+    let worst = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = bodies[j]!.x - bodies[i]!.x, dy = bodies[j]!.y - bodies[i]!.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 2 * r + 20) continue;
+      const nx = dx / d, ny = dy / d;
+      const ci = v[i]!.x * nx + v[i]!.y * ny, cj = -(v[j]!.x * nx + v[j]!.y * ny);
+      const e = ci + cj - Math.max(0, d - 2 * r);
+      if (e <= 1e-12) continue;
+      worst = Math.max(worst, e);
+      let si = 0.5;
+      if (V !== "pushAll") { const a = Math.max(0, ci), b = Math.max(0, cj); si = a / (a + b); }
+      if (si > 0) { add[i]!.x -= nx * e * si; add[i]!.y -= ny * e * si; add[i]!.c++; }
+      if (si < 1) { add[j]!.x += nx * e * (1 - si); add[j]!.y += ny * e * (1 - si); add[j]!.c++; }
+    }
+    for (let i = 0; i < n; i++) if (add[i]!.c) { v[i]!.x += add[i]!.x / add[i]!.c; v[i]!.y += add[i]!.y / add[i]!.c; }
+    for (let i = 0; i < n; i++) for (const s of st[i]!) {
+      const e = v[i]!.x * s.nx + v[i]!.y * s.ny - Math.max(0, s.gap);
+      if (e > 1e-12) { v[i]!.x -= s.nx * e; v[i]!.y -= s.ny * e; worst = Math.max(worst, e); }
+    }
+    if (worst < 1e-9) break;
+  }
+  const hits: Collision[] = [];
+  (globalThis as any).RAMS = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const p = bodies[i] as any, o = bodies[j] as any; if (!(p.chargeTicks > 0 || o.chargeTicks > 0)) continue;
+    const dx = o.x - p.x, dy = o.y - p.y, d = Math.sqrt(dx * dx + dy * dy), nx = dx / d, ny = dy / d;
+    const closing = (want[i]!.x - want[j]!.x) * nx + (want[i]!.y - want[j]!.y) * ny;
+    const ax = o.x + v[j]!.x - p.x - v[i]!.x, ay = o.y + v[j]!.y - p.y - v[i]!.y;
+    if (closing > 0.01 && Math.sqrt(ax * ax + ay * ay) < 2 * r + 0.05) (globalThis as any).RAMS.push({ i, j, closing });
+  }
+  bodies.forEach((b, i) => { b.x += v[i]!.x; b.y += v[i]!.y; });
+  bodies.forEach((b, i) => {
+    const now = new Set<unknown>();
+    const was = touched.get(b) ?? new Set();
+    for (const s of st[i]!) if (want[i]!.x * s.nx + want[i]!.y * s.ny > s.gap + 1e-6 || (V === "slide" && s.gap < 1e-6 && was.has(s.key))) { now.add(s.key); if (!was.has(s.key)) hits.push({ robot: i, with: s.with, bearing: s.bearing }); }
+    bodies.forEach((o, j) => {
+      if (i === j) return;
+      const dx = o.x - b.x, dy = o.y - b.y, d = Math.sqrt(dx * dx + dy * dy);
+      stats.overlap = Math.max(stats.overlap, 2 * r - d);
+      if (d < 2 * r + 0.05) { now.add(o); if (!was.has(o)) hits.push({ robot: i, with: "robot", other: j, bearing: (headingOf(dx, dy) + 360) % 360 }); }
+    });
+    touched.set(b, now);
+    b.speed = v[i]!.x * sinDegrees(b.heading) + v[i]!.y * cosDegrees(b.heading);
+  });
+  return hits;
 }
