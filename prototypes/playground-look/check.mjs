@@ -1,11 +1,11 @@
-// PROTOTYPE. Clicks through the page in headless Edge and says what happened.   node check.mjs
+// PROTOTYPE. Clicks through the page in headless Edge and says what happened.   node check.mjs [layouts, such as C]
 import { createRequire } from "node:module"; import { fileURLToPath, pathToFileURL } from "node:url"; const web = createRequire(fileURLToPath(new URL("../../apps/web/package.json", import.meta.url))), { chromium } = web("playwright");
 const br = await chromium.launch({ channel: "msedge", args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] }), p = await br.newPage({ viewport: { width: 1600, height: 900 } }), say = (n, ok) => console.log(ok ? "ok  " : "FAIL", n); p.on("pageerror", (e) => say("page error " + e.message, false));
 await p.goto(pathToFileURL(fileURLToPath(new URL("playground-look.html", import.meta.url))).href); await p.waitForFunction(() => globalThis.look); const st = (f) => p.evaluate(f), c = (name) => p.getByRole("button", { name, exact: true }).first().click();
-for (const v of ["A", "B", "C"]) {
-  await st(`look.set({variant:"${v}",battle:false,result:false,tab:"log",dock:"log",line:0})`); await c("▶ Run"); await p.waitForTimeout(500); say(v + " runs and plays", +(await p.locator("input[type=range]").inputValue()) > 5);
+p.setDefaultTimeout(5000); for (const v of (process.argv[2] ?? "ABC")) {
+  await st(`look.set({variant:"${v}",battle:false,result:false,tab:"log",dock:"log",line:0})`); await c("▶ Run"); await p.waitForTimeout(1600); say(v + " runs and plays", +(await p.locator("input[type=range]").inputValue()) > 5);
   const fps = await st(() => new Promise((r) => { let n = 0, a = performance.now(); const f = () => (++n, performance.now() - a > 3000 ? r(n / 3) : requestAnimationFrame(f)); requestAnimationFrame(f); })); say(`${v} plays at ${fps.toFixed(0)} frames a second`, fps > 55);
   await p.locator(".rob").nth(1).click(); say(v + " choosing a robot", (await st("look.S.sel")) === 1); await p.locator(".rob").nth(0).click(); await st('look.set({tab:"log",dock:"log"})'); await p.locator(".log li").nth(6).click(); say(v + " log entry shows its line", (await p.locator(".lit").count()) === 1);
-  if (v === "C") await c("Back to the battle"); await c("Closer view"); say(v + " closer view", (await st("look.S.camera")) === "C"); await p.waitForTimeout(150); await c("Closer view"); await st("look.seek(look.rec().last + 120)"); await c("Play"); await p.waitForTimeout(900); say(v + " result appears by itself", (await p.locator("table").count()) === 1);
+  if (v === "C") await c("Back to the battle ▶"); await c("Closer view"); say(v + " closer view", (await st("look.S.camera")) === "C"); await p.waitForTimeout(150); await c("Closer view"); await st("look.seek(look.rec().last + 120)"); await c("Play"); await p.waitForTimeout(900); say(v + " result appears by itself", (await p.locator("table").count()) === 1);
 }
 await st('look.set({variant:"A",result:false})'); await p.getByRole("button", { name: /^Setup/ }).click(); await c("One fewer Bull"); say("setup counts", (await st("look.S.counts.Bull")) === 0); await br.close();
