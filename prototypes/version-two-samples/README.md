@@ -21,3 +21,11 @@ On branch `prototype/turning-radar`, for the ticket "Whether the radar has to tu
     RULES='{"radarTurnRate":30}' SEED0=4000 node bench.mjs ladder KPWDBGSH 50
     RULES='{"radarTurnRate":30}' SEED0=4000 node bench.mjs worth 50
     node swings.mjs
+
+## Proving the balance
+
+On branch `prototype/balance`, for the ticket "Proving the balance". `trial.mjs` holds robots that each lean on one tactic, all variants of Hunter: 1 hits then hides, 2 camps in a corner, 3 shields whenever it can, 4 also charges, 5 also lays mines, 6 fires only its gun, 7 fires only missiles, 8 never shields, 9 only hides, 0 hides for 30 seconds. This branch's engine turns the radar at 30 and does ramming damage of 2 by default. `ARENAS` also takes numbers: 0 Open field, 1 Pillars, 2 Divide.
+
+    ARENAS=all node bench.mjs 1H 2H 3H 4H 5H 6H 7H 8H 34
+    ARENAS=1 node bench.mjs KPWDBGSH KPWDBGS2 100
+    node bench.mjs ladder 50

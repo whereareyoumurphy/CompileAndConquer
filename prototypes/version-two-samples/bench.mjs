@@ -39,7 +39,7 @@ if (!isMainThread) {
   const L = "KPWDBGSH", ladder = [...L].slice(1).map((k, i) => k + L[i]), T = Object.fromEntries([...(process.env.WORTH ?? "bgs")].map((k) => [k, [..."WDBGSH"].filter((o) => o !== k.toUpperCase()).join("")]));
   let sets = args.flatMap((a) => a === "ladder" ? ladder : a === "matrix" ? [...L].flatMap((k, i) => [...L].slice(0, i).map((o) => k + o)) : a === "worth" ? [...Object.keys(T).map((k) => k.toUpperCase() + k), ...Object.entries(T).flatMap(([k, os]) => [...os].flatMap((o) => [k.toUpperCase() + o, k + o]))] : [a]);
   sets = [...new Set(sets)];
-  const arenas = process.env.ARENAS === "all" ? [0, 1, 2] : [0], jobs0 = sets.flatMap((set) => arenas.flatMap((arena) => Array.from({ length: n }, (_, i) => ({ set, seed: i + 1 + +(process.env.SEED0 ?? 0), arena }))));
+  const arenas = process.env.ARENAS === "all" ? [0, 1, 2] : (process.env.ARENAS ?? "0").split(",").map(Number), jobs0 = sets.flatMap((set) => arenas.flatMap((arena) => Array.from({ length: n }, (_, i) => ({ set, seed: i + 1 + +(process.env.SEED0 ?? 0), arena }))));
   const out = {}; let left = 0, next = 0; let rules = JSON.parse(process.env.RULES ?? "[{}]"); if (!Array.isArray(rules)) rules = [rules];
   const jobs = jobs0.flatMap((j) => rules.map((_, v) => ({ ...j, v }))); left = jobs.length;
   await new Promise((done, bad) => { for (let w = 0; w < +(process.env.THREADS ?? 10); w++) { const k = new Worker(fileURLToPath(import.meta.url), { workerData: { rules }, execArgv: ["--no-warnings"] }); k.on("error", bad);
