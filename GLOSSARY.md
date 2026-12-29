@@ -107,6 +107,10 @@ _Avoid_: Replay file, save
 One robot's timeline of entries from a battle, written by its program and, for overruns and errors, by the game.
 _Avoid_: Console, output, trace
 
+**Commentary**:
+The plain-language account of a battle's turning points, told for whoever is watching and covering every robot.
+_Avoid_: Feed, battle log (a log belongs to one robot)
+
 **Playground**:
 The place where a player test-fights robots in battles that are not saved.
 _Avoid_: Sandbox (reserved for code isolation)
