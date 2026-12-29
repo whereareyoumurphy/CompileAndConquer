@@ -102,3 +102,9 @@ GLOSSARY.md        the project's vocabulary
 The engine knows nothing of the browser: the same battle, from the same programs, arena and seed, gives the same recording in a browser worker and in Node. Players' programs run in QuickJS compiled to WebAssembly; see [docs/adr/0001-programs-run-in-quickjs-webassembly.md](docs/adr/0001-programs-run-in-quickjs-webassembly.md).
 
 Issues and specs are tracked in [GitHub Issues](https://github.com/whereareyoumurphy/BattleBots/issues).
+
+## Contributions and licence
+
+This is a personal project, and it does not take outside contributions. Pull requests from other people will not be merged.
+
+There is no licence. You are welcome to read the code, but not to reuse it: no permission is given to copy, change or redistribute it, beyond what GitHub's terms allow for viewing and forking a public repo.
