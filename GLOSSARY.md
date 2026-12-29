@@ -87,6 +87,10 @@ _Avoid_: Trap, bomb
 Something lying in an arena that restores part of the health or the ammunition of the robot that reaches it.
 _Avoid_: Pickup, power-up, item
 
+**Replenishment spot**:
+One of the fixed places in an arena where a replenishment can appear.
+_Avoid_: Spawn point, pad
+
 **Drain**:
 The steady loss of health every robot suffers when robots have done too little damage to each other for too long.
 _Avoid_: Sudden death, inactivity rule
