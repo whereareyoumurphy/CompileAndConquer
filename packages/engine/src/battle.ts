@@ -374,7 +374,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       robots: robots.map((r) => ({ ...r.state })),
       projectiles: projectiles.map((p) => ({ ...p })),
       happened,
-    });
+      // PROTOTYPE: what the battle view needs to draw version two.
+      mines: mines.map((m) => ({ ...m })), store: store ? { ...store } : null, draining,
+    } as any);
 
     const frames = [snapshot(0)];
     const budgetUsed = programs.map((program) => [program.budgetUsed]);
@@ -484,7 +486,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         const from = hit.weapon === "gun" ? toward(ts, hit) : hit.bearing;
         if (ts.shieldUp && Math.abs(angleBetween(ts.shieldHeading, from)) <= 90) {
           ts.energy = Math.max(0, ts.energy - hit.damage); tally.stopped += hit.damage;
-          happened.push({ type: "stopped", robot: hit.robot, by: hit.owner, weapon: hit.weapon, damage: hit.damage, bearing: from } as any);
+          happened.push({ type: "stopped", robot: hit.robot, by: hit.owner, weapon: hit.weapon, damage: hit.damage, bearing: from, projectile: hit.projectile, x: hit.x, y: hit.y } as any);
           return;
         }
         const damage = Math.min(hit.damage, target.state.health);
