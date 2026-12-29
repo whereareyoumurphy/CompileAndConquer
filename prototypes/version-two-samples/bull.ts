@@ -14,9 +14,17 @@ let target: RobotContact | null = null;
 let lostFor = 0;
 /** Where the radar looks next while searching. */
 let look = 0;
+/** Where it goes when it has no target: where it last saw one, and after that anywhere. */
+let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
+/** Whether it ran into something, until the tick handler has dealt with it. */
+let bumped = false;
 /** Where the target was a few ticks ago, and how far it seems to move each tick. */
 let before: { x: number; y: number; tick: number } | null = null;
 let moving = { x: 0, y: 0 };
+
+onCollide(() => {
+  bumped = true;
+});
 
 onShotLanded((shot) => {
   if (shot.weapon === "ramming") log("rammed", shot.target, "for", shot.damage);
@@ -39,10 +47,20 @@ function headOff(found: Contact, speed: number) {
   return headingTo(now.x + moving.x * ticks, now.y + moving.y * ticks);
 }
 
+/** The heading to search along. Walls hide robots, so standing still finds nobody. */
+function searchHeading() {
+  if (bumped || distanceTo(search.x, search.y) < 50 || random() < 0.005) {
+    search = { x: EDGE + random() * (battle.arenaWidth - 2 * EDGE), y: EDGE + random() * (battle.arenaHeight - 2 * EDGE) };
+  }
+  bumped = false;
+  return headingTo(search.x, search.y);
+}
+
 onTick(() => {
   const seen = target ? scan(target.bearing, 30) : scan(look, 45);
   if (seen.robots.length > 0) {
     target = seen.robots[0];
+    search = pointAt(target.bearing, target.distance);
     lostFor = 0;
     watch(target);
   } else if (!target || ++lostFor > 3) {
@@ -54,7 +72,7 @@ onTick(() => {
   const nearEdge = robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
   setSpeed(rules.topSpeedForward);
   if (!target) {
-    turnTo(middle);
+    turnTo(searchHeading());
     return;
   }
 

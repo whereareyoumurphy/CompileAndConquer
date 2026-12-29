@@ -17,6 +17,10 @@ let lostFor = 0;
 let look = 0;
 /** Which way round it circles. */
 let side = 1;
+/** Where it goes when it has no target: where it last saw one, and after that anywhere. */
+let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
+/** Whether it ran into something, until the tick handler has dealt with it. */
+let bumped = false;
 /** Where the target was a few ticks ago, and how far it seems to move each tick. */
 let before: { x: number; y: number; tick: number } | null = null;
 let moving = { x: 0, y: 0 };
@@ -36,6 +40,7 @@ onShieldHit(expectNext);
 
 onCollide(() => {
   side = -side;
+  bumped = true;
 });
 
 /** Works out how the target is moving from where it was a few ticks ago. */
@@ -54,6 +59,15 @@ function aimAhead(found: Contact) {
   return headingTo(now.x + moving.x * flight, now.y + moving.y * flight);
 }
 
+/** The heading to search along. Walls hide robots, so standing still finds nobody. */
+function searchHeading() {
+  if (bumped || distanceTo(search.x, search.y) < 50 || random() < 0.005) {
+    search = { x: EDGE + random() * (battle.arenaWidth - 2 * EDGE), y: EDGE + random() * (battle.arenaHeight - 2 * EDGE) };
+  }
+  bumped = false;
+  return headingTo(search.x, search.y);
+}
+
 onTick(() => {
   // The radar follows the target, not the way it is driving, so glance ahead now and then for mines.
   const glance = target !== null && battle.tick % 4 === 0;
@@ -61,6 +75,7 @@ onTick(() => {
   if (seen.mines.length > 0) mine = pointAt(seen.mines[0].bearing, seen.mines[0].distance);
   if (seen.robots.length > 0) {
     target = seen.robots[0];
+    search = pointAt(target.bearing, target.distance);
     lostFor = 0;
     watch(target);
   } else if (glance) {
@@ -79,13 +94,14 @@ onTick(() => {
   // Going round steadily is easy to aim ahead of, so change direction when nobody expects it.
   if (random() < 0.02) side = -side;
   const nearEdge = robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
-  if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
+  if (!target) turnTo(searchHeading());
+  else if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
   // A shield does not stop a mine: go round it.
   else if (mine && distanceTo(mine.x, mine.y) < 120 && Math.abs(angleBetween(robot.heading, headingTo(mine.x, mine.y))) < 60) {
     const bearing = headingTo(mine.x, mine.y);
     turnTo(bearing + (angleBetween(bearing, robot.heading) >= 0 ? 70 : -70));
   }
-  else if (target) turnTo(target.bearing + side * (target.distance > KEEP_AT ? 60 : 120));
+  else turnTo(target.bearing + side * (target.distance > KEEP_AT ? 60 : 120));
   setSpeed(rules.topSpeedForward);
 
   if (!target) return;

@@ -19,6 +19,10 @@ let stock: { x: number; y: number } | null = null;
 /** The mines it knows of. */
 let mines: { x: number; y: number }[] = [];
 let side = 1;
+/** Where it goes when it has no target: where it last saw one, and after that anywhere. */
+let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
+/** Whether it ran into something, until the tick handler has dealt with it. */
+let bumped = false;
 
 onReplenished((taken) => {
   log("took", taken.kind);
@@ -27,6 +31,7 @@ onReplenished((taken) => {
 
 onCollide(() => {
   side = -side;
+  bumped = true;
 });
 
 /** Whether a replenishment of this kind would do it much good. */
@@ -59,6 +64,15 @@ function roundMines(course: number) {
   return course;
 }
 
+/** The heading to search along. Walls hide robots, so standing still finds nobody. */
+function searchHeading() {
+  if (bumped || distanceTo(search.x, search.y) < 50 || random() < 0.005) {
+    search = { x: EDGE + random() * (battle.arenaWidth - 2 * EDGE), y: EDGE + random() * (battle.arenaHeight - 2 * EDGE) };
+  }
+  bumped = false;
+  return headingTo(search.x, search.y);
+}
+
 onTick(() => {
   // One scan a tick has to do for everything: two in three on the target, the third looking round.
   const lookingRound = !target || battle.tick % 3 === 0;
@@ -66,6 +80,7 @@ onTick(() => {
   const seen = lookingRound ? scan(look, 45) : scan(target!.bearing, 25);
   if (seen.robots.length > 0) {
     target = seen.robots[0];
+    search = pointAt(target.bearing, target.distance);
     seenAt = battle.tick;
     watch(target);
   } else if (battle.tick - seenAt > 5) target = null;
@@ -86,7 +101,8 @@ onTick(() => {
   const nearEdge = robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
   let course = middle;
   if (stock) course = headingTo(stock.x, stock.y);
-  else if (target && !nearEdge) course = target.bearing + side * (target.distance > 220 ? 60 : 110);
+  else if (!target) course = searchHeading();
+  else if (!nearEdge) course = target.bearing + side * (target.distance > 260 ? 60 : 110);
   turnTo(roundMines(course));
   setSpeed(rules.topSpeedForward);
 

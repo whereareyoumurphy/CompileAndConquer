@@ -277,7 +277,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   let store: any = null;
   let storeAt = rules.replenishmentWait!;
   const storeRandom = seededRandom(setup.seed * 7919 + 13);
-  const spots = arena.width === 1200 ? [[200, 200], [200, 600], [1000, 200], [1000, 600]] : [[500, 200], [500, 800], [200, 500], [800, 500]];
+  const spots: number[][] = (arena as any).spots ?? (arena.width === 1200 ? [[600, 400], [200, 200], [200, 600], [1000, 200], [1000, 600]] : arena.walls.length === 0 ? [[500, 500], [250, 250], [750, 250], [250, 750], [750, 750]] : [[500, 500], [500, 200], [500, 800], [200, 500], [800, 500]]);
+  const lain: any[] = []; (tally as any).lain = lain; if (spots.length === 0) storeAt = Infinity;
   const dealtLog: number[] = [];
   let dealtSum = 0;
   let draining = false;
@@ -539,7 +540,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       const tell = (robot: number, event: ProgramEvent) => {
         if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
       };
-      if (!store && !draining && tick >= storeAt) { const [x, y] = spots[Math.floor(storeRandom() * spots.length)]!; store = { x, y, kind: storeRandom() < 0.5 ? "repair" : "ammunition" }; }
+      if (spots.length > 0 && !store && !draining && tick >= storeAt) { const [x, y] = spots[Math.floor(storeRandom() * spots.length)]!; store = { x, y, kind: storeRandom() < 0.5 ? "repair" : "ammunition" }; lain.push({ x, y, kind: store.kind, at: tick, gaps: robots.map((r) => Math.hypot(r.state.x - x, r.state.y - y)), minesNear: 0 }); }
       if (store) {
         const takers = standing().filter((r: any) => gapTo(store, r.state) <= 0 && (store.kind === "repair" ? r.state.health < rules.startHealth : r.gun.ammo < rules.gunAmmo || r.missile.ammo < rules.missileAmmo || r.mine.ammo < rules.mineAmmo!)) as any[];
         const near = Math.min(...takers.map((r) => Math.hypot(r.state.x - store.x, r.state.y - store.y)));
@@ -548,7 +549,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           else { r.gun.ammo = Math.min(rules.gunAmmo, r.gun.ammo + rules.restockGun!); r.missile.ammo = Math.min(rules.missileAmmo, r.missile.ammo + rules.restockMissile!); r.mine.ammo = Math.min(rules.mineAmmo!, r.mine.ammo + rules.restockMine!); tally.restocks++; }
           r.events.push({ type: "replenished", event: { kind: store.kind } });
         }
-        if (takers.length) { store = null; storeAt = tick + rules.replenishmentWait!; }
+        if (takers.length) { Object.assign(lain.at(-1), { taken: tick, by: robots.indexOf(takers.find((r) => Math.hypot(r.state.x - store.x, r.state.y - store.y) === near)), mined: mines.some((m) => Math.hypot(m.x - store.x, m.y - store.y) < 60) }); store = null; storeAt = tick + rules.replenishmentWait!; }
       }
       let dealt = 0;
       for (const h of happened) if (h.type === "hit" && h.by !== h.robot) dealt += h.damage;

@@ -92,6 +92,8 @@ onTick(() => {
     }
     target = seen.robots[0];
     lostFor = 0;
+    // If it is lost behind a wall, that is the first place to look.
+    patrol = { ...pointAt(target.bearing, target.distance), until: battle.tick + 300 };
   } else if (glance) {
     // Looking elsewhere is not the same as losing sight of it.
   } else if (target) {
