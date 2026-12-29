@@ -12,6 +12,8 @@ export interface Ruleset {
   bodyTurnRate: number;
   /** Degrees per tick, whichever way the body is turning. */
   turretTurnRate: number;
+  /** PROTOTYPE. Degrees per tick the radar turns; 180 is as good as instant. */
+  radarTurnRate: number;
   /** The narrowest and widest arc a scan may have, in degrees. */
   radarArcMin: number;
   radarArcMax: number;
@@ -70,6 +72,7 @@ export const defaultRuleset: Ruleset = {
   braking: 1,
   bodyTurnRate: 6,
   turretTurnRate: 12,
+  radarTurnRate: 180,
   radarArcMin: 1,
   radarArcMax: 45,
   radarRange: 600,

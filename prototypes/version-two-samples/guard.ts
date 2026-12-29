@@ -15,6 +15,8 @@ let target: RobotContact | null = null;
 let lostFor = 0;
 /** Where the radar looks next while searching. */
 let look = 0;
+/** Whether it is looking ahead for mines rather than at its target. */
+let glancing = false;
 /** Which way round it circles. */
 let side = 1;
 /** Where it goes when it has no target: where it last saw one, and after that anywhere. */
@@ -70,19 +72,24 @@ function searchHeading() {
 
 onTick(() => {
   // The radar follows the target, not the way it is driving, so glance ahead now and then for mines.
-  const glance = target !== null && battle.tick % 4 === 0;
+  // The radar takes time to turn, so a glance goes on until it gets there, and then it has to come back.
+  if (target && battle.tick % 96 === 0) glancing = true;
+  const glance = target !== null && glancing;
   const seen = glance ? scan(robot.heading, 45) : target ? scan(target.bearing, 30) : scan(look, 45);
+  if (Math.abs(angleBetween(seen.heading, robot.heading)) < 5) glancing = false;
+  /** Whether the radar is still on its way back to the target. */
+  const turning = target !== null && Math.abs(angleBetween(seen.heading, target.bearing)) > 1;
   if (seen.mines.length > 0) mine = pointAt(seen.mines[0].bearing, seen.mines[0].distance);
   if (seen.robots.length > 0) {
     target = seen.robots[0];
     search = pointAt(target.bearing, target.distance);
     lostFor = 0;
     watch(target);
-  } else if (glance) {
+  } else if (glance || turning) {
     // Looking elsewhere is not the same as losing sight of it.
   } else if (!target || ++lostFor > 3) {
     target = null;
-    look = (look + 45) % 360;
+    look = seen.heading + 45;
   }
 
   // Raise the shield just before something lands, and lower it straight after.

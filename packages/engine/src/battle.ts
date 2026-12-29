@@ -359,12 +359,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             robot.scanned = true;
             const arc = Math.min(rules.radarArcMax, Math.max(rules.radarArcMin, width));
             // A scan is answered at once, from the snapshot every program sees this tick.
-            const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
+            // PROTOTYPE: the radar turns towards the heading as far as it can, and looks from there.
+            const radar = robot as any;
+            radar.radarHeading = turnTowards(radar.radarHeading ?? starts[i]!.heading, normaliseHeading(heading), (rules as any).radarTurnRate);
+            const look = { x: robot.readings.x, y: robot.readings.y, heading: radar.radarHeading as number, width: arc };
             const others = standing().filter((other) => other !== robot).map((other) => ({ name: other.name, ...other.readings }));
             // Gun shots are invisible to radar, and a robot's radar ignores its own missiles.
             const missiles = projectiles.filter((projectile) => projectile.weapon === "missile" && projectile.owner !== i);
             happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
-            return { ok: true, reason: "", clamped: arc !== width, ...scan(look, others, missiles, arena, rules, robot.radarRandom, mines, store ? [store] : []) };
+            return { ok: true, reason: "", clamped: arc !== width, heading: look.heading, ...scan(look, others, missiles, arena, rules, robot.radarRandom, mines, store ? [store] : []) };
           },
         }, setup.robots[i]!.converted?.lines),
       );

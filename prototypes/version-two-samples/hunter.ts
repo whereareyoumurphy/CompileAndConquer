@@ -15,6 +15,8 @@ let target: RobotContact | null = null;
 let lostFor = 0;
 /** Where the radar looks next while searching. */
 let look = 0;
+/** Whether it is looking ahead for mines rather than at its target. */
+let glancing = false;
 /** Where the target was a few ticks ago, to compare with where it is now. */
 let before: { x: number; y: number; tick: number } | null = null;
 /** How far the target seems to move each tick. */
@@ -80,8 +82,13 @@ onTick(() => {
 
   // Locked on, a narrow scan gives a truer bearing. Searching, the widest covers most ground.
   // The radar follows the target, not the way it is driving, so glance ahead now and then for mines.
-  const glance = target !== null && battle.tick % 4 === 0;
+  // The radar takes time to turn, so a glance goes on until it gets there, and then it has to come back.
+  if (target && battle.tick % 24 === 0) glancing = true;
+  const glance = target !== null && glancing;
   const seen = glance ? scan(robot.heading, 45) : target ? scan(target.bearing, lostFor === 0 ? 8 : 45) : scan(look, 45);
+  if (Math.abs(angleBetween(seen.heading, robot.heading)) < 5) glancing = false;
+  /** Whether the radar is still on its way back to the target. */
+  const turning = target !== null && Math.abs(angleBetween(seen.heading, target.bearing)) > 1;
   if (seen.mines.length > 0) mine = pointAt(seen.mines[0].bearing, seen.mines[0].distance);
   if (seen.robots.length > 0) {
     if (!target || target.name !== seen.robots[0].name) {
@@ -94,14 +101,14 @@ onTick(() => {
     lostFor = 0;
     // If it is lost behind a wall, that is the first place to look.
     patrol = { ...pointAt(target.bearing, target.distance), until: battle.tick + 300 };
-  } else if (glance) {
+  } else if (glance || turning) {
     // Looking elsewhere is not the same as losing sight of it.
   } else if (target) {
     // Give it a few ticks before going back to sweeping.
     lostFor = lostFor + 1;
     if (lostFor > 3) target = null;
   } else {
-    look = (look + 45) % 360;
+    look = seen.heading + 45;
   }
 
   const middle = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2);

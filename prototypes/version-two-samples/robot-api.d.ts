@@ -71,6 +71,8 @@ interface ShieldReading {
 
 /** What a scan answers: a reply plus what it found. */
 interface ScanResult extends Reply {
+  /** The heading the radar really looked along, which is short of the one asked for if it had too far to turn. */
+  readonly heading: number;
   /** Whether a wall or the boundary is within range on the scan's centre line. */
   readonly wallSeen: boolean;
   /** The distance to it; the radar's range when none is seen. */
@@ -144,6 +146,8 @@ interface RulesetNumbers {
   readonly turretTurnRate: number;
   /** The narrowest arc a scan may have, in degrees. */
   readonly radarArcMin: number;
+  /** Degrees per tick the radar turns. */
+  readonly radarTurnRate: number;
   /** The widest arc a scan may have, in degrees. */
   readonly radarArcMax: number;
   /** How far a scan reaches. */

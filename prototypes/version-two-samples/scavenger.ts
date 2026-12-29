@@ -11,6 +11,8 @@ let target: RobotContact | null = null;
 let seenAt = 0;
 /** Where the radar looks next when it looks round. */
 let look = 0;
+/** How much of a look round is left, in degrees. */
+let toTurn = 0;
 /** Where the target was a few ticks ago, and how far it seems to move each tick. */
 let before: { x: number; y: number; tick: number } | null = null;
 let moving = { x: 0, y: 0 };
@@ -75,15 +77,20 @@ function searchHeading() {
 
 onTick(() => {
   // One scan a tick has to do for everything: two in three on the target, the third looking round.
-  const lookingRound = !target || battle.tick % 3 === 0;
-  if (lookingRound) look = (look + 45) % 360;
+  // The radar takes time to turn, so looking round is one full turn, now and then, that ends back at the target.
+  if (target && battle.tick % 48 === 0) toTurn = 360;
+  const lookingRound = !target || toTurn > 0;
   const seen = lookingRound ? scan(look, 45) : scan(target!.bearing, 25);
+  if (lookingRound) {
+    toTurn -= Math.min(45, rules.radarTurnRate);
+    look = seen.heading + 45;
+  }
   if (seen.robots.length > 0) {
     target = seen.robots[0];
     search = pointAt(target.bearing, target.distance);
     seenAt = battle.tick;
     watch(target);
-  } else if (battle.tick - seenAt > 5) target = null;
+  } else if (battle.tick - seenAt > 5 + 360 / rules.radarTurnRate) target = null;
 
   for (const found of seen.replenishments) if (wanted(found.kind)) stock = pointAt(found.bearing, found.distance);
   for (const found of seen.mines) {

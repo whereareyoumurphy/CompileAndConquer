@@ -65,7 +65,7 @@ onTick(() => {
     watch(target);
   } else if (!target || ++lostFor > 3) {
     target = null;
-    look = (look + 45) % 360;
+    look = seen.heading + 45;
   }
 
   const middle = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2);

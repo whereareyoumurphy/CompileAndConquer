@@ -13,3 +13,11 @@ From the root of the repo, after `pnpm install`:
     node prototypes/version-two-samples/bench.mjs matrix 40
 
 `SEED0=2000` uses other seeds (the programs were tuned on 1 to 50), and `ARENAS=all` uses all three arenas instead of Open field.
+
+## The turning radar
+
+On branch `prototype/turning-radar`, for the ticket "Whether the radar has to turn". `scan` turns the radar towards the heading asked for, by at most `rules.radarTurnRate`, and looks from there; the result's `heading` says where that was. Dodger, Bull, Guard, Scavenger and Hunter search and glance to suit. The `robot.radarHeading` reading and the drawing of the arcs are not built. The rough engine's own default is 180, as good as instant, so set the speed:
+
+    RULES='{"radarTurnRate":30}' SEED0=4000 node bench.mjs ladder KPWDBGSH 50
+    RULES='{"radarTurnRate":30}' SEED0=4000 node bench.mjs worth 50
+    node swings.mjs

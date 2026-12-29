@@ -57,7 +57,7 @@ onTick(() => {
   const seen = target ? scan(target.bearing, 20) : scan(look, 45);
   target = seen.robots.length > 0 ? seen.robots[0] : null;
   if (!target) {
-    look = (look + 45) % 360;
+    look = seen.heading + 45;
     before = null;
     moving = { x: 0, y: 0 };
   }
