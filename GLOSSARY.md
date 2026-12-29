@@ -49,7 +49,7 @@ The fixed step of battle time in which every rule is measured.
 _Avoid_: Frame, turn, step
 
 **Ruleset**:
-The complete set of numbers and rules a battle is fought under.
+The complete set of numbers and rules a battle is fought under, known by a number that goes up when a released change could make the same battle come out differently.
 _Avoid_: Settings, config, battle options
 
 **Seed**:
