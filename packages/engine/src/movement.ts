@@ -247,6 +247,7 @@ function moveNew(bodies: Body[], arena: Arena, rules: Ruleset, V: string): Colli
   const r = rules.robotRadius;
   const n = bodies.length;
   const want = bodies.map((b) => ({ x: sinDegrees(b.heading) * b.speed, y: cosDegrees(b.heading) * b.speed }));
+  const asked = want.map((w) => ({ ...w }));
   if (V === "slide") bodies.forEach((b, i) => {
     // walls and boundary still stop a robot dead
     const plan: Plan = { body: b, x: b.x, y: b.y, dx: want[i]!.x, dy: want[i]!.y, travel: 1, collided: false, met: [] };
@@ -308,7 +309,7 @@ function moveNew(bodies: Body[], arena: Arena, rules: Ruleset, V: string): Colli
   bodies.forEach((b, i) => {
     const now = new Set<unknown>();
     const was = touched.get(b) ?? new Set();
-    for (const s of st[i]!) if (want[i]!.x * s.nx + want[i]!.y * s.ny > s.gap + 1e-6 || (V === "slide" && s.gap < 1e-6 && was.has(s.key))) { now.add(s.key); if (!was.has(s.key)) hits.push({ robot: i, with: s.with, bearing: s.bearing }); }
+    for (const s of st[i]!) if (asked[i]!.x * s.nx + asked[i]!.y * s.ny > s.gap + 1e-6 || (V === "slide" && s.gap < 1e-6 && was.has(s.key))) { now.add(s.key); if (!was.has(s.key)) hits.push({ robot: i, with: s.with, bearing: s.bearing }); }
     bodies.forEach((o, j) => {
       if (i === j) return;
       const dx = o.x - b.x, dy = o.y - b.y, d = Math.sqrt(dx * dx + dy * dy);

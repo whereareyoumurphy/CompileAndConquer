@@ -29,3 +29,12 @@ On branch `prototype/balance`, for the ticket "Proving the balance". `trial.mjs`
     ARENAS=all node bench.mjs 1H 2H 3H 4H 5H 6H 7H 8H 34
     ARENAS=1 node bench.mjs KPWDBGSH KPWDBGS2 100
     node bench.mjs ladder 50
+
+## The starter program
+
+On branch `prototype/starter-program`, for the ticket "Teaching the new rules". `starter.ts` is the proposed starter program. `trial.mjs` gains the starters it was compared with: A today's, C today's but stepping on from the scan's `heading`, M drives and turns when it bumps, N closes in, T `starter.ts` itself, and U is Spinner stepping on from the scan's `heading`. `first-battle.mjs` fights a starter against one Sitting Duck and one Spinner in Open field:
+
+    K=T N=200 SEED0=30000 node first-battle.mjs
+    SEED0=30000 node bench.mjs PK UK WP WU TW TD 50
+
+This branch also fixes a fault in the rough engine: `onCollide` never fired for a robot that drove into a wall or the boundary.
