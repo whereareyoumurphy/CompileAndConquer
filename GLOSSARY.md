@@ -95,8 +95,12 @@ _Avoid_: Spawn point, pad
 The steady loss of health every robot suffers when robots have done too little damage to each other for too long.
 _Avoid_: Sudden death, inactivity rule
 
+**Radar**:
+The part of a robot that finds what is around it, and that turns independently of the body and the turret.
+_Avoid_: Sensor, scanner
+
 **Scan**:
-One use of the radar: a look along a chosen heading and arc that reports what is there.
+One use of the radar: a look along the heading it has turned to, across a chosen arc, that reports what is there.
 _Avoid_: Ping, sweep
 
 **Recording**:
