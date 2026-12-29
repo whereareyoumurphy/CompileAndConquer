@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Link test</title></head>
+<body style="font:22px system-ui;padding:24px;background:#0d1117;color:#dbe2ea"><p id="r">Checking…</p><script>
+const [kind,want,sum,data=""]=location.hash.slice(1).split("."),got=data.length;let s=0;for(const c of data)s=(s*31+c.charCodeAt(0))>>>0;
+const ok=got===+want&&s===+sum,standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+r.textContent=ok?`${kind} link arrived whole (${want} characters).`:`${kind} link is damaged: ${got} of ${want} characters.`;
+fetch("/result",{method:"POST",body:JSON.stringify({step:"link "+kind,want:+want,got,ok,standalone,ua:navigator.userAgent})});
+</script></body></html>

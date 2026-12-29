@@ -1,0 +1,4 @@
+// PROTOTYPE. A frame rate in the corner of the real game, sent to the desktop every five seconds.
+const badge = Object.assign(document.createElement("div"), { style: "position:fixed;right:4px;bottom:4px;z-index:9999;background:#000c;color:#80ed99;font:12px monospace;padding:2px 6px;pointer-events:none" }); document.body.append(badge);
+let n = 0, t0 = performance.now(), worst = 0, prev = t0;
+const frame = (now: number) => { n++; worst = Math.max(worst, now - prev); prev = now; if (now - t0 >= 5000) { const fps = +((n * 1000) / (now - t0)).toFixed(1); badge.textContent = `${fps} fps`; void fetch("/result", { method: "POST", body: JSON.stringify({ step: "game", fps, worstGapMs: Math.round(worst), view: `${innerWidth}x${innerHeight}`, page: document.documentElement.scrollWidth, ua: navigator.userAgent.slice(0, 60) }) }).catch(() => {}); n = 0; worst = 0; t0 = now; } requestAnimationFrame(frame); }; requestAnimationFrame(frame);
