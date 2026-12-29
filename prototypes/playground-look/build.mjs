@@ -1,0 +1,7 @@
+// PROTOTYPE. Bundles everything into one HTML file that opens with a double-click.   node build.mjs
+import fs from "node:fs"; import { createRequire } from "node:module"; import { fileURLToPath, pathToFileURL } from "node:url"; import zlib from "node:zlib";
+const at = (f) => fileURLToPath(new URL(f, import.meta.url)), web = createRequire(at("../../apps/web/package.json")), viaVite = createRequire(web.resolve("vite")), { rolldown } = await import(pathToFileURL(viaVite.resolve("rolldown")));
+const three = at("../../apps/web/node_modules/three"); const b = await rolldown({ input: at("main.js"), resolve: { alias: { "three/examples": three + "/examples", three: three + "/build/three.module.js" } } }); const { output } = await b.generate({ format: "es", minify: true, codeSplitting: false }); const code = output[0].code.replaceAll("</script", "<\\/script");
+const face = (name, w, f) => `@font-face{font-family:"${name}";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(at(f)).toString("base64")}) format("woff2")}`;
+const cp = (w) => face("Chakra Petch", w, `../../apps/web/node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-${w}-normal.woff2`);
+const html = fs.readFileSync(at("page.html"), "utf8").replace("/*FONTS*/", () => cp(500) + cp(600) + cp(700) + face("JetBrains Mono", 400, "fonts/jetbrains-mono-latin-400-normal.woff2")).replace("/*CODE*/", () => code); fs.writeFileSync(at("playground-look.html"), html); console.log((html.length / 1e6).toFixed(2), "MB,", Math.round(zlib.gzipSync(html).length / 1000), "kB gzipped");
