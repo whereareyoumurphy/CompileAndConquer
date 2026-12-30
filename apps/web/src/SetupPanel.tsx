@@ -40,7 +40,7 @@ function Thumbnail({ arena }: { arena: Arena }) {
 }
 
 /**
- * The setup of a battle, opened out: the arena, how many of each sample robot, more of the
+ * The setup of a battle: the arena, how many of each sample robot, more of the
  * player's own robots at any version, and the time limit, with the running total of robots.
  */
 export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }: Props) {

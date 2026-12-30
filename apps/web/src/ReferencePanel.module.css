@@ -1,8 +1,7 @@
-/* Laid over the battle, beside the editor: the battle underneath carries on as it was. */
+/* Fills its tab, beside the editor. */
 .reference {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: #0f141b;
@@ -30,18 +29,6 @@
   font: inherit;
 }
 
-.close {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .body {
   flex: 1;
   min-height: 0;
@@ -50,7 +37,7 @@
   line-height: 1.5;
 }
 
-/* No wider than reads comfortably, however wide the battle has been made. */
+/* No wider than reads comfortably, however wide the tab is. */
 .body > * {
   max-width: 760px;
 }

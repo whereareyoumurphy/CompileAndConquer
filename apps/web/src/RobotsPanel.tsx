@@ -24,10 +24,10 @@ interface Props {
   samples: readonly SampleRobot[];
   selection: Selection;
   onSelect: (selection: Selection) => void;
-  /** Told whenever the program in the editor is changed. */
-  onEdit?: () => void;
   /** Told the robots whenever they are read or change. */
   onRobots?: (robots: Robot[]) => void;
+  /** Told what the player should know, such as why something asked for was refused, in words for them. */
+  onMessage: (message: string) => void;
   /** Told why the program in the editor may not be run, or null when it may or when no editor is open. */
   onRefusal?: (refusal: string | null) => void;
   /** Held while an editor is open: the way to ask it for the program as it stands. */
@@ -63,7 +63,7 @@ export function RobotsPanel({
   samples,
   selection,
   onSelect,
-  onEdit,
+  onMessage,
   onRobots,
   onRefusal,
   program,
@@ -76,7 +76,6 @@ export function RobotsPanel({
   /** True while something asked of the armoury is still being done, so that it is not asked twice. */
   const [busy, setBusy] = useState(false);
   const acting = useRef(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
   /** The name being typed for the robot on show, while it differs from the name it has. */
   const [naming, setNaming] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -134,19 +133,16 @@ export function RobotsPanel({
     };
   }, [reload]);
 
-  /** Does something to the armoury, shows the reason if it is refused, and shows the robots as they then stand. */
+  /** Does something to the armoury, tells the player why if it is refused, and shows the robots as they then stand. */
   const act = async (work: () => Promise<unknown>) => {
     // One thing at a time: a second click while the first is being done is ignored.
     if (acting.current) return;
     acting.current = true;
     setBusy(true);
-    setRefusal(null);
     try {
       await work();
     } catch (error) {
-      setRefusal(
-        error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.",
-      );
+      onMessage(error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.");
     }
     await reload();
     acting.current = false;
@@ -160,7 +156,6 @@ export function RobotsPanel({
   const select = (next: Selection) => {
     setNaming(null);
     setConfirmingDelete(false);
-    setRefusal(null);
     onSelect(next);
   };
 
@@ -177,10 +172,10 @@ export function RobotsPanel({
       try {
         text = await file.text();
       } catch {
-        return setRefusal(`${file.name}: The file could not be read.`);
+        return onMessage(`${file.name}: The file could not be read.`);
       }
       const read = await armoury.importRobots(text);
-      if (!read.ok) return setRefusal(`${file.name}: ${read.problem}`);
+      if (!read.ok) return onMessage(`${file.name}: ${read.problem}`);
       select({ robot: read.robots[0]!.id, version: null });
     });
 
@@ -288,12 +283,6 @@ export function RobotsPanel({
         </ul>
       </section>
       <section className={styles.editing} aria-label="Editor">
-        {refusal && (
-          <p role="alert" className={styles.refusal}>
-            {refusal}
-          </p>
-        )}
-
         {robots !== null && !robot && !sample && (
           <p className={styles.empty}>Make a robot and its program opens here.</p>
         )}
@@ -396,7 +385,6 @@ export function RobotsPanel({
                 type="button"
                 className={styles.button}
                 onClick={() => {
-                  setRefusal(null);
                   setConfirmingDelete(true);
                 }}
               >
@@ -443,7 +431,6 @@ export function RobotsPanel({
                   program={version.program}
                   readOnly={frozen}
                   onChange={(program) => {
-                    onEdit?.();
                     void armoury.edit(robot.id, version.id, program).then(
                       // Saved: the list shows the new time without the robots being read again.
                       (saved) => setRobots((had) => had && had.map((kept) => (kept.id === saved.id ? saved : kept))),
@@ -451,7 +438,7 @@ export function RobotsPanel({
                         // The editor stays as it is, on this version, so that nothing typed is lost:
                         // if the version has been frozen from another tab, it turns read-only here.
                         onSelect({ robot: robot.id, version: version.id });
-                        setRefusal(
+                        onMessage(
                           error instanceof ArmouryRefusal
                             ? `${error.message} What you typed since is not saved, but is still in the editor to copy.`
                             : "Your last change could not be saved to this browser's storage.",

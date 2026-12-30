@@ -11,7 +11,10 @@ export async function openGame(page: Page) {
 /** Where the open program is written. */
 export const editor = (page: Page) => page.getByRole("region", { name: "Program" });
 
-/** Puts a program in the editor in place of the one that is there. */
+/**
+ * Puts a program in the editor in place of the one that is there. It should begin with a comment: the editor
+ * takes text that begins with an opening bracket's line for typing, and adds a closing bracket of its own.
+ */
 export async function writeProgram(page: Page, program: string) {
   await editor(page).getByRole("textbox").focus();
   // The editor goes by what the browser says it runs on, and Playwright's WebKit says a Mac wherever it is.
@@ -44,6 +47,13 @@ export async function besideLine(line: Locator) {
   const { x, y, width, height } = box!;
   return line.page().screenshot({ clip: { x: x + width + 20, y: y + 4, width: 40, height: height - 8 } });
 }
+
+/** The way back to the code screen from the battle screen, and to the battle screen from there. */
+export const backToTheCode = (page: Page) => page.getByRole("button", { name: "Back to the code" });
+export const backToTheBattle = (page: Page) => page.getByRole("button", { name: "Back to the battle" });
+
+/** What the clock of the battle on show says: the tick, of how many, and the time. */
+export const clock = (page: Page) => page.getByText(/^tick \d+ \/ \d+ · \d+:\d\d$/);
 
 /** Runs a battle, and goes to its result without watching it through. Gives the result. */
 export async function runToResult(page: Page) {

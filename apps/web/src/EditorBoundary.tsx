@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import styles from "./BattleScreen.module.css";
+import styles from "./Playground.module.css";
 
 interface Props {
   children: ReactNode;

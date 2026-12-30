@@ -131,6 +131,8 @@ export default function ProgramEditor({
     ];
     if (highlighted.current) highlighted.current.set(marks);
     else highlighted.current = now.editor.createDecorationsCollection(marks);
+    // The code screen may have been opened only now, to show this line: the editor must know the room it has.
+    now.editor.layout();
     now.editor.revealLineInCenterIfOutsideViewport(line);
   }, [highlight]);
 

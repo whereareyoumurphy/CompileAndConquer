@@ -160,8 +160,7 @@ select.button {
 }
 
 .empty,
-.frozen,
-.refusal {
+.frozen {
   margin: 0;
   padding: 8px 12px;
   border-bottom: 1px solid #263041;
@@ -171,10 +170,6 @@ select.button {
 .frozen {
   background: #1d2433;
   color: #b9c4d2;
-}
-
-.refusal {
-  color: #ff8b8b;
 }
 
 /* The sample robots, under the player's own: always all five, so never scrolled. */

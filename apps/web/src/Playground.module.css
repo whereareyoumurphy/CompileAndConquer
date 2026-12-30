@@ -1,10 +1,9 @@
-/* One screen: the robot list, the code editor and the battle, side by side. */
+/* The Playground: a top bar, any messages, and one of its two screens. */
 .screen {
   position: fixed;
   inset: 0;
-  display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1.25fr);
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   background: #0d1117;
   color: #dbe2ea;
   font:
@@ -13,34 +12,158 @@
     sans-serif;
 }
 
-/* Expanded, the battle fills the window. The list and the editor are only out of sight: nothing in them is lost. */
-.expanded {
-  grid-template-columns: minmax(0, 1fr);
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #263041;
+  background: #151b24;
 }
 
-.expanded > :not(.battle) {
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+
+/* Many messages scroll, so that they never crowd out the screen under them. */
+.messages {
+  flex: none;
+  max-height: 25vh;
+  overflow-y: auto;
+}
+
+.message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #263041;
+  border-left: 4px solid #f85149;
+  background: #2a1516;
+}
+
+.message span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The code screen: the robots, the editor, and beside it the next battle over the last one's log or the reference. */
+.code {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 370px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* The battle screen: the arena and what is beside it, over the chosen robot's readings. */
+.battle {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.code[hidden],
+.battle[hidden] {
   display: none;
 }
 
-.battle {
+.side {
   grid-column: -2;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid #263041;
+  background: #111720;
 }
 
-/* The setup collapsed to one line, with Run beside it. */
-.strip {
+.next {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nextHead,
+.folded {
   flex: none;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #263041;
+}
+
+.nextHead {
+  background: #151b24;
+}
+
+.nextHead h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* Keeps room for a few lines however long the setup is, which scrolls to give it. */
+.beside {
+  flex: 1 0 200px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #263041;
+}
+
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
   border-bottom: 1px solid #263041;
   background: #151b24;
+}
+
+.tab {
+  padding: 8px 10px 5px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #8b98a8;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-color: #b9e6ff;
+  color: inherit;
+}
+
+.tabContent {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* What to see of a battle. */
+.view,
+.radar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.radar {
+  margin-right: 6px;
 }
 
 .run {
@@ -67,27 +190,13 @@
   cursor: default;
 }
 
-.expand {
-  margin-left: auto;
-}
-
-/* What is under the setup: the battle, and over it the program reference when that is open. */
-.under {
-  position: relative;
+/* The arena with its controls, beside the robots and what happened. */
+.field {
   flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* A recording being played: the arena beside the selected robot's panel, over the controls. */
-.player {
-  flex: 1;
-  min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .editorLoading {
@@ -100,32 +209,55 @@
   margin: 0 0 12px;
 }
 
-/* The whole battle: the arena, and under it the commentary. The result is laid over both. */
 .stage {
-  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
+/* The arena, and what is laid over it: never over the controls. */
+.theatre {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A card over the arena. */
 .result {
   position: absolute;
-  inset: 0;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  width: min(760px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  background: rgba(13, 17, 23, 0.94);
+  border: 1px solid #3a4a60;
+  border-radius: 8px;
+  background: rgba(13, 17, 23, 0.96);
 }
 
 .resultHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.resultHead h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .resultTable {
+  flex: none;
   overflow-x: auto;
 }
 
@@ -216,15 +348,6 @@
   padding: 14px;
 }
 
-.commentary {
-  flex: none;
-  height: 132px;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid #263041;
-  background: #111720;
-}
-
 .feed {
   flex: 1;
   min-height: 0;
@@ -247,17 +370,13 @@
 }
 
 .controls {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex: none;
   padding: 8px 14px;
   border-top: 1px solid #263041;
   background: #151b24;
 }
 
-.transport,
-.controls .choices {
+.transport {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -310,25 +429,6 @@
   cursor: pointer;
 }
 
-.options {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-left: auto;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-}
-
-.option input {
-  margin: 0;
-  accent-color: #4cc9f0;
-}
-
 .play,
 .button {
   height: 30px;
@@ -342,8 +442,8 @@
 
 .pressed {
   border-color: #b9e6ff;
-  color: #b9e6ff;
-  background: #1a2230;
+  color: #0d1117;
+  background: #b9e6ff;
 }
 
 .play {
@@ -354,8 +454,13 @@
   padding: 0 10px;
 }
 
+/* Takes what room is left in the top bar, and keeps to its end. */
 .seed {
+  flex: 1;
+  min-width: 130px;
+  text-align: right;
   opacity: 0.65;
+  overflow-wrap: anywhere;
 }
 
 .clock {
@@ -391,11 +496,8 @@
   gap: 10px;
 }
 
-select.button {
-  background: #151b24;
-}
-
-.panel {
+.drawer {
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -405,8 +507,9 @@ select.button {
 
 /* Every robot in the battle with its health. Choosing one shows its readings and log. */
 .roster {
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
   padding: 8px;
   border-bottom: 1px solid #263041;
@@ -463,12 +566,27 @@ select.button {
   background: var(--robot);
 }
 
-/* Two readings to a row where there is room, one where the panel is narrow. */
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #263041;
+  background: #111720;
+}
+
+.whom {
+  flex: none;
+  max-width: 200px;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
 .readings {
+  flex: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 2px 14px;
-  margin: 8px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 14px;
+  margin: 8px 14px;
   font:
     12px ui-monospace,
     Consolas,
@@ -523,17 +641,11 @@ select.button {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  border-top: 1px solid #263041;
   border-bottom: 1px solid #263041;
-  background: #151b24;
   color: #8b98a8;
 }
 
-.commentary .panelHead {
-  border-top: 0;
-}
-
-.logEmpty {
+.empty {
   margin: 0;
   padding: 10px 12px;
   color: #8b98a8;
@@ -610,6 +722,8 @@ select.button {
 }
 
 .refusal {
+  margin: 0;
+  padding: 6px 12px;
   color: #ff8b8b;
 }
 
@@ -630,32 +744,36 @@ select.button {
   cursor: default;
 }
 
-/* In a narrow window the list, the editor and the battle are stacked, and the screen scrolls. */
+/* In a narrow window each screen is stacked, and scrolls. */
 @media (max-width: 900px) {
-  .screen {
+  .code {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 70vh 100vh;
+    grid-template-rows: max-content 70vh max-content;
     overflow-y: auto;
   }
 
-  .expanded {
-    grid-template-rows: 100vh;
-  }
-
-  .battle {
+  .side {
     grid-column: 1;
     border-left: 0;
     border-top: 1px solid #263041;
   }
 
-  /* And within the battle, the arena over the selected robot's panel. */
-  .player {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  .beside {
+    flex: none;
+    height: 60vh;
   }
 
-  .player .panel {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  .drawer {
     border-left: 0;
     border-top: 1px solid #263041;
+  }
+
+  .readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -45,19 +45,24 @@ export interface RobotStorage {
   readSetup(): Promise<unknown>;
   /** Remembers a battle setup in place of the one before it. */
   writeSetup(setup: unknown): Promise<void>;
+  /** The choice of radar last handed to `writeRadar`, as it was handed over, or null if none ever was. */
+  readRadar(): Promise<unknown>;
+  /** Remembers a choice of radar in place of the one before it. */
+  writeRadar(radar: unknown): Promise<void>;
 }
 
 /** What storage in memory keeps. */
 export interface MemoryStore {
   robots: Map<string, Robot>;
   setup: unknown;
+  radar: unknown;
 }
 
 /**
  * Storage that lasts only as long as the page: for tests, and for a browser that offers none.
  * Storages made over the same `kept` share what they keep, as two tabs share a browser's storage.
  */
-export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), setup: null }): RobotStorage {
+export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), setup: null, radar: null }): RobotStorage {
   // What is kept is copied on the way in and out, as real storage copies it.
   const read = () => [...kept.robots.values()].map((robot) => structuredClone(robot));
   return {
@@ -71,6 +76,10 @@ export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), set
     readSetup: async () => structuredClone(kept.setup),
     async writeSetup(setup) {
       kept.setup = structuredClone(setup);
+    },
+    readRadar: async () => structuredClone(kept.radar),
+    async writeRadar(radar) {
+      kept.radar = structuredClone(radar);
     },
   };
 }

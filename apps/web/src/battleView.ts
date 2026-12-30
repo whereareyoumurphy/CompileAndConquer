@@ -14,6 +14,8 @@ export interface ViewOptions extends SceneOptions {
   grid?: boolean;
   /** Follow the robot being watched from nearby, or the action when there is none, with a small map of the whole arena. */
   closer?: boolean;
+  /** Show each robot's name tag, unless this is false. */
+  nameTags?: boolean;
 }
 
 /** Draws a battle. The picture is a function of the recording, a moment in time and what the viewer chose to see, nothing else. */
@@ -106,7 +108,7 @@ export function createBattleView(element: HTMLElement): BattleView {
       const battle = stageFor(recording);
       battle.set(scene, time, options.grid ?? false, from.camera);
       renderer.render(battle.world, from.camera);
-      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view, map);
+      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view, map, options.nameTags ?? true);
     },
 
     dispose() {

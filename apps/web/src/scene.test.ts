@@ -155,7 +155,7 @@ const headingFrom = (a: { x: number; y: number }, b: { x: number; y: number }) =
 const WATCHING_ALPHA = { selected: 0 };
 
 describe("the radar arcs in a scene", () => {
-  it("are only the selected robot's, unless all are asked for", () => {
+  it("are the selected robot's, every robot's or none, as asked", () => {
     // Both robots look in tick 2.
     const both: Recording = {
       ...recording,
@@ -168,8 +168,10 @@ describe("the radar arcs in a scene", () => {
     expect(sceneAt(both, 1.5, { selected: 0 }).scans.map((scan) => scan.robot)).toEqual([0]);
     expect(sceneAt(both, 1.5, { selected: 1 }).scans.map((scan) => scan.robot)).toEqual([1]);
     expect(sceneAt(both, 1.5).scans).toEqual([]);
-    expect(sceneAt(both, 1.5, { selected: 1, allScans: true }).scans.map((scan) => scan.robot)).toEqual([0, 1]);
-    expect(sceneAt(both, 1.5, { allScans: true }).scans).toHaveLength(2);
+    expect(sceneAt(both, 1.5, { selected: 1, radar: "chosen" }).scans.map((scan) => scan.robot)).toEqual([1]);
+    expect(sceneAt(both, 1.5, { selected: 1, radar: "all" }).scans.map((scan) => scan.robot)).toEqual([0, 1]);
+    expect(sceneAt(both, 1.5, { radar: "all" }).scans).toHaveLength(2);
+    expect(sceneAt(both, 1.5, { selected: 1, radar: "off" }).scans).toEqual([]);
   });
 
   it("are the scans being made at that moment, each drawn from where its robot stood when it looked", () => {

@@ -91,7 +91,7 @@ function Entry({ entry }: { entry: ApiEntry }) {
  * declarations the editor checks programs against, and every number is the ruleset's own,
  * so neither can fall out of step with the game.
  */
-export function ReferencePanel({ onClose }: { onClose: () => void }) {
+export function ReferencePanel() {
   const [looking, setLooking] = useState("");
   const words = looking.trim().toLowerCase();
   const found = useMemo(
@@ -106,7 +106,6 @@ export function ReferencePanel({ onClose }: { onClose: () => void }) {
   return (
     <section className={styles.reference} aria-label="Program reference">
       <div className={styles.bar}>
-        <strong>Program reference</strong>
         <input
           className={styles.search}
           type="search"
@@ -115,9 +114,6 @@ export function ReferencePanel({ onClose }: { onClose: () => void }) {
           value={looking}
           onChange={(event) => setLooking(event.target.value)}
         />
-        <button type="button" className={styles.close} onClick={onClose}>
-          Close
-        </button>
       </div>
       <div className={styles.body}>
         {words === "" && (

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { besideLine, editor, openGame, runToResult, writeProgram } from "./playground.ts";
+import { backToTheBattle, besideLine, clock, editor, openGame, runToResult, writeProgram } from "./playground.ts";
 
 // Logs once, on a tick and a line that nothing else has.
 const program = `// Waits a while, then says so.
@@ -26,12 +26,18 @@ test("write a program, run a battle, see the result, and follow a log entry back
   for (const name of ["Robot 1", "Sitting Duck", "Spinner"])
     await expect(result.getByRole("cell", { name, exact: true })).toBeVisible();
 
+  await page.getByRole("tab", { name: "Log" }).click();
   const entry = page.getByRole("listitem").filter({ hasText: "this is tick 25" });
   await expect(entry).toContainText("line 5");
   await entry.click();
-  await expect(page.getByText(/^tick 25 \//)).toBeVisible();
+  // The line is on the code screen.
+  await expect(loggingLine).toBeVisible();
   await expect
     .poll(async () => before.loggingLine.equals(await besideLine(loggingLine)), "the line that logged looks as it did")
     .toBe(false);
   expect(before.otherLine.equals(await besideLine(otherLine)), "another line looks as it did").toBe(true);
+
+  // And the battle is held at the moment it was written.
+  await backToTheBattle(page).click();
+  await expect(clock(page)).toHaveText(/^tick 25 \//);
 });
