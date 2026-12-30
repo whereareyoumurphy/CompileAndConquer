@@ -1,5 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
-import { wearOf, type Wear } from "./effects.ts";
+import { wearOf, WEARS, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
 export interface Comment {
@@ -27,6 +27,7 @@ export function commentary(recording: Recording): Comment[] {
   /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
+  // Within a tick: what the missiles did, then who that left damaged, then who was destroyed.
   for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
       if (happening.type !== "hit" || happening.weapon !== "missile" || happening.damage === 0) continue;
@@ -40,7 +41,7 @@ export function commentary(recording: Recording): Comment[] {
     // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.
     robots.forEach(({ health }, robot) => {
       const wear = wearOf(health, startHealth);
-      if (health === 0 || wear === "none" || wear === told[robot] || told[robot] === "torn") return;
+      if (health === 0 || WEARS.indexOf(wear) <= WEARS.indexOf(told[robot]!)) return;
       told[robot] = wear;
       comments.push({ tick, robot, text: `${name(robot)} is ${wear === "torn" ? "badly damaged" : "damaged"}` });
     });
