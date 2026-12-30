@@ -35,15 +35,18 @@ const openVersionOne = () =>
     request.onerror = () => reject(request.error!);
   });
 
+const finished = (transaction: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error!);
+  });
+
 async function leaveVersionOne() {
   const database = await openVersionOne();
   const transaction = database.transaction(["robots", "remembered"], "readwrite");
   for (const robot of versionOne.robots) transaction.objectStore("robots").put(robot);
   transaction.objectStore("remembered").put(versionOne.setup, "battle-setup");
-  await new Promise((resolve, reject) => {
-    transaction.oncomplete = resolve;
-    transaction.onabort = () => reject(transaction.error!);
-  });
+  await finished(transaction);
   database.close();
 }
 
@@ -52,10 +55,7 @@ async function readVersionOne() {
   const transaction = database.transaction(["robots", "remembered"], "readonly");
   const robots = transaction.objectStore("robots").getAll();
   const setup = transaction.objectStore("remembered").get("battle-setup");
-  await new Promise((resolve, reject) => {
-    transaction.oncomplete = resolve;
-    transaction.onabort = () => reject(transaction.error!);
-  });
+  await finished(transaction);
   database.close();
   return { robots: robots.result as unknown, setup: setup.result as unknown };
 }

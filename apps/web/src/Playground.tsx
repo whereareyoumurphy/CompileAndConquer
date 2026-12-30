@@ -72,6 +72,8 @@ export function Playground({ armoury, remembered }: Props) {
   const computation = useRef<BattleComputation | null>(null);
   /** True from Run being pressed until the battle is handed to the worker, so that it is not pressed twice. */
   const starting = useRef(false);
+  /** The recording file being opened, until something asked for after it takes its place. */
+  const opening = useRef<File | null>(null);
   /** Why the last thing asked for was not done: a battle not started, or a recording file not loaded. */
   const [refusal, setRefusal] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -169,6 +171,7 @@ export function Playground({ armoury, remembered }: Props) {
       const arena = systemArenas.find((candidate) => candidate.name === chosen.arena)!;
       const timeLimit = chosen.minutes * 60 * TICKS_PER_SECOND;
       computation.current?.cancel();
+      opening.current = null;
       const battle = computeBattle({ arena, robots: entries, seed, timeLimit }, (tick) => {
         if (computation.current === battle) setPhase({ is: "computing", tick, timeLimit });
       });
@@ -202,12 +205,16 @@ export function Playground({ armoury, remembered }: Props) {
 
   /** Watches a recording file in place of the battle on screen. Reading it runs no program. */
   const load = async (file: File) => {
+    opening.current = file;
     let read: RecordingRead;
     try {
       read = await openRecording(file);
     } catch {
       read = { ok: false, problem: "The file could not be read." };
     }
+    // A large file takes a while to unpack: a battle run or a file chosen since is what the player wants now.
+    if (opening.current !== file) return;
+    opening.current = null;
     // A refused file changes nothing: the battle on screen stays.
     if (!read.ok) return setRefusal(`${file.name}: ${read.problem}`);
     computation.current?.cancel();
@@ -216,7 +223,9 @@ export function Playground({ armoury, remembered }: Props) {
     setPhase({ is: "watching", recording: read.recording, sources: [], fromFile: file.name });
   };
 
+  /** Hands the player the recording as a file. */
   const save = async (recording: Recording) => {
+    setRefusal(null);
     try {
       download(recordingFileName(recording), await packRecording(recording), "application/gzip");
     } catch {
