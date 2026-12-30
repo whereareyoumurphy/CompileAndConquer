@@ -4,3 +4,5 @@ packages:
   - scripts
 minimumReleaseAgeExclude:
   - "@vitejs/plugin-react@6.4.0"
+patchedDependencies:
+  sucrase@3.35.1: patches/sucrase@3.35.1.patch

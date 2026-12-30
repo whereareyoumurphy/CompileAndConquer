@@ -465,4 +465,73 @@ describe("a deeply nested program", () => {
     const program = `${nested}\nlet a = 1;\nlet a = 2;`;
     expect(check(program).refusal).toEqual({ line: 3, message: expect.stringMatching(/^SyntaxError: .*redefinition/) });
   });
+
+  // Sucrase alone takes several times as long for each level of these.
+  const slowest: [string, (depth: number) => string][] = [
+    ["classes in static fields", (depth) => `log(${within("(class { static a = ", "1", " })")(depth)});`],
+    ["classes in fields", (depth) => `log(${within("class { a = ", "1", " }")(depth)});`],
+    ["default values", within("(a = ", "1", ") => 1")],
+  ];
+
+  it.each(slowest)("is checked in under a second: %s", (_, nest) => {
+    for (const depth of [13, 20, 45, 100, 1000]) {
+      const start = performance.now();
+      check(nest(depth));
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
+
+  it("is told the line when its default values are what is nested too deeply", () => {
+    const { line, message } = check(`let a = 1;\n${within("(a =\n", "1", ") => 1")(40)};`).refusal!;
+    expect(message).toEqual(nestedTooDeeply);
+    expect(line).toBeGreaterThan(1);
+    expect(line).toBeLessThanOrEqual(42);
+  });
+
+  it("can have classes in fields as deep as anything else, and a few default values", () => {
+    expect(check(within("(class { static a = ", "1", " })")(50)).refusal).toBeNull();
+    expect(check(within("(a = ", "1", ") => 1")(10)).refusal).toBeNull();
+  });
+
+  it("does not get async functions past the check by their nesting", () => {
+    for (const depth of [5, 16, 40])
+      expect(check(within("async <T>(a = ", "1", ") => 1")(depth)).refusal).not.toBeNull();
+  });
+
+  it("is refused for its nesting whichever time it is read shows it", () => {
+    // Taking out the type leaves far less to read, and the import has it read once more.
+    const nested = (depth: number) =>
+      `type T = "${"t".repeat(400_000)}";\nx = ${within("(a = ", "1", ") => 1")(depth)};\nimport "x";`;
+    expect(check(nested(5)).refusal!.line).toBe(3);
+    expect(check(nested(16)).refusal).toEqual({ line: 2, message: nestedTooDeeply });
+  });
+
+  it.each([
+    ["default values", within("(a = ", "1", ") => 1")(15)],
+    ["casts", within("<any>(", "1", ")")(12)],
+  ])("is told of a mistake after it in under a second: %s", (_, nested) => {
+    const program = within("onTick(() => {\n", `x = ${nested};\nlet y = ;\n`, "});\n")(60);
+    const start = performance.now();
+    expect(check(program).refusal!.message).toMatch(/^SyntaxError/);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("is told the line where Sucrase can no longer read it, after nesting that is slow to read", () => {
+    const slow = `x = ${within("<any>(", "1", ")")(12)};\n`;
+    const logs = "log(1);\n".repeat(400);
+    const { line, message } = check(`${slow}${logs}${within("[", "1", "]")(20_000)};\n${logs}`).refusal!;
+    expect({ line, message }).toEqual({ line: 402, message: nestedTooDeeply });
+  });
+
+  it("is allowed no more nesting for being long", () => {
+    const nested = within("(a = ", "1", ") => 1");
+    for (const before of ["", `//${" ".repeat(1_000_000)}\n`]) {
+      expect(check(`${before}x = ${nested(15)};`).refusal).toBeNull();
+      expect(check(`${before}x = ${nested(17)};`).refusal!.message).toEqual(nestedTooDeeply);
+    }
+  });
+
+  it("is not mistaken for one when it only has a long list, which Sucrase goes back over too", () => {
+    expect(check(`const masks = [${"1 << 3, ".repeat(1000)}];`).refusal).toBeNull();
+  });
 });
