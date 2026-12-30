@@ -74,6 +74,10 @@ All from the repo root.
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
 | `pnpm check:dependencies` | Checks the packages the project uses for known vulnerabilities. |
+| `pnpm update:fingerprints` | Keeps the battle fingerprints as they come out now, after a rule was meant to change. |
+| `pnpm check:speed` | Times how long a few battles take to compute, against a stored baseline. |
+| `pnpm report:size` | Builds the web app and reports its size. |
+| `pnpm report:coverage` | Runs the unit tests of the engine and the web app and reports how much of the code they cover. |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
 `pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can.
@@ -92,8 +96,22 @@ GitHub runs these on every pull request, and again when it is merged to `main`. 
 | Unit tests | `pnpm test` |
 | Browser tests | `pnpm test:browser` |
 | Build | `pnpm build` |
+| Speed | `pnpm check:speed` |
+| Size (only reports) | `pnpm report:size` |
+| Coverage (only reports) | `pnpm report:coverage` |
 
-They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml).
+They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml). Speed, Size and Coverage put their figures on the summary page of the run: open any of the checks from the pull request, then Summary.
+
+### When a battle fingerprint fails
+
+The unit tests compute six battles and compare the fingerprint of each with the one kept in [scripts/fingerprints.json](scripts/fingerprints.json). One that differs means that a battle no longer comes out as it did.
+
+- **If a rule was meant to change**, or what a recording holds, or one of the robots in these battles, run `pnpm update:fingerprints` and commit the file in the same pull request.
+- **If not**, the change altered a rule by accident. Fix the change, and leave the fingerprints alone.
+
+### When the Speed check fails
+
+It fails only when a battle takes over 3 times its baseline to compute, since GitHub's machines vary. Run it again first. If it still fails, find what became slow. If a battle is meant to take longer now, copy the figures that the check prints on GitHub into [scripts/speedBaseline.json](scripts/speedBaseline.json). Figures from your own computer will not do: the baseline is for GitHub's machines.
 
 ### When the Dependencies check fails
 
@@ -120,7 +138,7 @@ Your robots are kept only in the browser you made them in. Use **Back up** in th
 ```text
 packages/engine/   the battle engine: rules, arenas, the sandbox programs run in, recordings
 apps/web/          the game in the browser: React, the Monaco editor, the battle view
-scripts/           the dependency check and its exceptions
+scripts/           the dependency and speed checks, the battle fingerprints, the reports
 docs/adr/          decisions that are expensive to change, and why they were made
 docs/agents/       how coding agents work in this repo: issue tracker, labels, domain docs
 GLOSSARY.md        the project's vocabulary

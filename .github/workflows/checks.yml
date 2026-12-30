@@ -38,6 +38,15 @@ jobs:
             command: pnpm test:browser
           - name: Build
             command: pnpm build
+          - name: Speed
+            command: pnpm check:speed
+          # These two only report, on the summary page of the run, and pass whatever their command does.
+          - name: Size
+            command: pnpm report:size
+            reportOnly: true
+          - name: Coverage
+            command: pnpm report:coverage
+            reportOnly: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,3 +59,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: ${{ matrix.command }}
+        continue-on-error: ${{ matrix.reportOnly || false }}

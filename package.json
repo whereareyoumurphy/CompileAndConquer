@@ -8,6 +8,10 @@
     "format": "oxfmt",
     "check": "oxfmt --check && oxlint --deny-warnings",
     "check:dependencies": "node scripts/checkDependencies.ts",
+    "update:fingerprints": "node scripts/updateFingerprints.ts",
+    "check:speed": "node scripts/checkSpeed.ts",
+    "report:size": "pnpm build && node scripts/reportSize.ts",
+    "report:coverage": "node scripts/reportCoverage.ts",
     "dev": "pnpm --filter @compile-and-conquer/web dev",
     "build": "pnpm --filter @compile-and-conquer/web build"
   },

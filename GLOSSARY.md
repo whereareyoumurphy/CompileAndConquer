@@ -107,6 +107,10 @@ _Avoid_: Ping, sweep
 The complete record of a battle from which it can be watched again.
 _Avoid_: Replay file, save
 
+**Fingerprint**:
+A short code worked out from a battle's recording, which changes if anything in the recording does. A few are kept so that no rule changes by accident.
+_Avoid_: Snapshot, golden file, checksum
+
 **Log**:
 One robot's timeline of entries from a battle, written by its program and, for overruns and errors, by the game.
 _Avoid_: Console, output, trace
