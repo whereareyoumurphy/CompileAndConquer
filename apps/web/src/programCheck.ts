@@ -247,7 +247,7 @@ function convertProgram(program: string): Verdict {
 }
 
 /** What a program is told when it would have to wait. The engine never carries on what waits. */
-const cannotWait = (word: "async" | "await") =>
+const waitingMessage = (word: "async" | "await") =>
   `A program cannot use \`${word}\`. Nothing in the robot API needs waiting for: every function answers at once.`;
 
 /** What comes before a word that is only a name: `a.await`, `a?.await`, `#await`. */
@@ -263,12 +263,18 @@ const DECLARES: ReadonlySet<IdentifierRole> = new Set([
   IdentifierRole.ObjectShorthandBlockScopedDeclaration,
 ]);
 
-/** Whether the word at this place names a field, or what is exported under it, as in `export { a as await }`. */
-function isNamed(tokens: readonly Token[], at: number): boolean {
+/** Whether the word at this place is only the name of a field, or one to export under, as in `export { a as await }`. */
+function isMereName(tokens: readonly Token[], at: number): boolean {
   const before = tokens[at - 1];
   if (!before) return false;
-  // Something called `as` has a role.
-  const isExported = before.contextualKeyword === ContextualKeyword._as && before.identifierRole == null;
+  const next = tokens[at + 1];
+  // A field or a label may be called `as` too, but then neither a comma nor a bracket could follow.
+  const isExported =
+    before.contextualKeyword === ContextualKeyword._as &&
+    before.identifierRole == null &&
+    (next?.type === TokenType.comma ||
+      next?.type === TokenType.braceR ||
+      next?.contextualKeyword === ContextualKeyword._from);
   return BEFORE_NAME.has(before.type) || isExported;
 }
 
@@ -282,15 +288,16 @@ const AFTER_NAME: ReadonlySet<TokenType> = new Set([
   TokenType.eof,
 ]);
 
-/** The place of the bracket that closes the one at this place. */
-function closing(tokens: readonly Token[], open: number): number {
+/** The place just after the round bracket that closes the one at this place. */
+function afterParens(tokens: readonly Token[], open: number): number {
   let depth = 0;
-  return tokens.findIndex(({ type }, at) => {
-    if (at < open) return false;
-    if (type === TokenType.parenL) depth++;
-    if (type === TokenType.parenR) depth--;
-    return depth === 0;
-  });
+  let at = open;
+  do {
+    if (tokens[at]!.type === TokenType.parenL) depth++;
+    if (tokens[at]!.type === TokenType.parenR) depth--;
+    at++;
+  } while (depth > 0 && at < tokens.length);
+  return at;
 }
 
 /** Whether the word at this place makes a function async, where it may instead be a mere name. */
@@ -304,31 +311,39 @@ function makesAsync(javascript: string, tokens: readonly Token[], at: number): b
   if (!next || javascript.slice(end, next.start).includes("\n")) return false;
   // Before parameters in brackets, Sucrase takes it for the name of something that is called.
   if (identifierRole === IdentifierRole.Access)
-    return next.type === TokenType.parenL && tokens[closing(tokens, at + 1) + 1]?.type === TokenType.arrow;
-  return identifierRole == null && !isNamed(tokens, at) && !AFTER_NAME.has(next.type);
+    return next.type === TokenType.parenL && tokens[afterParens(tokens, at + 1)]?.type === TokenType.arrow;
+  return identifierRole == null && !isMereName(tokens, at) && !AFTER_NAME.has(next.type);
 }
 
-/** The place of the first `await` outside any function, or undefined for none. */
-function awaitOutside({ tokens, scopes }: ReturnType<typeof parse>): number | undefined {
-  const awaits = [...tokens.entries()].filter(
-    ([, { type, contextualKeyword }]) => type === TokenType.name && contextualKeyword === ContextualKeyword._await,
-  );
+/** The place of the first `await` that is not a mere name, or -1 for none. */
+function findAwait({ tokens, scopes }: ReturnType<typeof parse>): number {
   // The last scope is the program as a whole.
   const functions = scopes.slice(0, -1).filter(({ isFunctionScope }) => isFunctionScope);
   const inFunction = (at: number) =>
     functions.some(({ startTokenIndex, endTokenIndex }) => startTokenIndex <= at && at < endTokenIndex);
-  const notInFunction = awaits.filter(([at]) => !inFunction(at));
+  const isAwait = ({ type, contextualKeyword }: Token) =>
+    type === TokenType.name && contextualKeyword === ContextualKeyword._await;
+
   // A program may have something of its own called `await`. The sandbox then takes the word for its name.
-  if (notInFunction.some(([, { identifierRole }]) => identifierRole != null && DECLARES.has(identifierRole)))
-    return undefined;
-  // Sucrase gives a role to most names, and none to an `await` that waits.
-  return notInFunction.find(([at, { identifierRole }]) => identifierRole == null && !isNamed(tokens, at))?.[0];
+  const declared = [...tokens.entries()].filter(
+    ([, token]) => isAwait(token) && token.identifierRole != null && DECLARES.has(token.identifierRole),
+  );
+  const declaredOutside = declared.some(([at]) => !inFunction(at));
+  if (declaredOutside) return -1;
+  return tokens.findIndex(
+    (token, at) =>
+      isAwait(token) &&
+      // Sucrase gives a role to most names, and none to an `await` that waits.
+      token.identifierRole == null &&
+      !isMereName(tokens, at) &&
+      // What a function calls `await` has that name only in functions.
+      !(declared.length > 0 && inFunction(at)),
+  );
 }
 
 /**
- * Refuses a program that would wait: one with an async function, or an `await` outside any
- * function. In a function that is not async, the sandbox does not take `await` for waiting.
- * They are looked for in the converted program, where no types are left to have the words in them.
+ * Refuses a program that would wait: one with an async function, or an `await` anywhere. They
+ * are looked for in the converted program, where no types are left to have the words in them.
  */
 function findWaiting(javascript: string): Refusal | null {
   if (!/async|await/.test(javascript)) return null;
@@ -341,11 +356,11 @@ function findWaiting(javascript: string): Refusal | null {
   }
   const { tokens } = read;
   const asyncAt = tokens.findIndex((_, at) => makesAsync(javascript, tokens, at));
-  const awaitAt = awaitOutside(read) ?? -1;
+  const awaitAt = findAwait(read);
   if (asyncAt < 0 && awaitAt < 0) return null;
-  const awaitFirst = asyncAt < 0 || (awaitAt >= 0 && awaitAt < asyncAt);
-  const first = tokens[awaitFirst ? awaitAt : asyncAt]!;
-  return { message: cannotWait(awaitFirst ? "await" : "async"), line: lineAt(javascript, first.start) };
+  const word = asyncAt < 0 || (awaitAt >= 0 && awaitAt < asyncAt) ? "await" : "async";
+  const { start } = tokens[word === "await" ? awaitAt : asyncAt]!;
+  return { message: waitingMessage(word), line: lineAt(javascript, start) };
 }
 
 /** The line of the first import, or null for none. There is nothing a program could import. */

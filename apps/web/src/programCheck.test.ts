@@ -134,7 +134,12 @@ describe("a program that cannot fight", () => {
     ["on the line after a continue", `export {};\nfor (const a of [1]) {\n  if (a) continue\n  await 1\n}`, 4],
     ["on the line after something called as", `export {};\nlet as = 1, b = as\nawait 1`, 3],
     ["in a field of a class", `class A {\n  b = await (1);\n}`, 2],
-  ])("is refused with the line for using await outside any function: %s", (_, program, line) => {
+    ["on the line after a field called as", `export {};\nconst a = { as: 1 };\na.as\nawait 1;`, 4],
+    ["in a handler that is not async", `onTick(() => {\n  await setSpeed(1);\n});`, 2],
+    ["of something in brackets, in a handler that is not async", `onTick(() => {\n  await (1);\n});`, 2],
+    ["in a function, in a program that exports", `export {};\nfunction f() {\n  await 1;\n}`, 3],
+    ["in a method that is not async", `class A {\n  b() {\n    return await this;\n  }\n}`, 3],
+  ])("is refused with the line for using await: %s", (_, program, line) => {
     expect(check(program)).toEqual({
       converted: null,
       refusal: {
@@ -164,6 +169,8 @@ describe("a program that cannot fight", () => {
     ["a method of an object named by a value", `const a = {\n  async ["b"]() {},\n};`, 2],
     ["a method of an object named by a word", `const a = {\n  async delete() {},\n};`, 2],
     ["a method of an object that is a generator", `const a = {\n  async *b() {},\n};`, 2],
+    ["a function on the line after a field called as", `const a = { as: 1 };\na.as\nasync function f() {}`, 3],
+    ["a function on the line after a label called as", `as: for (;;) {\n  break as\n  async function f() {}\n}`, 3],
     ["a function, before an await outside any", `async function f() {}\nawait f();`, 1],
     ["a function, where something is called await", `let await = 1;\nasync function f() {}`, 2],
   ])("is refused with the line for using async on %s", (_, program, line) => {
@@ -225,6 +232,14 @@ describe("a program that can fight", () => {
     ["as a name in types", `interface A { await: 1; b(await: 1): void }\nexport {};`],
     ["as the name of an export", `const a = 1;\nexport { a as await };`],
     ["as the name of a type brought in", `import type { await as a } from "./b";`],
+    ["as a name in a function", `function f() {\n  const await = (x: number) => x;\n  await(1);\n}`],
+    ["as what a function takes", `function f(await: any) { await(1); }`],
+    ["as a name from outside the function", `let await = (x: number) => x;\nonTick(() => { await(1); });`],
+    [
+      "as names of fields in a function",
+      `onTick(() => {\n  const a = { await: 1, b: 2 };\n  log(a.await, a?.await);\n});`,
+    ],
+    ["as the name of a method in a function", `onTick(() => {\n  const a = { await() {} };\n  a.await();\n});`],
   ])("may have the word await in it %s", (_, program) => {
     expect(check(program).refusal).toBeNull();
   });
