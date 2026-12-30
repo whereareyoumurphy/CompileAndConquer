@@ -8,6 +8,8 @@ const CIRCLE_AT = 160;
 const EDGE = 70;
 /** Ticks between the two sightings that the target's movement is worked out from. */
 const WATCH = 8;
+/** Ticks it takes to turn to face the other way. */
+const TURN_ROUND = 180 / rules.bodyTurnRate;
 
 /** The robot it is after, as the radar last reported it. */
 let target: RobotContact | null = null;
@@ -19,8 +21,8 @@ let look = 0;
 let before: { x: number; y: number; tick: number } | null = null;
 /** How far the target seems to move each tick. */
 let moving = { x: 0, y: 0 };
-/** The point it is patrolling towards while searching, and the tick at which it gives up on reaching it. */
-let patrol = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2, until: 300 };
+/** The point it is patrolling towards while searching, and the tick it set out for it. */
+let patrol = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2, since: 0 };
 /** Which way round it circles: 1 keeps the target on its left, -1 on its right. */
 let side = 1;
 let wasHit = false;
@@ -46,7 +48,7 @@ function patrolElsewhere() {
   patrol = {
     x: EDGE + random() * (battle.arenaWidth - 2 * EDGE),
     y: EDGE + random() * (battle.arenaHeight - 2 * EDGE),
-    until: battle.tick + 300,
+    since: battle.tick,
   };
 }
 
@@ -83,8 +85,11 @@ onTick(() => {
   if (!target) {
     // Search on the move, starting with the middle of the arena: the radar does not reach everywhere
     // from any one place, and walls hide what is behind them. Somewhere it cannot get to, because
-    // it ran into something on the way or the time ran out, is given up for somewhere else.
-    if (bumped || battle.tick > patrol.until || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
+    // it is taking too long or something in the way still holds it when it has had time to turn, is
+    // given up for somewhere else.
+    const tried = battle.tick - patrol.since;
+    const stuck = robot.speed === 0 && tried > TURN_ROUND;
+    if (stuck || tried > 300 || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
     bumped = false;
     turnTo(headingTo(patrol.x, patrol.y));
     setSpeed(rules.topSpeedForward);

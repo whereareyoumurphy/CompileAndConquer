@@ -130,6 +130,27 @@ If there is no fix to be had and it does no harm here, except it in [scripts/aud
 
 Dependabot opens pull requests every week that bring the packages, and the actions the checks use, up to date. Its settings are in [.github/dependabot.yml](.github/dependabot.yml).
 
+## Checks every night
+
+GitHub runs these each night on `main`. The journeys and battles in other browsers are too slow for every pull request, and fresh seeds can fail by chance, so those never block a merge. The Dependencies check is the one that pull requests must pass, run again because a new vulnerability can be made public on any day. To run one by hand, use its command from the repo root:
+
+| Check | Command |
+|---|---|
+| Journeys in Firefox, and in WebKit | `pnpm test:journeys --browser firefox`, or `webkit` |
+| Same battle in Firefox, and in WebKit | `pnpm test:browser src/determinism.browser.test.ts`, with `TEST_BROWSER` set to `firefox` or `webkit` |
+| Sample robots on fresh seeds | `pnpm --filter @compile-and-conquer/web test src/sampleRobots.test.ts`, with `FIRST_SEED` set to the first seed |
+| Dependencies | `pnpm check:dependencies` |
+
+The first two need Playwright's own browsers: `pnpm --filter @compile-and-conquer/web exec playwright install firefox webkit`. To set a variable, put `FIRST_SEED=2000` before the command in a Unix shell, or run `$env:FIRST_SEED = "2000"` first in PowerShell, and `Remove-Item Env:FIRST_SEED` when you are done.
+
+A check that fails opens an issue labelled `needs-triage`, with the end of the job's log, or adds a comment to the one already open for it. Keep the title of the issue as it is, since that is how the next failure finds it. Fix or explain the failure, then close the issue.
+
+They are defined in [.github/workflows/nightly.yml](.github/workflows/nightly.yml). To start them at any time, choose Run workflow on the Nightly page of the repo's Actions, or run `gh workflow run nightly.yml`. With `-f fail_on_purpose=true` it runs no checks and only fails, to show that an issue is opened.
+
+### When the sample robots fail on fresh seeds
+
+The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 15 with the robots as they are now. Spinner beats Sitting Duck in about 65% of battles, and will win no more than half of 50 about one night in 50. Hunter fails to finish off a Sitting Duck in about 1 battle in 500 in Pillars, and the check allows none in 20. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
+
 ## Using the game
 
 One screen, the Playground, holds everything:
@@ -147,7 +168,7 @@ Your robots are kept only in the browser you made them in. Use **Back up** in th
 ```text
 packages/engine/   the battle engine: rules, arenas, the sandbox programs run in, recordings
 apps/web/          the game in the browser: React, the Monaco editor, the battle view
-scripts/           the dependency and speed checks, the battle fingerprints, the reports
+scripts/           the dependency and speed checks, the battle fingerprints, the reports, the nightly issues
 docs/adr/          decisions that are expensive to change, and why they were made
 docs/agents/       how coding agents work in this repo: issue tracker, labels, domain docs
 GLOSSARY.md        the project's vocabulary

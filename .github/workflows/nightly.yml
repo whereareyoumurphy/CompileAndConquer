@@ -1,0 +1,111 @@
+# The checks that are too slow, or too open to chance, to hold up a pull request, and the audit of the
+# packages again, since a vulnerability can be made public on any day. Each that fails opens an issue labelled `needs-triage`, or adds to the one already open
+# for it, found by the check's name: renaming a check here starts a new issue.
+name: Nightly
+
+on:
+  # At night in Britain, and not on the hour, when GitHub is busiest and may drop a run. GitHub stops
+  # the schedule of a public repo after 60 days without a commit, and says so by email.
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      fail_on_purpose:
+        description: Run no checks, and fail, to see that an issue is opened
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One at a time, so that two runs cannot both open an issue for the same check.
+concurrency:
+  group: nightly
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    if: ${{ !inputs.fail_on_purpose }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Journeys in Firefox
+            command: pnpm test:journeys --forbid-only --browser firefox
+            browser: firefox
+            journeys: true
+          - name: Journeys in WebKit
+            command: pnpm test:journeys --forbid-only --browser webkit
+            browser: webkit
+            journeys: true
+          # A battle computed in the browser and in Node, compared.
+          - name: Same battle in Firefox
+            command: pnpm test:browser src/determinism.browser.test.ts
+            browser: firefox
+          - name: Same battle in WebKit
+            command: pnpm test:browser src/determinism.browser.test.ts
+            browser: webkit
+          - name: Sample robots on fresh seeds
+            command: pnpm --filter @compile-and-conquer/web test src/sampleRobots.test.ts
+          - name: Dependencies
+            command: pnpm check:dependencies
+    env:
+      TEST_BROWSER: ${{ matrix.browser }}
+      # A thousand seeds for each run, by its number, so that no two runs share any. A run started again
+      # has the same ones.
+      FIRST_SEED: ${{ github.run_number }}000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Puts the pnpm that package.json pins on the path, before setup-node looks for it.
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.browser
+        run: pnpm --filter @compile-and-conquer/web exec playwright install --with-deps ${{ matrix.browser }}
+      - run: ${{ matrix.command }}
+      # What a failed journey leaves behind: the report, with a trace of every step.
+      - if: failure() && matrix.journeys
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journeys-report-${{ matrix.browser }}
+          path: apps/web/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
+
+  fail:
+    name: Deliberate failure
+    if: ${{ inputs.fail_on_purpose }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Failing on purpose, to see that an issue is opened." && exit 1
+
+  # Apart from the checks, so that what they run, packages included, is never given leave to write issues.
+  report:
+    name: Report failures
+    needs: [check, fail]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/reportNightly.ts
+        env:
+          GH_TOKEN: ${{ github.token }}

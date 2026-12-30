@@ -14,8 +14,26 @@ export const editor = (page: Page) => page.getByRole("region", { name: "Program"
 /** Puts a program in the editor in place of the one that is there. */
 export async function writeProgram(page: Page, program: string) {
   await editor(page).getByRole("textbox").focus();
-  await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.insertText(program);
+  // The editor goes by what the browser says it runs on, and Playwright's WebKit says a Mac wherever it is.
+  const onMac = await page.evaluate(() => navigator.userAgent.includes("Macintosh"));
+  await page.keyboard.press(onMac ? "Meta+A" : "Control+A");
+  if (page.context().browser()?.browserType().name() === "firefox") await paste(page, program);
+  else await page.keyboard.insertText(program);
+}
+
+/** Pastes text where the keyboard is. For Firefox, where Playwright's insertText enters more than one line twice over. */
+async function paste(page: Page, text: string) {
+  const writing = await page.evaluateHandle(() => document.activeElement as HTMLElement);
+  const copied = await page.evaluateHandle((value) => {
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.value = value;
+    field.select();
+    return field;
+  }, text);
+  await page.keyboard.press("ControlOrMeta+C");
+  await copied.evaluate((field) => field.remove());
+  await writing.evaluate((element) => element.focus());
+  await page.keyboard.press("ControlOrMeta+V");
 }
 
 /** A picture of the empty space just after a line of the program, which shows whether the line is highlighted. */
