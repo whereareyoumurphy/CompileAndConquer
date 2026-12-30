@@ -10,7 +10,7 @@ import {
 import { createLog, type LogEntry } from "./log.ts";
 import type { Findings } from "./radar.ts";
 import type { Random } from "./random.ts";
-import type { Ruleset } from "./ruleset.ts";
+import { defaultRuleset, type Ruleset } from "./ruleset.ts";
 
 /**
  * The QuickJS build programs run in. It is part of the ruleset: another version may
@@ -124,14 +124,23 @@ function ranOutOfMemory(ctx: QuickJSContext, error: QuickJSHandle): boolean {
   }
 }
 
-/** The line of the program named nearest the top of an error's stack, if any. */
-const lineIn = (stack: unknown): number | null => {
-  const found = typeof stack === "string" ? /program\.js:(\d+)/.exec(stack) : null;
-  return found ? Number(found[1]) : null;
+/** What a program let escape. */
+interface Thrown {
+  /** What it was, in words. */
+  message: string;
+  /** The line of the program named nearest the top of the error's stack, if any. */
+  line: number | null;
+  /** The column on that line, if any. */
+  column: number | null;
+}
+
+/** The place in the program named nearest the top of an error's stack, if any. */
+const placeIn = (stack: string | undefined): Pick<Thrown, "line" | "column"> => {
+  const [, line, column] = /program\.js:(\d+)(?::(\d+))?/.exec(stack ?? "") ?? [];
+  return { line: line ? Number(line) : null, column: column ? Number(column) : null };
 };
 
-/** What a program let escape, in words, and the line it came from. */
-function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: string; line: number | null } {
+function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): Thrown {
   try {
     const text = (key: string) =>
       ctx.getProp(error, key).consume((h) => (ctx.typeof(h) === "string" ? ctx.getString(h) : undefined));
@@ -139,16 +148,20 @@ function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: s
       const name = text("name");
       const message = text("message");
       if (name !== undefined && message !== undefined)
-        return { message: `${name}: ${message}`, line: lineIn(text("stack")) };
+        return { message: `${name}: ${message}`, ...placeIn(text("stack")) };
     }
     const thrown: unknown = ctx.dump(error);
-    return { message: `Thrown: ${typeof thrown === "string" ? thrown : JSON.stringify(thrown)}`, line: null };
+    return {
+      message: `Thrown: ${typeof thrown === "string" ? thrown : JSON.stringify(thrown)}`,
+      line: null,
+      column: null,
+    };
   } catch {
-    return { message: "An error that could not be read", line: null };
+    return { message: "An error that could not be read", line: null, column: null };
   }
 }
 
-type Reading = { as: "global" | "module" } | { problem: { message: string; line: number | null } };
+type Reading = { as: "global" | "module" } | { problem: Thrown };
 
 /** Reads a program without running any of it: whether it is run as a script or a module, or why it cannot be read. */
 function readProgram(context: QuickJSContext, source: string): Reading {
@@ -174,14 +187,16 @@ function readProgram(context: QuickJSContext, source: string): Reading {
 
 const MAY_BE_MODULE = /\b(import|export)\b/;
 
-/**
- * Whether a program can be read at all, found without running any of it: null if it can,
- * otherwise what QuickJS says of it and the line. This is the last word on a syntax error,
- * since it is asked of the very thing that would run the program.
- */
-export function findSyntaxError(sandbox: Sandbox, source: string): { message: string; line: number | null } | null {
+/** What a program is told when things are inside each other too many times over for it to be read. */
+export const NESTED_TOO_DEEPLY =
+  "The program is nested too deeply. Have fewer brackets, blocks or conditions inside each other.";
+
+/** What stops a program from being read with this much stack, or null if nothing does. */
+function findProblem(sandbox: Sandbox, source: string, stackBytes: number): Thrown | null {
   const runtime = sandbox.module.newRuntime();
   try {
+    // Without a limit the WebAssembly stack could overflow, which throws here: see ADR 0001.
+    runtime.setMaxStackSize(stackBytes);
     const context = runtime.newContext();
     try {
       const reading = readProgram(context, source);
@@ -192,6 +207,27 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
   } finally {
     runtime.dispose();
   }
+}
+
+/**
+ * Whether a program can be read at all, found without running any of it: null if it can,
+ * otherwise what is wrong with it and the line. This is the last word on a syntax error, since
+ * it is asked of the very thing that would run the program, with the stack it would have.
+ */
+export function findSyntaxError(sandbox: Sandbox, source: string): { message: string; line: number | null } | null {
+  const { programStackBytes } = defaultRuleset;
+  const problem = findProblem(sandbox, source, programStackBytes);
+  if (!problem) return null;
+  const { message, line, column } = problem;
+  // An overflow while QuickJS looks ahead makes it blame something else. A mistake stays where it is
+  // whatever the stack; what is blamed because of an overflow comes sooner with less of it.
+  const withLess = findProblem(sandbox, source, (programStackBytes * 7) / 8);
+  const overflowed =
+    message.endsWith(": stack overflow") ||
+    withLess?.message !== message ||
+    withLess.line !== line ||
+    withLess.column !== column;
+  return { message: overflowed ? NESTED_TOO_DEEPLY : message, line };
 }
 
 const IDLE = "The robot sits idle for the rest of the battle.";

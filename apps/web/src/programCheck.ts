@@ -1,4 +1,4 @@
-import { findSyntaxError, type ConvertedProgram, type Sandbox } from "@compile-and-conquer/engine";
+import { findSyntaxError, NESTED_TOO_DEEPLY, type ConvertedProgram, type Sandbox } from "@compile-and-conquer/engine";
 import { transform } from "sucrase/dist/index.js";
 import { parse } from "sucrase/dist/parser/index.js";
 import { IdentifierRole } from "sucrase/dist/parser/tokenizer/index.js";
@@ -69,6 +69,51 @@ function findBarred(program: string, tokens: readonly Token[]): Refusal | null {
     if (message) return { message, line: lineAt(program, start) };
   }
   return null;
+}
+
+/**
+ * How many brackets of any kind a program can have inside each other. The sandbox's stack runs out
+ * at 113 conditions with blocks, or when about 180 functions call each other. At 255 lists it can no
+ * longer tell how they are meant. This is below all of them, and far above what anyone writes.
+ */
+const MOST_NESTED = 100;
+
+const OPENS: ReadonlySet<TokenType> = new Set([
+  TokenType.parenL,
+  TokenType.bracketL,
+  TokenType.braceL,
+  TokenType.dollarBraceL,
+]);
+const CLOSES: ReadonlySet<TokenType> = new Set([TokenType.parenR, TokenType.bracketR, TokenType.braceR]);
+
+/** Refuses a program with too many brackets inside each other. Those in types do not count: they are taken out. */
+function findTooDeep(program: string, tokens: readonly Token[]): Refusal | null {
+  let depth = 0;
+  for (const { type, isType, start } of tokens) {
+    if (isType) continue;
+    if (OPENS.has(type)) depth++;
+    if (CLOSES.has(type)) depth--;
+    if (depth > MOST_NESTED) return { message: NESTED_TOO_DEEPLY, line: lineAt(program, start) };
+  }
+  return null;
+}
+
+/** Whether an error is JavaScript's own stack running out, as Sucrase's does in a very deeply nested program. */
+const isOverflow = (error: unknown) =>
+  // Firefox has an error of its own for it.
+  error instanceof RangeError || (error instanceof Error && error.name === "InternalError");
+
+/** Refuses a program that overflowed Sucrase, with the first line that is too deep for it. */
+function refuseOverflow(program: string): Refusal {
+  const lines = program.split("\n");
+  let readable = 0;
+  let tooDeep = lines.length;
+  while (tooDeep - readable > 1) {
+    const middle = Math.floor((readable + tooDeep) / 2);
+    if (isOverflow(parseError(lines.slice(0, middle).join("\n")))) tooDeep = middle;
+    else readable = middle;
+  }
+  return { message: NESTED_TOO_DEEPLY, line: tooDeep };
 }
 
 /** What Sucrase throws at a program it cannot read, with where that is, or null if it can read it. */
@@ -228,12 +273,14 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
   return kept + program.slice(copied);
 }
 
-/** Takes the types out of a program, unless it has barred syntax or cannot be converted. */
+/** Takes the types out of a program, unless it has barred syntax, is nested too deeply or cannot be converted. Throws if Sucrase overflows. */
 function convertProgram(program: string): Verdict {
   try {
     const tokens = tokensOf(program);
     const barred = findBarred(program, tokens);
     if (barred) return { converted: null, refusal: barred };
+    const tooDeep = findTooDeep(program, tokens);
+    if (tooDeep) return { converted: null, refusal: tooDeep };
     const { code } = transform(keepStatements(program, tokens), {
       transforms: ["typescript"],
       // The sandbox runs modern JavaScript as it stands.
@@ -242,6 +289,7 @@ function convertProgram(program: string): Verdict {
     // Sucrase keeps every line where it was.
     return { converted: { javascript: code, lines: code.split("\n").map((_, i) => i + 1) }, refusal: null };
   } catch (error) {
+    if (isOverflow(error)) throw error;
     return { converted: null, refusal: whyUnreadable(program, error as Error) };
   }
 }
@@ -350,7 +398,8 @@ function findWaiting(javascript: string): Refusal | null {
   let read: ReturnType<typeof parse>;
   try {
     read = parse(javascript, false, false, false);
-  } catch {
+  } catch (error) {
+    if (isOverflow(error)) throw error;
     // Sucrase cannot read every use of `await` as a name, even in what it wrote itself. The sandbox can.
     return null;
   }
@@ -374,11 +423,8 @@ function firstImport(javascript: string): number | null {
   return from ? lineAt(javascript, from.start) : null;
 }
 
-/**
- * Checks whether a program can fight, and converts it if so. None of it is run. The sandbox
- * has the last word, since Sucrase lets through mistakes that the sandbox cannot read.
- */
-export function checkProgram(sandbox: Sandbox, program: string): Verdict {
+/** Checks a program as `checkProgram` does, but throws if Sucrase overflows. */
+function judge(sandbox: Sandbox, program: string): Verdict {
   const verdict = convertProgram(program);
   if (!verdict.converted) return verdict;
   // The sandbox would let some of these through, and say of the others only that it expected something else.
@@ -389,4 +435,17 @@ export function checkProgram(sandbox: Sandbox, program: string): Verdict {
   // The sandbox gives no line for something that could not be imported.
   const line = unreadable.line ?? firstImport(verdict.converted.javascript);
   return { converted: null, refusal: { message: unreadable.message, line } };
+}
+
+/**
+ * Checks whether a program can fight, and converts it if so. None of it is run. The sandbox
+ * has the last word, since Sucrase lets through mistakes that the sandbox cannot read.
+ */
+export function checkProgram(sandbox: Sandbox, program: string): Verdict {
+  try {
+    return judge(sandbox, program);
+  } catch (error) {
+    if (!isOverflow(error)) throw error;
+    return { converted: null, refusal: refuseOverflow(program) };
+  }
 }
