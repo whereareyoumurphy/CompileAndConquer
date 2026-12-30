@@ -6,6 +6,7 @@ import {
   type Wall,
   type Weapon,
 } from "@compile-and-conquer/engine";
+import { effectsAt, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -21,6 +22,8 @@ export interface SceneRobot {
   destroyed: boolean;
   /** How strongly the robot shows it has just been hit: 1 at the moment, fading to 0. */
   flash: number;
+  /** How much damage there is to see on it. A destroyed robot looks as worn as one can. */
+  wear: Wear;
   /** Whether this is the robot being watched. */
   selected: boolean;
 }
@@ -80,7 +83,7 @@ export interface SceneScan {
 }
 
 /** Everything to draw at one moment of a recording, in arena units. */
-export interface Scene {
+export interface Scene extends Effects {
   arena: { width: number; height: number; walls: Wall[] };
   robotRadius: number;
   robots: SceneRobot[];
@@ -135,25 +138,16 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   } else {
     const speed = (weapon: Weapon) => (weapon === "gun" ? ruleset.gunSpeed : ruleset.missileSpeed);
     const flown = (weapon: Weapon) => speed(weapon) * part;
-    const along = (heading: number, distance: number) => ({
-      x: Math.sin((heading * Math.PI) / 180) * distance,
-      y: Math.cos((heading * Math.PI) / 180) * distance,
-    });
     // A shot in flight at the end of this tick is on its way there: one fired this tick, from its robot's centre.
     for (const { weapon, x, y, heading } of to.projectiles) {
-      const back = along(heading, speed(weapon) - flown(weapon));
-      projectiles.push({ weapon, x: x - back.x, y: y - back.y, heading });
+      projectiles.push({ weapon, ...towards({ x, y }, heading, flown(weapon) - speed(weapon)), heading });
     }
     // A shot that ends this tick flies until it reaches whatever it strikes: a robot, a blast point, a wall or the boundary.
-    for (const { id, weapon, x, y, heading } of from.projectiles) {
+    for (const shot of from.projectiles) {
+      const { id, weapon, heading } = shot;
       if (to.projectiles.some((other) => other.id === id)) continue;
-      const end = to.happened.find((h) => (h.type === "hit" || h.type === "blast") && h.projectile === id) as
-        | { x: number; y: number }
-        | undefined;
-      const reach = end ? Math.hypot(end.x - x, end.y - y) : distanceToObstacle(header.arena, { x, y }, heading);
-      if (flown(weapon) >= reach) continue;
-      const on = along(heading, flown(weapon));
-      projectiles.push({ weapon, x: x + on.x, y: y + on.y, heading });
+      if (flown(weapon) >= shotEnd(header.arena, shot, to).reach) continue;
+      projectiles.push({ weapon, ...towards(shot, heading, flown(weapon)), heading });
     }
   }
 
@@ -205,6 +199,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       health: a.health,
       destroyed: a.health === 0,
       flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
+      wear: wearOf(a.health, ruleset.startHealth),
       selected: i === selected,
     };
   });
@@ -236,15 +231,13 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         for (let step = 0; step <= steps; step++) {
           const ray = heading - width / 2 + (width * step) / steps;
           const reach = Math.min(header.ruleset.radarRange, distanceToObstacle(header.arena, { x, y }, ray));
-          outline.push({
-            x: x + Math.sin((ray * Math.PI) / 180) * reach,
-            y: y + Math.cos((ray * Math.PI) / 180) * reach,
-          });
+          outline.push(towards({ x, y }, ray, reach));
         }
         return { robot, x, y, heading, width, outline };
       }),
     projectiles,
     blasts,
+    ...effectsAt(recording, t),
     damages,
     trails,
   };

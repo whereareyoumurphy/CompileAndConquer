@@ -79,6 +79,7 @@ describe("the scene at a moment of a recording", () => {
           health: 100,
           destroyed: false,
           flash: 0,
+          wear: "none",
           selected: false,
         },
         {
@@ -90,12 +91,16 @@ describe("the scene at a moment of a recording", () => {
           health: 100,
           destroyed: false,
           flash: 0,
+          wear: "none",
           selected: false,
         },
       ],
       scans: [],
       projectiles: [],
       blasts: [],
+      impacts: [],
+      smoke: [],
+      sparks: [],
       damages: [],
       trails: [],
     });
@@ -512,5 +517,198 @@ describe("the trails in a scene", () => {
   it("are not drawn for a destroyed robot", () => {
     expect(sceneAt(fight, 11, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0, 1]);
     expect(sceneAt(fight, 12, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0]);
+  });
+});
+
+/**
+ * A robot alone in Open field, moving 4 east every tick from (100, 500) until it is destroyed in tick 200.
+ * It has 60 health from tick 20, 59 from tick 60, 30 from tick 100 and 29 from tick 140.
+ */
+const wearingDown: Recording = {
+  ...recording,
+  header: { ...recording.header, robots: [recording.header.robots[0]!] },
+  frames: Array.from({ length: 301 }, (_, tick) => ({
+    tick,
+    projectiles: [],
+    happened: tick === 200 ? [{ type: "destroyed" as const, robot: 0 }] : [],
+    robots: [
+      {
+        x: 100 + 4 * Math.min(200, tick),
+        y: 500,
+        heading: 90,
+        turretHeading: 90,
+        speed: 4,
+        ...FRESH,
+        health: tick < 20 ? 100 : tick < 60 ? 60 : tick < 100 ? 59 : tick < 140 ? 30 : tick < 200 ? 29 : 0,
+      },
+    ],
+  })),
+};
+
+describe("the damage to be seen on a robot", () => {
+  it("shows below 60% health, and shows more below 30%", () => {
+    const wear = (time: number) => sceneAt(wearingDown, time).robots[0]!.wear;
+    expect([0, 20, 59.9, 60, 100, 139.9, 140, 199, 200, 300].map(wear)).toEqual([
+      "none",
+      "none",
+      "none",
+      "scorched",
+      "scorched",
+      "scorched",
+      "torn",
+      "torn",
+      "torn",
+      "torn",
+    ]);
+  });
+
+  it("is measured against the health a battle starts with", () => {
+    const tougher = structuredClone(wearingDown);
+    tougher.header.ruleset = { ...defaultRuleset, startHealth: 200 };
+    // 60 of 200 is 30%, and 59 is just below it.
+    expect([20, 60].map((time) => sceneAt(tougher, time).robots[0]!.wear)).toEqual(["scorched", "torn"]);
+  });
+});
+
+/** The fight, with nothing more happening for 80 ticks after it. */
+const fightAndAfter: Recording = {
+  ...fight,
+  frames: Array.from({ length: 101 }, (_, tick) => fight.frames[tick] ?? { ...fight.frames[20]!, tick }),
+};
+
+describe("the smoke in a scene", () => {
+  const smoke = (time: number, source: string) => sceneAt(wearingDown, time).smoke.filter((s) => s.source === source);
+
+  it("comes from a robot below 60% health, and is another smoke below 30%", () => {
+    expect(sceneAt(wearingDown, 59.9).smoke).toEqual([]);
+    expect(smoke(100, "scorched").length).toBeGreaterThan(0);
+    expect(smoke(139, "burning")).toEqual([]);
+    expect(smoke(190, "burning").length).toBeGreaterThan(smoke(100, "scorched").length);
+    expect(smoke(190, "scorched")).toEqual([]);
+  });
+
+  it("is left behind where the robot was when it gave it off", () => {
+    for (const { x, y, age } of smoke(110, "scorched")) {
+      // Never ahead of the robot, at x 540, by more than the few units smoke is scattered over.
+      expect(x).toBeLessThan(540 + 8);
+      expect(Math.abs(y - 500)).toBeLessThan(8);
+      expect(age).toBeGreaterThanOrEqual(0);
+      expect(age).toBeLessThan(1);
+    }
+    expect(Math.min(...smoke(110, "scorched").map(({ x }) => x))).toBeLessThan(540 - 60);
+  });
+
+  it("trails behind a missile, and hangs there after the missile is gone", () => {
+    // Beta's missile flies south from y 30, and explodes at y 0 in tick 5.
+    const trail = (time: number) => sceneAt(fightAndAfter, time).smoke.filter((s) => s.source === "missile");
+    expect(trail(1.5)).toEqual([]);
+    expect(trail(4.5)).toHaveLength(3);
+    for (const { x, y } of trail(4.5)) {
+      expect(Math.abs(x - 200)).toBeLessThan(6);
+      expect(y).toBeGreaterThan(0);
+    }
+    expect(trail(9)).toHaveLength(3);
+    expect(trail(60)).toEqual([]);
+  });
+
+  it("is not left by a gun shot", () => {
+    expect(sceneAt(fight, 1).smoke).toEqual([]);
+    expect(sceneAt(fight, 1).projectiles).toHaveLength(1);
+  });
+
+  it("billows from a blast, within its reach", () => {
+    const billows = (time: number) => sceneAt(fightAndAfter, time).smoke.filter((s) => s.source === "blast");
+    expect(billows(4.9)).toEqual([]);
+    expect(billows(5).length).toBeGreaterThan(3);
+    // Later the smoke of Beta being destroyed in tick 12 is there as well.
+    for (const puff of billows(11.9)) expect(distance(puff, { x: 200, y: 0 })).toBeLessThanOrEqual(40);
+    expect(billows(80)).toEqual([]);
+  });
+
+  it("clears once a robot has been destroyed", () => {
+    expect(sceneAt(wearingDown, 210).smoke.length).toBeGreaterThan(0);
+    expect(sceneAt(wearingDown, 290).smoke).toEqual([]);
+  });
+});
+
+describe("the impacts and sparks in a scene", () => {
+  it("are where a gun shot strikes a robot, with sparks thrown back the way it came", () => {
+    // Alpha's shot strikes Beta's west side, at (180, 30), in tick 4.
+    expect(sceneAt(fight, 3.9).impacts).toEqual([]);
+    expect(sceneAt(fight, 4).impacts).toMatchObject([{ x: 180, y: 30, strength: 1 }]);
+    const { impacts, sparks } = sceneAt(fight, 4.9);
+    expect(impacts[0]!.strength).toBeLessThan(1);
+    expect(sparks.length).toBeGreaterThan(2);
+    for (const spark of sparks) expect(spark.x).toBeLessThan(180);
+  });
+
+  it("are where a gun shot strikes the boundary or a wall, which nothing in the recording says", () => {
+    // Alpha's second shot flies west and meets the boundary in tick 10.
+    expect(sceneAt(fight, 9.9).impacts).toEqual([]);
+    const { impacts, sparks } = sceneAt(fight, 10.5);
+    expect(impacts).toHaveLength(1);
+    expect(place(impacts[0]!)).toEqual([0, 30]);
+    expect(sparks.filter((spark) => spark.x > 0 && spark.x < 40).length).toBeGreaterThan(2);
+  });
+
+  it("are also where a gun shot strikes a wall in the tick it is fired, which leaves no shot in flight", () => {
+    // Alpha, 10 from the west boundary, fires at it in tick 1.
+    const close = structuredClone(fight);
+    for (const { robots } of close.frames) Object.assign(robots[0]!, { x: 10, turretHeading: 270 });
+    for (const frame of close.frames) frame.projectiles = [];
+    const { impacts } = sceneAt(close, 1);
+    expect(impacts.map(place)).toEqual([[0, 30]]);
+    // The shot that strikes Beta in the tick it is fired flashes on Beta only.
+    close.frames[1]!.happened.push({
+      type: "hit",
+      robot: 1,
+      by: 0,
+      weapon: "gun",
+      projectile: 1,
+      damage: 5,
+      bearing: 270,
+      x: 180,
+      y: 30,
+    });
+    expect(sceneAt(close, 1).impacts.map(place)).toEqual([[180, 30]]);
+  });
+
+  it("are not left hanging over the wreck when the battle ends as a robot is destroyed", () => {
+    const over: Recording = { ...wearingDown, frames: wearingDown.frames.slice(0, 201) };
+    for (const time of [200, 250]) {
+      const { impacts, sparks, robots } = sceneAt(over, time);
+      expect(robots[0]!.destroyed).toBe(true);
+      expect(impacts).toEqual([]);
+      expect(sparks.filter((spark) => spark.age === 0)).toEqual([]);
+    }
+  });
+
+  it("fly from a blast every way", () => {
+    const { sparks } = sceneAt(fight, 6);
+    expect(sparks.some((spark) => spark.x > 205)).toBe(true);
+    expect(sparks.some((spark) => spark.x < 195)).toBe(true);
+  });
+
+  it("fly now and then from a robot below 30% health, and from no other", () => {
+    const sparking = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => sceneAt(wearingDown, from + i)).filter((s) => s.sparks.length > 0);
+    expect(sparking(0, 140)).toEqual([]);
+    expect(sparking(140, 200).length).toBeGreaterThan(5);
+    expect(sparking(140, 200).length).toBeLessThan(55);
+    expect(sparking(230, 300)).toEqual([]);
+  });
+
+  it("mark the moment a robot is destroyed", () => {
+    expect(sceneAt(wearingDown, 199.9).impacts).toEqual([]);
+    expect(sceneAt(wearingDown, 200).impacts).toMatchObject([{ x: 900, y: 500, strength: 1 }]);
+    expect(sceneAt(wearingDown, 202).sparks.length).toBeGreaterThan(5);
+  });
+});
+
+describe("the effects in a scene", () => {
+  it("are the same however the moment was come to", () => {
+    const straightThere = sceneAt(structuredClone(wearingDown), 170.4);
+    for (let time = 0; time < 300; time += 7.3) sceneAt(wearingDown, time);
+    expect(sceneAt(wearingDown, 170.4)).toEqual(straightThere);
   });
 });

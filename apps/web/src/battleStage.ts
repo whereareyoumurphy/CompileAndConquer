@@ -12,6 +12,7 @@ import {
   type MeshToonMaterial,
   type PerspectiveCamera,
 } from "three";
+import { WEARS } from "./effects.ts";
 import {
   uprightsModel,
   HOVER,
@@ -22,7 +23,7 @@ import {
   solidMaterial,
 } from "./look/art.ts";
 import type { Model } from "./look/art.ts";
-import { createPaint, type Paint } from "./look/paint.ts";
+import { createPaint, type Fill, type Paint } from "./look/paint.ts";
 import {
   BOUNDARY_HEIGHT,
   BOUNDARY_THICKNESS,
@@ -32,6 +33,7 @@ import {
   HIDDEN_MARKS,
   ROBOT_SCALE,
   SHOT_HEIGHT,
+  SMOKE,
   WALL_HEIGHT,
 } from "./look/theme.ts";
 import type { Scene } from "./scene.ts";
@@ -47,7 +49,7 @@ const GRID_NUMBERS = 200;
 /** A battle's solids and paint in three.js's world, ready to be drawn. Needs no browser. */
 export interface BattleStage {
   world: World;
-  /** Sets everything out as it is in a scene. `time` only stirs the robots as they hover. */
+  /** Sets everything out as it is in a scene. `time` only stirs the robots as they hover, and the fire on them. */
   set(scene: Scene, time: number, grid: boolean, camera: PerspectiveCamera): void;
   dispose(): void;
 }
@@ -128,30 +130,43 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   ];
   world.add(floor, place(kept(uprightsModel(uprights)), solid));
 
-  // Paint: what never changes, the grid, then what is painted for each picture, under the robots and over them.
-  const paints = [createPaint(), createPaint(), createPaint(), createPaint(HIDDEN_MARKS), createPaint()] as const;
-  const [ground, gridLines, washes, marks, air] = paints;
+  // Paint, each coat over the last: what never changes, the grid, then what is painted for each picture. Smoke comes
+  // before the radar arcs and the marks round the robots, so that however thick it is they show through it.
+  const paints = [
+    createPaint(),
+    createPaint(),
+    createPaint(),
+    createPaint(),
+    createPaint(HIDDEN_MARKS),
+    createPaint(),
+  ] as const;
+  const [ground, gridLines, haze, washes, marks, air] = paints;
   paints.forEach((paint, i) => {
     made(paint).mesh.renderOrder = i + 1;
     world.add(paint.mesh);
   });
   paintGround(ground, width, height);
+  paintNeon(ground, walls);
   ground.finish();
   paintGrid(gridLines, width, height);
   gridLines.finish();
 
   const size = (robotRadius / MODEL_RADIUS) * ROBOT_SCALE;
   const robots = Array.from({ length: robotCount }, (_, i) => {
-    const model = robotModel(colourOf(i));
     // Each has a material of its own, to flash by itself.
     const material: MeshToonMaterial = made(solid.clone());
-    const body = place(kept(model.body), material);
-    const turret = place(kept(model.turret), material);
     const root = new Group();
-    root.add(body, turret);
     root.scale.setScalar(size);
     world.add(root);
-    return { root, body, turret, waist: model.waist, material };
+    // It has a model for each state it can be in, of which one is shown.
+    const looks = WEARS.map((wear) => {
+      const model = robotModel(colourOf(i), wear);
+      const body = place(kept(model.body), material);
+      const turret = place(kept(model.turret), material);
+      root.add(body, turret);
+      return { wear, body, turret, waist: model.waist };
+    });
+    return { root, looks, material };
   });
   const missile = kept(missileModel());
   const missiles: Group[] = [];
@@ -167,14 +182,16 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
     set(scene, time, grid, camera) {
       gridLines.mesh.visible = grid;
       washes.clear();
-      paintWashes(washes, scene, size);
+      paintWashes(washes, scene);
       washes.finish();
       marks.clear();
       paintMarks(marks, scene, size);
       marks.finish();
 
       scene.robots.forEach((robot, i) => {
-        const { root, body, turret, waist, material } = robots[i]!;
+        const { root, looks, material } = robots[i]!;
+        for (const { wear, body, turret } of looks) body.visible = turret.visible = wear === robot.wear;
+        const { body, turret, waist } = looks.find(({ wear }) => wear === robot.wear)!;
         root.position.set(...over(robot.x, robot.y));
         body.rotation.y = -radians(robot.heading);
         turret.rotation.y = -radians(robot.turretHeading);
@@ -207,8 +224,12 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       up.setFromMatrixColumn(camera.matrixWorld, 1);
       toCamera.setFromMatrixColumn(camera.matrixWorld, 2);
+      const facing = { right, up, toCamera };
+      haze.clear();
+      paintHaze(haze, scene, size, facing);
+      haze.finish();
       air.clear();
-      paintAir(air, scene, size, { right, up, toCamera });
+      paintAir(air, scene, size, time, facing);
       air.finish();
     },
     dispose() {
@@ -235,6 +256,26 @@ function paintGround(paint: Paint, width: number, height: number) {
     [width - 1, 0, width - 1, height],
   ] as const)
     paint.line([over(ax, ay, 0.6), over(bx, by, 0.6)], 3, COLOURS.boundaryLine, 0.9);
+}
+
+/** A line of light along the top edges of each wall, with a faint glow inside it. */
+function paintNeon(paint: Paint, walls: Scene["arena"]["walls"]) {
+  for (const { x, y, width, height } of walls) {
+    for (const [stroke, strength] of [
+      [9, 0.14],
+      [2, 0.85],
+    ] as const) {
+      const [left, right] = [x + stroke / 2, x + width - stroke / 2];
+      const [bottom, top] = [y + stroke / 2, y + height - stroke / 2];
+      for (const [ax, ay, bx, by] of [
+        [x, bottom, x + width, bottom],
+        [x, top, x + width, top],
+        [left, y, left, y + height],
+        [right, y, right, y + height],
+      ] as const)
+        paint.line([over(ax, ay, WALL_HEIGHT + 0.5), over(bx, by, WALL_HEIGHT + 0.5)], stroke, COLOURS.neon, strength);
+    }
+  }
 }
 
 /** A coordinate grid on the floor, numbered along the bottom and up the left side. */
@@ -264,8 +305,8 @@ function paintGrid(paint: Paint, width: number, height: number) {
   for (let y = GRID_NUMBERS; y < height; y += GRID_NUMBERS) number(y, 9, y + 9);
 }
 
-/** What lies faintly on the floor and changes: radar arcs, trails and shadows. */
-function paintWashes(paint: Paint, scene: Scene, size: number) {
+/** What lies faintly on the floor and changes: radar arcs and trails. */
+function paintWashes(paint: Paint, scene: Scene) {
   for (const { robot, outline } of scene.scans) {
     const [origin, ...rim] = outline.map(({ x, y }) => over(x, y, 1));
     for (let i = 1; i < rim.length; i++) paint.triangle(origin!, rim[i - 1]!, rim[i]!, colourOf(robot), 0.17);
@@ -275,11 +316,46 @@ function paintWashes(paint: Paint, scene: Scene, size: number) {
     const path = points.map(({ x, y }) => over(x, y, 1.2));
     paint.line(path, 5, colourOf(robot), 0.05, 0.6);
   }
+}
 
+/** The camera's directions in the world, for what is painted to face it. */
+interface Facing {
+  right: Vector3;
+  up: Vector3;
+  toCamera: Vector3;
+}
+
+/** Paints round patches that face the camera, brought a little nearer to it so that the floor does not cut them in half. */
+function roundPatches(paint: Paint, { right, up, toCamera }: Facing) {
+  const across = new Vector3();
+  const along = new Vector3();
+  return (x: number, y: number, height: number, radius: number, fill: Fill, colour: string, strength: number) => {
+    const nearer = radius * 0.7;
+    paint.patch(
+      [x + toCamera.x * nearer, height + toCamera.y * nearer, -y + toCamera.z * nearer],
+      across.copy(right).multiplyScalar(radius),
+      along.copy(up).multiplyScalar(radius),
+      fill,
+      colour,
+      strength,
+    );
+  };
+}
+
+/** What darkens the picture: the robots' shadows, then smoke. */
+function paintHaze(paint: Paint, scene: Scene, size: number, facing: Facing) {
   const across = new Vector3(29 * size, 0, 0);
   const along = new Vector3(0, 0, 29 * size);
   for (const robot of scene.robots)
     paint.patch(over(robot.x + 3, robot.y - 3, 1.4), across, along, "shadow", COLOURS.shadow, 0.55);
+
+  const round = roundPatches(paint, facing);
+  for (const { source, x, y, age } of scene.smoke) {
+    const { colour, strength, height, rise, drift, radius } = SMOKE[source];
+    const [first, last] = radius;
+    const grown = first + (last - first) * Math.sqrt(age);
+    round(x + drift * age, y, height + rise * age, grown, "smoke", colour, strength * (1 - age * age));
+  }
 }
 
 /** Round each robot still fighting: a ring with an arrow for its heading, and a line for its turret. */
@@ -310,30 +386,38 @@ function paintMarks(paint: Paint, scene: Scene, size: number) {
   });
 }
 
-/** What glows over the floor: thrusters, shots and blasts. */
-function paintAir(
-  paint: Paint,
-  scene: Scene,
-  size: number,
-  { right, up, toCamera }: { right: Vector3; up: Vector3; toCamera: Vector3 },
-) {
+/** What glows over the floor: thrusters, fires, shots, blasts, impacts and sparks. */
+function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing: Facing) {
+  const { toCamera } = facing;
   const across = new Vector3();
   const along = new Vector3();
-  /** A round glow facing the camera, brought a little nearer to it so that the floor does not cut it in half. */
-  const glow = (x: number, y: number, height: number, radius: number, colour: string, strength: number) => {
-    const nearer = radius * 0.7;
-    paint.patch(
-      [x + toCamera.x * nearer, height + toCamera.y * nearer, -y + toCamera.z * nearer],
-      across.copy(right).multiplyScalar(radius),
-      along.copy(up).multiplyScalar(radius),
-      "glow",
-      colour,
-      strength,
-    );
+  const round = roundPatches(paint, facing);
+  const glow = (x: number, y: number, height: number, radius: number, colour: string, strength: number) =>
+    round(x, y, height, radius, "glow", colour, strength);
+  /** A streak of light along a heading, turned to show the camera its width. */
+  const streak = (
+    { x, y, heading }: { x: number; y: number; heading: number },
+    height: number,
+    [length, width]: readonly [number, number],
+    colour: string,
+    strength: number,
+  ) => {
+    along.set(Math.sin(radians(heading)), 0, -Math.cos(radians(heading)));
+    across.copy(toCamera).cross(along).normalize().multiplyScalar(width);
+    along.multiplyScalar(length);
+    paint.patch(over(x, y, height), across, along, "streak", colour, strength);
   };
 
-  for (const robot of scene.robots) {
-    if (robot.destroyed) continue;
+  scene.robots.forEach((robot, i) => {
+    if (robot.destroyed) return;
+    if (robot.wear === "torn") {
+      // Alight at the shoulder that has lost its armour, and flickering.
+      const [ahead, aside] = [Math.sin(radians(robot.turretHeading)), Math.cos(radians(robot.turretHeading))];
+      const flicker = 0.75 + 0.15 * Math.sin(time * 1.7 + i * 2) + 0.1 * Math.sin(time * 2.9 + i * 5);
+      const [x, y] = [robot.x - aside * 11 * size, robot.y + ahead * 11 * size];
+      glow(x, y, 38 * size, 21 * size * flicker, COLOURS.fire, 0.85);
+      glow(x, y, 36 * size, 9 * size * flicker, COLOURS.hot, 0.9);
+    }
     const [ahead, aside] = [Math.sin(radians(robot.heading)), Math.cos(radians(robot.heading))];
     for (const which of [-1, 1])
       glow(
@@ -344,7 +428,7 @@ function paintAir(
         COLOURS.thruster,
         0.8,
       );
-  }
+  });
 
   for (const shot of scene.projectiles) {
     const [dx, dy] = [Math.sin(radians(shot.heading)), Math.cos(radians(shot.heading))];
@@ -353,22 +437,13 @@ function paintAir(
       glow(shot.x - dx * 11, shot.y - dy * 11, SHOT_HEIGHT, 11, COLOURS.hot, 1);
       continue;
     }
-    // A streak with its head at the shot, turned to show the camera its width.
+    // Two streaks with their heads at the shot.
     for (const [length, width, colour] of [
       [19, 8, COLOURS.orange],
       [13, 4, COLOURS.hot],
     ] as const) {
-      along.set(dx, 0, -dy);
-      across.copy(toCamera).cross(along).normalize().multiplyScalar(width);
-      along.multiplyScalar(length);
-      paint.patch(
-        over(shot.x - dx * length * 0.8, shot.y - dy * length * 0.8, SHOT_HEIGHT),
-        across,
-        along,
-        "streak",
-        colour,
-        1,
-      );
+      const middle = { x: shot.x - dx * length * 0.8, y: shot.y - dy * length * 0.8, heading: shot.heading };
+      streak(middle, SHOT_HEIGHT, [length, width], colour, 1);
     }
   }
 
@@ -385,5 +460,17 @@ function paintAir(
     );
     glow(blast.x, blast.y, SHOT_HEIGHT / 2, 30 + blast.radius, COLOURS.orange, blast.strength);
     glow(blast.x, blast.y, SHOT_HEIGHT / 2, 40, COLOURS.hot, blast.strength * blast.strength);
+  }
+
+  for (const { x, y, radius, strength } of scene.impacts) {
+    glow(x, y, SHOT_HEIGHT, radius * 1.4, COLOURS.orange, strength);
+    glow(x, y, SHOT_HEIGHT, radius * 0.8, COLOURS.hot, strength * strength);
+  }
+  for (const spark of scene.sparks) {
+    // It rises a little, then falls, and cools from white-hot to orange as it goes.
+    const height = SHOT_HEIGHT + 16 * spark.age - 30 * spark.age * spark.age;
+    const left = 1 - spark.age;
+    streak(spark, height, [4 + 7 * left, 3], COLOURS.orange, left);
+    streak(spark, height, [3 + 5 * left, 1.6], COLOURS.hot, left * left);
   }
 }

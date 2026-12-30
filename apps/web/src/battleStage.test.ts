@@ -1,10 +1,10 @@
-import { pillars } from "@compile-and-conquer/engine";
-import { Mesh, MeshToonMaterial, Raycaster, Vector3 } from "three";
+import { defaultRuleset, openField, pillars, type Recording } from "@compile-and-conquer/engine";
+import { Mesh, MeshToonMaterial, Raycaster, Vector3, type BufferAttribute } from "three";
 import { describe, expect, it } from "vitest";
 import { battleCamera } from "./battleCamera.ts";
-import { createBattleStage } from "./battleStage.ts";
+import { createBattleStage, type BattleStage } from "./battleStage.ts";
 import { ROBOT_HEIGHT, WALL_HEIGHT } from "./look/theme.ts";
-import type { Scene, SceneRobot } from "./scene.ts";
+import { sceneAt, type Scene, type SceneRobot } from "./scene.ts";
 
 const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
   name: "Alpha",
@@ -15,6 +15,7 @@ const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
   health: 100,
   destroyed: false,
   flash: 0,
+  wear: "none",
   selected: false,
   ...rest,
 });
@@ -25,10 +26,33 @@ const sceneOf = (rest: Partial<Scene> = {}): Scene => ({
   scans: [],
   projectiles: [],
   blasts: [],
+  impacts: [],
+  smoke: [],
+  sparks: [],
   damages: [],
   trails: [],
   ...rest,
 });
+
+/** Everything a stage is showing: where it is, its shape and its colours. */
+function shownOn({ world }: BattleStage) {
+  world.updateMatrixWorld();
+  const shown: unknown[] = [];
+  world.traverseVisible((thing) => {
+    if (!(thing instanceof Mesh)) return;
+    const { start, count } = thing.geometry.drawRange;
+    const attributes = Object.entries(thing.geometry.attributes as Record<string, BufferAttribute>);
+    shown.push(
+      thing.matrixWorld.toArray(),
+      attributes.map(([name, { array, itemSize }]) => [
+        name,
+        array.slice(start * itemSize, Math.min(array.length, (start + count) * itemSize)),
+      ]),
+      thing.material instanceof MeshToonMaterial && [thing.material.color.getHex(), thing.material.emissive.getHex()],
+    );
+  });
+  return shown;
+}
 
 /** Sets out a scene and feels down onto it from above: what is met over a place on the floor, solid or painted. */
 function setOut(scene: Scene, grid = false) {
@@ -50,8 +74,56 @@ function setOut(scene: Scene, grid = false) {
     height: (x: number, y: number) => Math.max(0, ...met(x, y, true).map((hit) => hit.point.y)),
     /** How many layers of paint are there. */
     paint: (x: number, y: number) => met(x, y, false).length,
+    /** The colour of the paint put down last there, over all the rest. */
+    topPaint: (x: number, y: number) => {
+      const last = met(x, y, false)
+        .filter(({ object }) => object.renderOrder > 0)
+        .sort((a, b) => a.object.renderOrder - b.object.renderOrder || a.faceIndex! - b.faceIndex!)
+        .at(-1)!;
+      const colours = (last.object as Mesh).geometry.getAttribute("colour");
+      return [0, 1, 2].map((part) => colours.getComponent(last.face!.a, part));
+    },
   };
 }
+
+/** Two robots over 60 ticks: the first fires a missile and is worn down, and the second is destroyed in tick 40. */
+const fight = (): Recording => ({
+  header: {
+    formatVersion: 1,
+    ruleset: defaultRuleset,
+    quickjsVersion: "none: written by hand",
+    arena: openField,
+    seed: 1,
+    timeLimit: 60,
+    robots: [
+      { name: "Alpha", x: 300, y: 300, heading: 90 },
+      { name: "Beta", x: 500, y: 300, heading: 0 },
+    ],
+  },
+  frames: Array.from({ length: 61 }, (_, tick) => {
+    const state = { y: 300, turretHeading: 90, speed: 0, gunAmmo: 100, missileAmmo: 8 };
+    return {
+      tick,
+      robots: [
+        { ...state, x: 300 + tick, heading: 90, health: tick < 10 ? 100 : tick < 30 ? 50 : 20 },
+        { ...state, x: 500, heading: tick, health: tick < 40 ? 25 : 0 },
+      ],
+      projectiles:
+        tick >= 20 && tick < 40
+          ? [{ id: 1, weapon: "missile" as const, owner: 0, x: 320 + 8 * (tick - 20), y: 300, heading: 90 }]
+          : [],
+      happened:
+        tick === 40
+          ? [
+              { type: "blast" as const, robot: 0, projectile: 1, x: 480, y: 300 },
+              { type: "destroyed" as const, robot: 1 },
+            ]
+          : [],
+    };
+  }),
+  result: { ended: "time-limit", ticks: 60, ranking: [], statistics: [] },
+  private: [],
+});
 
 /** A place some way from (500, 200) along a compass heading. */
 const from = (heading: number, reach: number): [number, number] => [
@@ -132,5 +204,84 @@ describe("a battle set out to be drawn", () => {
     expect(height(500, 600)).toBeGreaterThan(0);
     expect(height(511, 600)).toBeGreaterThan(0);
     expect(height(500, 611)).toBe(0);
+  });
+
+  it("takes armour off a robot that is torn, and has it back when an earlier moment is shown", () => {
+    const stage = createBattleStage(pillars, 20, 1);
+    const { camera } = battleCamera(pillars, { width: 1000, height: 800 });
+    const show = (rest: Partial<SceneRobot>) => {
+      stage.set(sceneOf({ robots: [robot(rest)] }), 0, false, camera);
+      return shownOn(stage);
+    };
+    const [whole, scorched, torn] = [show({}), show({ wear: "scorched" }), show({ wear: "torn" })];
+    expect(scorched).not.toEqual(whole);
+    expect(torn).not.toEqual(scorched);
+    expect(show({})).toEqual(whole);
+  });
+
+  it("lays a wreck lower than a robot, for others to pass over", () => {
+    const wreck = setOut(sceneOf({ robots: [robot({ destroyed: true, health: 0, wear: "torn" })] }));
+    expect(wreck.height(500, 200)).toBeGreaterThan(0);
+    expect(wreck.height(500, 200)).toBeLessThan(setOut(sceneOf()).height(500, 200) * 0.75);
+  });
+
+  it("edges the top of each wall with light, and not its middle", () => {
+    const { paint } = setOut(sceneOf());
+    // The wall from (250, 250) to (350, 350).
+    for (const [x, y] of [
+      [251, 280],
+      [349, 280],
+      [280, 251],
+      [280, 349],
+    ] as const)
+      expect(paint(x, y), `at ${x}, ${y}`).toBeGreaterThan(paint(280, 280));
+  });
+
+  it("paints smoke, sparks and impacts where they are", () => {
+    const bare = setOut(sceneOf());
+    const at = { x: 500, y: 600 };
+    for (const rest of [
+      { smoke: [{ source: "missile", ...at, age: 0.3 }] },
+      { sparks: [{ ...at, heading: 45, age: 0.3 }] },
+      { impacts: [{ ...at, radius: 20, strength: 1 }] },
+    ] satisfies Partial<Scene>[]) {
+      const { paint } = setOut(sceneOf(rest));
+      const near = [-15, 0, 15].flatMap((x) => [-15, 0, 15].map((y) => [500 + x, 600 + y] as const));
+      expect(near.some(([x, y]) => paint(x, y) > bare.paint(x, y))).toBe(true);
+      expect(paint(500, 750)).toBe(bare.paint(500, 750));
+    }
+  });
+
+  it("keeps the radar arcs and the marks round a robot over any smoke", () => {
+    const outline = [
+      { x: 480, y: 480 },
+      { x: 600, y: 600 },
+      { x: 600, y: 400 },
+    ];
+    const scans = [{ robot: 0, x: 480, y: 480, heading: 90, width: 90, outline }];
+    const clear = setOut(sceneOf({ scans }));
+    const smoke = [
+      { source: "burning" as const, x: 560, y: 500, age: 0 },
+      { source: "burning" as const, x: from(0, 46)[0], y: from(0, 46)[1], age: 0 },
+    ];
+    const smoky = setOut(sceneOf({ scans, smoke }));
+    // In the arc, and on the arrow for the robot's heading.
+    for (const [x, y] of [[560, 500] as const, from(0, 46)]) {
+      expect(smoky.paint(x, y)).toBeGreaterThan(clear.paint(x, y));
+      expect(smoky.topPaint(x, y)).toEqual(clear.topPaint(x, y));
+    }
+  });
+
+  it("shows the same picture whether a moment is played to or jumped to", () => {
+    const damaged = fight();
+    const { camera } = battleCamera(openField, { width: 1000, height: 800 });
+    const [played, jumped] = [createBattleStage(openField, 20, 2), createBattleStage(openField, 20, 2)];
+    for (let time = 0; time < 60; time += 0.7) played.set(sceneAt(damaged, time), time, false, camera);
+    for (const time of [44.3, 12.5, 58]) {
+      played.set(sceneAt(damaged, time), time, false, camera);
+      jumped.set(sceneAt(damaged, 0), 0, false, camera);
+      jumped.set(sceneAt(damaged, time), time, false, camera);
+      expect(shownOn(played)).toEqual(shownOn(jumped));
+    }
   });
 });

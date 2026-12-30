@@ -25,6 +25,8 @@ export const COLOURS = {
   /** The line along the foot of the boundary, where the arena ends. */
   boundaryLine: "#86d3f7",
   wall: "#3f5170",
+  /** The light along the top edges of a wall. */
+  neon: "#86d3f7",
   /** The light on everything solid: from the sun, from above and back up from the floor. */
   sun: "#ffffff",
   sky: "#bcd6ff",
@@ -37,6 +39,10 @@ export const COLOURS = {
   visor: "#a8fbff",
   /** What a destroyed robot's colours are darkened by. */
   wreck: "#6f7a8c",
+  /** Burnt metal, where a robot is scorched or has lost armour. */
+  burnt: "#171b22",
+  /** The glow of a robot on fire. */
+  fire: "#ff7a1f",
   turretLine: "#ffffff",
   selected: "#ffffff",
   thruster: "#73ccff",
@@ -58,6 +64,20 @@ export const COLOURS = {
   gunDamage: "#ffffff",
   missileDamage: "#ffc53d",
 };
+
+/**
+ * Smoke by what gave it off: its colour, how strongly it covers what is behind it at first, how high up it starts and
+ * how far it rises, and its radius at first and as it clears. Kept thin enough to see a robot through.
+ * What rises from a robot also drifts east, out from behind the name tag above it.
+ */
+export const SMOKE = {
+  missile: { colour: "#a9b4c4", strength: 0.36, height: 24, rise: 9, drift: 0, radius: [5, 14] },
+  scorched: { colour: "#a3adbc", strength: 0.42, height: 44, rise: 40, drift: 45, radius: [7, 20] },
+  burning: { colour: "#565d6b", strength: 0.45, height: 44, rise: 48, drift: 55, radius: [9, 26] },
+  blast: { colour: "#59606d", strength: 0.5, height: 14, rise: 30, drift: 0, radius: [12, 25] },
+} as const;
+/** How much of its own colour, and of its pale and steel parts, a robot keeps as it is worn down: less, but always enough to know it by. */
+export const WORN_COLOUR = { none: 1, scorched: 0.72, torn: 0.45 };
 
 /** How strongly a robot whitens at the moment it is hit: not so much that its colour is lost under steady fire. */
 export const FLASH_STRENGTH = 0.6;

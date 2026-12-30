@@ -11,7 +11,7 @@ import {
   type BufferGeometry,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { COLOURS } from "./theme.ts";
+import { COLOURS, WORN_COLOUR } from "./theme.ts";
 
 // The models of the theme, put together in code from simple solids. A model faces north, which is
 // towards -z, stands on y = 0 and is measured in arena units, for a robot whose circle has a radius of 20.
@@ -47,10 +47,9 @@ function modelKit(outline: number) {
       geometry.deleteAttribute("uv");
       const { r, g, b } = new Color(colour);
       const { count } = geometry.getAttribute("position");
-      geometry.setAttribute(
-        "color",
-        new Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3),
-      );
+      const colours = new Float32Array(3 * count);
+      for (let i = 0; i < count; i++) colours.set([r, g, b], 3 * i);
+      geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
       list.push(geometry.rotateX(turnX).rotateY(turnY).rotateZ(turnZ).translate(x, y, z));
     }
   };
@@ -96,10 +95,17 @@ export interface RobotModel {
   waist: number;
 }
 
-/** A stocky mech that hovers on thrusters, its legs held in a skating pose. One design for every robot, in its own colour. */
-export function robotModel(colour: string): RobotModel {
-  const { pale, steel, barrel, visor } = COLOURS;
-  const dark = `#${new Color(colour).multiplyScalar(0.4).getHexString()}`;
+/**
+ * A stocky mech that hovers on thrusters, its legs held in a skating pose. One design for every robot, in its own colour.
+ * Scorched, it is dulled and burnt in places; torn, it has lost a shoulder, a shin and a pack.
+ */
+export function robotModel(ownColour: string, wear: keyof typeof WORN_COLOUR): RobotModel {
+  const { barrel, burnt } = COLOURS;
+  const worn = (whole: string, part = 1) =>
+    `#${new Color(whole).multiplyScalar(WORN_COLOUR[wear] * part).getHexString()}`;
+  const [colour, dark, pale, steel] = [worn(ownColour), worn(ownColour, 0.4), worn(COLOURS.pale), worn(COLOURS.steel)];
+  const visor = wear === "torn" ? COLOURS.fire : COLOURS.visor;
+  const [scorched, torn] = [wear !== "none", wear === "torn"];
   const body = modelKit(0.7);
   const turret = modelKit(0.7);
 
@@ -107,8 +113,10 @@ export function robotModel(colour: string): RobotModel {
     body.box(steel, [6, 9, 8], [side * 7, 13, 1]);
     body.box(colour, [10, 10, 15], [side * 10.5, 9, 0], 0, 0, side * 0.12);
     body.wedge(colour, [11, 9, 24], [side * 11.5, 3.5, -3]);
-    body.wedge(pale, [8, 5, 9], [side * 11.5, 6, -14]);
-    body.box(dark, [3, 6, 11], [side * 16.5, 9, 2]);
+    // Torn, the right leg has only burnt metal where its armour was.
+    if (torn && side > 0) body.box(burnt, [4, 4, 7], [side * 11.5, 6, -10], 0.2);
+    else body.wedge(pale, [8, 5, 9], [side * 11.5, 6, -14]);
+    body.box(scorched ? burnt : dark, [3, 6, 11], [side * 16.5, 9, 2]);
     // A thruster behind each leg.
     body.tube(steel, [3.4, 4.6, 8], [side * 6, 12, 13], Math.PI / 2 - 0.25);
   }
@@ -124,9 +132,18 @@ export function robotModel(colour: string): RobotModel {
     turret.tube(steel, [2.5, 2.9, 25], [side * 4.6, 8.5, -23], -Math.PI / 2);
     turret.box(pale, [6.2, 6.6, 9], [side * 4.6, 8.5, -15]);
     turret.box(barrel, [6.4, 6.4, 4], [side * 4.6, 8.5, -34]);
-    turret.box(colour, [10, 12, 15], [side * 15.5, 10, 0], 0, 0, side * -0.16);
-    turret.box(pale, [7, 3, 11], [side * 16.5, 16.5, 0], 0, 0, side * -0.16);
-    turret.box(steel, [7, 7, 10], [side * 7, 18, 7], -0.25);
+    if (torn && side < 0) turret.box(burnt, [6, 6, 7], [side * 11, 8, 1], 0.3, 0.2, 0.3);
+    else {
+      turret.box(colour, [10, 12, 15], [side * 15.5, 10, 0], 0, 0, side * -0.16);
+      turret.box(scorched ? burnt : pale, [7, 3, 11], [side * 16.5, 16.5, 0], 0, 0, side * -0.16);
+    }
+    if (torn && side > 0) turret.box(burnt, [5, 3, 7], [side * 7, 15, 7], 0.2);
+    else turret.box(steel, [7, 7, 10], [side * 7, 18, 7], -0.25);
+  }
+  if (scorched) {
+    // A gash across the chest, and a burn over the back of it.
+    turret.box(burnt, [1.6, 9, 1], [5, 9, -13.6], 0, 0, 0.7);
+    turret.box(burnt, [9, 0.8, 6], [-4, 14.2, 3], 0, 0.6);
   }
   turret.box(pale, [7, 6, 8], [0, 17, -1]);
   turret.box(visor, [6, 2.2, 2], [0, 17.4, -5.2]);
