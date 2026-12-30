@@ -1,6 +1,6 @@
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 
-/** The database the game keeps a player's robots in. */
+/** The database the game keeps a player's robots in. It has the game's first name, Battle Arena: under another, robots already saved would not be found. */
 const DATABASE = "battle-arena";
 const ROBOTS = "robots";
 /** Where what is remembered besides the robots is kept, each thing under a name of its own. */

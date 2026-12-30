@@ -1,4 +1,4 @@
-import type { Recording } from "@battle-arena/engine";
+import type { Recording } from "@compile-and-conquer/engine";
 import { TICKS_PER_SECOND } from "./playback.ts";
 
 /** One robot's line in the result of a battle, in words and figures ready to show. */

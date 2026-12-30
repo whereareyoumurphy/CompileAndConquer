@@ -11,7 +11,7 @@ const QUERY = "?program";
  */
 export function programs(): Plugin {
   return {
-    name: "battle-arena:programs",
+    name: "compile-and-conquer:programs",
     // Before Vite's own handling of TypeScript, so that what arrives here is the program as written.
     enforce: "pre",
     async transform(source, id) {

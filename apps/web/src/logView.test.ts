@@ -1,4 +1,4 @@
-import type { LogEntry } from "@battle-arena/engine";
+import type { LogEntry } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { entriesReached, entryText } from "./logView.ts";
 

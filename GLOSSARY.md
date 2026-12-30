@@ -1,4 +1,4 @@
-# Battle Arena
+# Compile & Conquer
 
 A game where players program robots that fight each other in bounded arenas. Players supply the program; the robots do the rest.
 

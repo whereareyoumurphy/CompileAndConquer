@@ -1,4 +1,4 @@
-import { runBattle, type BattleSetup, type Recording, type Sandbox } from "@battle-arena/engine";
+import { runBattle, type BattleSetup, type Recording, type Sandbox } from "@compile-and-conquer/engine";
 
 /** What the page asks of the battle worker. */
 export type BattleRequest = { type: "run"; setup: BattleSetup };

@@ -1,4 +1,4 @@
-import { loadSandbox, runBattle, writeRecording, type BattleSetup } from "@battle-arena/engine";
+import { loadSandbox, runBattle, writeRecording, type BattleSetup } from "@compile-and-conquer/engine";
 import { playwright } from "@vitest/browser-playwright";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";

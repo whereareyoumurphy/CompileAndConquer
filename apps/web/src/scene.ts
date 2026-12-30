@@ -1,4 +1,4 @@
-import { angleBetween, distanceToObstacle, normaliseHeading, type Recording, type Wall, type Weapon } from "@battle-arena/engine";
+import { angleBetween, distanceToObstacle, normaliseHeading, type Recording, type Wall, type Weapon } from "@compile-and-conquer/engine";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {

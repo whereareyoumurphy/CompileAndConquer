@@ -1,4 +1,4 @@
-import type { Recording, Weapon } from "@battle-arena/engine";
+import type { Recording, Weapon } from "@compile-and-conquer/engine";
 
 /** One weapon as it stood at the end of a tick. */
 export interface WeaponReadings {

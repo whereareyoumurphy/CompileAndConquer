@@ -1,4 +1,4 @@
-import type { Recording } from "@battle-arena/engine";
+import type { Recording } from "@compile-and-conquer/engine";
 import { robotAt, sceneAt, type SceneOptions } from "./scene.ts";
 
 /** What the viewer has chosen to see. */

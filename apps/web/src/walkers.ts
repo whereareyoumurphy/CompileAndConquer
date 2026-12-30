@@ -1,4 +1,4 @@
-import type { RobotEntry } from "@battle-arena/engine";
+import type { RobotEntry } from "@compile-and-conquer/engine";
 
 /**
  * Stand-in robots, each a small program run in the sandbox like any player's. The battles on

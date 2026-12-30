@@ -1,4 +1,4 @@
-import { defaultRuleset } from "@battle-arena/engine";
+import { defaultRuleset } from "@compile-and-conquer/engine";
 import { useMemo, useState } from "react";
 import { apiReference, type ApiEntry, type ApiSection } from "./apiReference.ts";
 import { TICKS_PER_SECOND } from "./playback.ts";

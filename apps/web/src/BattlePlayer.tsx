@@ -1,4 +1,4 @@
-import type { Recording } from "@battle-arena/engine";
+import type { Recording } from "@compile-and-conquer/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { resultHeadline, resultRows } from "./battleResult.ts";
 import styles from "./BattleScreen.module.css";

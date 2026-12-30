@@ -1,4 +1,4 @@
-import type { BattleSetup, Recording } from "@battle-arena/engine";
+import type { BattleSetup, Recording } from "@compile-and-conquer/engine";
 import type { BattleReply, BattleRequest } from "./battleService.ts";
 
 /** A battle being computed off the page's thread. */

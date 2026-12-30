@@ -1,4 +1,4 @@
-import type { ConvertedProgram } from "@battle-arena/engine";
+import type { ConvertedProgram } from "@compile-and-conquer/engine";
 import dodger from "./samples/dodger.ts?program";
 import hunter from "./samples/hunter.ts?program";
 import sittingDuck from "./samples/sittingDuck.ts?program";

@@ -1,4 +1,4 @@
-# Battle Arena
+# Compile & Conquer
 
 A game where you program robots that fight each other in bounded arenas. You write the program; the robot does the rest.
 
@@ -101,7 +101,7 @@ GLOSSARY.md        the project's vocabulary
 
 The engine knows nothing of the browser: the same battle, from the same programs, arena and seed, gives the same recording in a browser worker and in Node. Players' programs run in QuickJS compiled to WebAssembly; see [docs/adr/0001-programs-run-in-quickjs-webassembly.md](docs/adr/0001-programs-run-in-quickjs-webassembly.md).
 
-Issues and specs are tracked in [GitHub Issues](https://github.com/whereareyoumurphy/BattleBots/issues).
+Issues and specs are tracked in [GitHub Issues](https://github.com/whereareyoumurphy/CompileAndConquer/issues).
 
 ## Contributions and licence
 

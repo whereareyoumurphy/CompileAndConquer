@@ -1,4 +1,4 @@
-import { systemArenas, writeRecording, type BattleSetup } from "@battle-arena/engine";
+import { systemArenas, writeRecording, type BattleSetup } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { commands } from "vitest/browser";
 import { computeBattle } from "./computeBattle.ts";

@@ -1,4 +1,4 @@
-import type { Recording } from "@battle-arena/engine";
+import type { Recording } from "@compile-and-conquer/engine";
 
 /** One line of the commentary on a battle. */
 export interface Comment {

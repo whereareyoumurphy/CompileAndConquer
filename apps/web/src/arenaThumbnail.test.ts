@@ -1,4 +1,4 @@
-import { divide, openField } from "@battle-arena/engine";
+import { divide, openField } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { arenaThumbnail } from "./arenaThumbnail.ts";
 

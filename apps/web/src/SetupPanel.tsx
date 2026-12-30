@@ -1,4 +1,4 @@
-import type { Arena } from "@battle-arena/engine";
+import type { Arena } from "@compile-and-conquer/engine";
 import { useState } from "react";
 import { latestVersion } from "./armoury.ts";
 import { arenaThumbnail } from "./arenaThumbnail.ts";

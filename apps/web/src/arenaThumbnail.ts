@@ -1,4 +1,4 @@
-import type { Arena } from "@battle-arena/engine";
+import type { Arena } from "@compile-and-conquer/engine";
 
 /** A rectangle in a picture: its top-left corner, measured across and down, then its size. */
 export interface PictureRectangle {

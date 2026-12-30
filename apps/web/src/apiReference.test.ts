@@ -1,4 +1,4 @@
-import { defaultRuleset } from "@battle-arena/engine";
+import { defaultRuleset } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { apiReference } from "./apiReference.ts";
 import robotApi from "./robotApi.d.ts?raw";
