@@ -1,4 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
+import { wearOf, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
 export interface Comment {
@@ -17,26 +18,40 @@ const listed = (names: string[]) =>
 
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
- * recording's list of what happened. It tells of what changes a battle's course: missiles
- * launched, shots that hurt, robots destroyed, and how it ended.
+ * recording. It tells only the turning points: missiles that did damage, robots becoming
+ * damaged and then badly damaged, robots destroyed, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
+  const { startHealth } = recording.header.ruleset;
+  /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
+  const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
-  for (const { tick, happened } of recording.frames) {
+  for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
-      if (happening.type === "shot" && happening.weapon === "missile") {
-        comments.push({ tick, robot: happening.robot, text: `${name(happening.robot)} launches a missile` });
-      } else if (happening.type === "hit" && happening.damage > 0) {
-        const { robot, by, weapon, damage } = happening;
-        const text =
-          by === robot
-            ? `${name(robot)} is caught in its own blast (-${points(damage)})`
-            : `${name(by)}'s ${weapon} hits ${name(robot)} (-${points(damage)})`;
-        comments.push({ tick, robot: by, text });
-      } else if (happening.type === "destroyed") {
-        comments.push({ tick, robot: happening.robot, text: `${name(happening.robot)} is destroyed` });
-      }
+      if (happening.type !== "hit" || happening.weapon !== "missile" || happening.damage === 0) continue;
+      const { robot, by, damage } = happening;
+      const text =
+        by === robot
+          ? `${name(robot)} is caught in its own blast (-${points(damage)})`
+          : `${name(by)}'s missile hits ${name(robot)} (-${points(damage)})`;
+      comments.push({ tick, robot: by, text });
+    }
+    // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.
+    robots.forEach(({ health }, robot) => {
+      const wear = wearOf(health, startHealth);
+      if (health === 0 || wear === "none" || wear === told[robot] || told[robot] === "torn") return;
+      told[robot] = wear;
+      comments.push({ tick, robot, text: `${name(robot)} is ${wear === "torn" ? "badly damaged" : "damaged"}` });
+    });
+    for (const happening of happened) {
+      if (happening.type !== "destroyed") continue;
+      const { robot, by, weapon } = happening;
+      const text =
+        by === robot
+          ? `${name(robot)} destroys itself with its own ${weapon}`
+          : `${name(by)} destroys ${name(robot)} with its ${weapon}`;
+      comments.push({ tick, robot: by, text });
     }
   }
 
@@ -53,7 +68,7 @@ export function commentary(recording: Recording): Comment[] {
     comments.push({
       tick: ticks,
       robot: sole,
-      text: `Time is up. ${sole === null ? `${listed(first.map(name))} share first place` : `${name(sole)} wins`}`,
+      text: `Time is up: ${sole === null ? `${listed(first.map(name))} share first place` : `${name(sole)} wins`}`,
     });
   }
   return comments;

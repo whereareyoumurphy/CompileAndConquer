@@ -122,6 +122,9 @@ export interface HitHappening {
 export interface DestroyedHappening {
   type: "destroyed";
   robot: number;
+  /** The robot whose shot took the last of its health: the same robot, when it destroyed itself. */
+  by: number;
+  weapon: Weapon;
 }
 
 /** One thing that happened in a tick. */
@@ -160,14 +163,20 @@ export interface WeaponStatistics {
   fired: number;
   /** Shots that damaged another robot. */
   hit: number;
+  /** Damage done to other robots. */
+  damage: number;
 }
 
 /** How one robot's battle went. */
 export interface RobotStatistics {
+  /** The health it ended the battle with. */
+  health: number;
   /** Damage done to other robots. Damage a robot does to itself is not counted. */
   damageDealt: number;
   /** Damage taken, from any robot's shots including its own. */
   damageTaken: number;
+  /** The part of the damage taken that its own shots did. */
+  damageToSelf: number;
   /** Other robots whose last health one of its shots took. */
   kills: number;
   gun: WeaponStatistics;
@@ -235,6 +244,8 @@ interface Robot {
   missile: WeaponState;
   /** The tick it was destroyed in; null while it stands. */
   destroyedAt: number | null;
+  /** The shot that took the last of its health; null while it has any. */
+  lastHit: Hit | null;
   statistics: RobotStatistics;
   /** What its program is to be told of at the start of its next turn. */
   events: ProgramEvent[];
@@ -286,12 +297,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       gun: { ammo: rules.gunAmmo, reload: 0, firing: false },
       missile: { ammo: rules.missileAmmo, reload: 0, firing: false },
       destroyedAt: null,
+      lastHit: null,
       statistics: {
+        health: rules.startHealth,
         damageDealt: 0,
         damageTaken: 0,
+        damageToSelf: 0,
         kills: 0,
-        gun: { fired: 0, hit: 0 },
-        missile: { fired: 0, hit: 0 },
+        gun: { fired: 0, hit: 0, damage: 0 },
+        missile: { fired: 0, hit: 0, damage: 0 },
         ticksSurvived: 0,
       },
       events: [],
@@ -480,10 +494,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           y: hit.y,
         });
         if (damage === 0) return;
+        if (target.state.health === 0) target.lastHit = hit;
         target.statistics.damageTaken += damage;
-        // What a robot does to itself is damage taken, and nothing else.
-        if (owner === target) return;
+        // What a robot does to itself is damage taken, and is credited to nobody.
+        if (owner === target) {
+          target.statistics.damageToSelf += damage;
+          return;
+        }
         owner.statistics.damageDealt += damage;
+        owner.statistics[hit.weapon].damage += damage;
         if (!landed.has(hit.projectile)) owner.statistics[hit.weapon].hit++;
         landed.add(hit.projectile);
         if (target.state.health === 0) owner.statistics.kills++;
@@ -509,7 +528,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         robot.destroyedAt = tick;
         robot.state.speed = 0;
         programs[i]!.dispose();
-        happened.push({ type: "destroyed", robot: i });
+        const { owner, weapon } = robot.lastHit!;
+        happened.push({ type: "destroyed", robot: i, by: owner, weapon });
       }
 
       // The robots still standing are told next tick what happened to them and because of them, in order.
@@ -545,7 +565,10 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     }
 
     const ticks = frames.length - 1;
-    for (const robot of robots) robot.statistics.ticksSurvived = robot.destroyedAt ?? ticks;
+    for (const robot of robots) {
+      robot.statistics.health = robot.state.health;
+      robot.statistics.ticksSurvived = robot.destroyedAt ?? ticks;
+    }
     const places = rankRobots(
       robots.map((robot) => ({
         destroyedAt: robot.destroyedAt,

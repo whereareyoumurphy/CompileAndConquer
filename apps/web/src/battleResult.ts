@@ -1,5 +1,15 @@
-import type { Recording } from "@compile-and-conquer/engine";
+import type { Recording, WeaponStatistics } from "@compile-and-conquer/engine";
 import { TICKS_PER_SECOND } from "./playback.ts";
+
+/** How one of a robot's weapons did, as the details behind its line in the result show it. */
+export interface WeaponDetails {
+  name: string;
+  used: number;
+  /** How many of those hit another robot. */
+  hit: number;
+  /** Damage done to other robots. */
+  damage: string;
+}
 
 /** One robot's line in the result of a battle, in words and figures ready to show. */
 export interface ResultRow {
@@ -13,11 +23,11 @@ export interface ResultRow {
   damageDealt: string;
   damageTaken: string;
   kills: number;
-  /** Shots that hit another robot, out of shots fired. */
-  gun: string;
-  missile: string;
   /** How long it lasted, as minutes and seconds of battle time. */
   survived: string;
+  /** For its details: each weapon in turn, and the health it lost to itself. */
+  weapons: WeaponDetails[];
+  damageToSelf: string;
 }
 
 /** A length of battle time in ticks, as minutes and seconds. */
@@ -32,22 +42,28 @@ const placeText = (place: number) => `${place}${["st", "nd", "rd"][place - 1] ??
 /** An amount of health or damage as it is shown: to one decimal place at most. */
 const points = (amount: number) => String(Math.round(amount * 10) / 10);
 
-/** The ranking of a battle, best first, each robot with its statistics. */
+const weaponDetails = (name: string, { fired, hit, damage }: WeaponStatistics): WeaponDetails => ({
+  name,
+  used: fired,
+  hit,
+  damage: points(damage),
+});
+
+/** The ranking of a battle, best first, each robot with its statistics as the engine counted them. */
 export function resultRows(recording: Recording): ResultRow[] {
-  const last = recording.frames[recording.frames.length - 1]!;
   return recording.result.ranking.map(({ robot, place }) => {
-    const { damageDealt, damageTaken, kills, gun, missile, ticksSurvived } = recording.result.statistics[robot]!;
+    const statistics = recording.result.statistics[robot]!;
     return {
       robot,
       place: placeText(place),
       name: recording.header.robots[robot]!.name,
-      health: points(last.robots[robot]!.health),
-      damageDealt: points(damageDealt),
-      damageTaken: points(damageTaken),
-      kills,
-      gun: `${gun.hit} / ${gun.fired}`,
-      missile: `${missile.hit} / ${missile.fired}`,
-      survived: battleTime(ticksSurvived),
+      health: points(statistics.health),
+      damageDealt: points(statistics.damageDealt),
+      damageTaken: points(statistics.damageTaken),
+      kills: statistics.kills,
+      survived: battleTime(statistics.ticksSurvived),
+      weapons: [weaponDetails("Gun", statistics.gun), weaponDetails("Missiles", statistics.missile)],
+      damageToSelf: points(statistics.damageToSelf),
     };
   });
 }
