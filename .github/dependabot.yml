@@ -13,6 +13,11 @@ updates:
     groups:
       small-updates:
         update-types: [minor, patch]
+    # These describe the Node the project runs on, so their major version moves when Node's does, by
+    # hand: with the README and the version the checks use.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
