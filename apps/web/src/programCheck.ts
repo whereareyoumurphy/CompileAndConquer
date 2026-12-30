@@ -110,18 +110,50 @@ function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refus
 /** What cannot stand at the end of a line with its value on the next: JavaScript would take it to have none. */
 const NEEDS_VALUE_BESIDE: ReadonlySet<TokenType> = new Set([TokenType._return, TokenType._throw, TokenType._yield]);
 /** What carries on the line before it, if that line could go on. After an assertion, TypeScript starts afresh here. */
-const CARRIES_ON: ReadonlySet<TokenType> = new Set([TokenType.parenL, TokenType.bracketL, TokenType.backQuote]);
+const CARRIES_ON: ReadonlySet<TokenType> = new Set([
+  TokenType.parenL,
+  TokenType.bracketL,
+  TokenType.backQuote,
+  TokenType.regexp,
+]);
+/** What a line can end with that could go on. After anything else, such as `=` or a comma, more has to follow. */
+const COULD_GO_ON: ReadonlySet<TokenType> = new Set([
+  TokenType.name,
+  TokenType.num,
+  TokenType.bigint,
+  TokenType.decimal,
+  TokenType.string,
+  TokenType.regexp,
+  TokenType.backQuote,
+  TokenType.parenR,
+  TokenType.bracketR,
+  TokenType.braceR,
+  TokenType.preIncDec,
+  TokenType.postIncDec,
+  TokenType._this,
+  TokenType._super,
+  TokenType._null,
+  TokenType._true,
+  TokenType._false,
+]);
 
-/** Whether these types belong to the call or the function that goes on after them, as in `f<number>(1)` and `f!(1)`. */
-function areWithinCall(types: readonly Token[]): boolean {
+/** Whether these types belong to what goes on after them, as in `f<number>(1)`, `f!(1)` and `<any>(1)`. */
+function belongToNext(types: readonly Token[]): boolean {
   const rest = types[0]!.type === TokenType.nonNullAssertion ? types.slice(1) : types;
   let depth = 0;
-  return rest.every(({ type }, i) => {
+  // Nothing but pairs of angle brackets and what is in them.
+  return rest.every(({ type }) => {
     if (type === TokenType.lessThan) depth++;
     if (type === TokenType.greaterThan) depth--;
-    // Within one pair of angle brackets until the last of them.
-    return depth > 0 || i === rest.length - 1;
+    return depth > 0 || type === TokenType.greaterThan;
   });
+}
+
+/** Whether a statement that Sucrase may drop without counting it as a type begins here: an import, or an export of types. */
+function beginsDroppable(tokens: readonly Token[], at: number): boolean {
+  const next = tokens[at + 1];
+  if (tokens[at]!.type === TokenType._import) return next?.type !== TokenType.parenL && next?.type !== TokenType.dot;
+  return tokens[at]!.type === TokenType._export && next?.contextualKeyword === ContextualKeyword._type;
 }
 
 /** Whether a whole statement is among these types, such as an interface. */
@@ -148,7 +180,15 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
   let kept = "";
   let copied = 0;
   for (let first = 1; first < tokens.length; first++) {
-    if (!tokens[first]!.isType || tokens[first - 1]!.isType) continue;
+    if (!tokens[first]!.isType) {
+      if (beginsDroppable(tokens, first)) {
+        // A statement begins here in any case, so the one before it may as well be ended.
+        kept += `${program.slice(copied, tokens[first]!.start)};`;
+        copied = tokens[first]!.start;
+      }
+      continue;
+    }
+    if (tokens[first - 1]!.isType) continue;
     let after = first;
     while (tokens[after]?.isType) after++;
     const next = tokens[after];
@@ -156,8 +196,12 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
     if (!next || !program.slice(tokens[first - 1]!.end, next.start).includes("\n")) continue;
     const types = tokens.slice(first, after);
 
+    /** Whether a token has the next one beside it, on its own line. */
+    const besideNext = (at: number) => !program.slice(tokens[at]!.end, tokens[at + 1]!.start).includes("\n");
     let cut = first;
-    while (cut > 0 && NEEDS_VALUE_BESIDE.has(tokens[cut - 1]!.type)) cut--;
+    // Only a cast, or the types of a function, can begin a value.
+    if (types[0]!.type === TokenType.lessThan)
+      while (cut > 0 && NEEDS_VALUE_BESIDE.has(tokens[cut - 1]!.type) && besideNext(cut - 1)) cut--;
     if (cut < first) {
       const from = tokens[cut]!.start;
       // The types are to go anyway: only their lines are kept.
@@ -169,10 +213,11 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
       copied = next.start;
       continue;
     }
+    const isSign = next.type === TokenType.plus || next.type === TokenType.minus;
     const startsAfresh =
-      (CARRIES_ON.has(next.type) && !areWithinCall(types)) ||
-      next.type === TokenType.regexp ||
-      ((next.type === TokenType.plus || next.type === TokenType.minus) && haveStatement(types));
+      COULD_GO_ON.has(tokens[first - 1]!.type) &&
+      !belongToNext(types) &&
+      (CARRIES_ON.has(next.type) || (isSign && haveStatement(types)));
     if (startsAfresh) {
       // Two, since Sucrase takes the first to be the end of a type that is declared, and drops it too.
       kept += `${program.slice(copied, next.start)};;`;

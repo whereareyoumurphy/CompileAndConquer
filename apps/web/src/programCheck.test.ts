@@ -184,6 +184,36 @@ describe("a program whose lines end without semicolons", () => {
     ["an annotation and an interface", `let a: number\ninterface B {}\n[2].forEach((n) => log(n))`, [[3, 2]]],
     ["an assertion before a bracket", `let a = 1 as number\n(log(a))`, [[2, 1]]],
     ["an assertion before a list", `let a = 1 satisfies number\n;[2].forEach((n) => log(a, n))`, [[2, 1, 2]]],
+    [
+      "an interface after a bare return",
+      `function f(d: any) {\n  if (d) return\n  interface Q { a: 1 }\n  log("go")\n}\nf(false)`,
+      [[4, "go"]],
+    ],
+    [
+      "a type after a bare yield",
+      `function* f() {\n  yield\n  type A = number\n  log("after")\n}\nf().next()\nlog("first")`,
+      [[7, "first"]],
+    ],
+    [
+      "a cast after yield, below a bare return",
+      `function* f(d: any) {\n  if (d) return\n  yield <any>\n    5\n}\nlog([...f(false)])`,
+      [[6, [5]]],
+    ],
+    [
+      "a cast on the line after a bare return",
+      `function f() {\n  return\n  <any>\n  5\n}\nlog(f())`,
+      [[6, "undefined"]],
+    ],
+    [
+      "an import of types before a bracket",
+      `let a = (x: any) => log("bad")\nimport type { z } from "./y"\n(log("ok"))`,
+      [[3, "ok"]],
+    ],
+    [
+      "an export of types before a bracket",
+      `interface Q {}\nlet a = (x: any) => log("bad")\nexport type { Q }\n(log("ok"))`,
+      [[4, "ok"]],
+    ],
     ["an assertion in a class", `class A {\n  a = 1 as number\n  ["b"] = 2\n}\nlog(new A().a, new A().b)`, [[5, 1, 2]]],
   ])("does what it says, with %s", (_, program, expected) => {
     expect(logged(program)).toEqual(expected);
@@ -194,6 +224,14 @@ describe("a program whose lines end without semicolons", () => {
     ["a call with its own types", `const f = <T,>(x: T) => x\nlog(f<number>\n  (5))`, [[2, 5]]],
     ["a call of something sure to be there", `const f = (x: number) => x\nlog(f!\n  (5))`, [[2, 5]]],
     ["a function's types and what it takes", `function f<T>\n(x: T) { return x }\nlog(f(5))`, [[3, 5]]],
+    ["a double cast that starts a line", `const a =\n  <any><unknown>\n  [1]\nlog(a)`, [[4, [1]]]],
+    ["a cast of a regular expression", `const a =\n  <any>\n  /x/.test("x")\nlog(a)`, [[4, true]]],
+    [
+      "what a function takes after its own type for this",
+      `function f(\n  this: any,\n  [a, b]: number[],\n) { return a + b; }\nlog(f([1, 2]));`,
+      [[5, 3]],
+    ],
+    ["a list after a cast in a call", `const f = (...x: any[]) => x.length\nlog(f(1, <any>\n  [2]))`, [[2, 2]]],
     ["a result's type on a line of its own", `const f = (x: number):\n  number => x\nlog(f(5))`, [[3, 5]]],
   ])("still runs on where it is meant to: %s", (_, program, expected) => {
     expect(logged(program)).toEqual(expected);
