@@ -1,45 +1,70 @@
 diff --git a/dist/parser/tokenizer/state.js b/dist/parser/tokenizer/state.js
-index 359e1b4527c673d417c277c52d254121a58a1ddf..5bcb34a852e1a32048fe8b64316f3f5d9aebb9b1 100644
+index 359e1b4527c673d417c277c52d254121a58a1ddf..882278bf8deacfdccf3ea1a25cc4163b5632b53b 100644
 --- a/dist/parser/tokenizer/state.js
 +++ b/dist/parser/tokenizer/state.js
-@@ -89,6 +89,23 @@ var _types = require('./types');
+@@ -1,6 +1,7 @@
+ "use strict";Object.defineProperty(exports, "__esModule", {value: true});
+ var _keywords = require('./keywords');
+ var _types = require('./types');
++var _base = require('../traverser/base');
+ 
+  class Scope {
+   
+@@ -89,6 +90,8 @@ var _types = require('./types');
    }
  
    restoreFromSnapshot(snapshot) {
-+    // Patched: going back to read something again can double the work for each level of nesting. So
-+    // the characters gone back over are counted, and past a limit the parser gives up. Counted and
-+    // not timed, so that it gives up on the same programs everywhere. Only nesting makes it go back
-+    // to one place more than a few times, so the first 8 are free: a long list never runs out.
-+    const returns = (this.returns.get(snapshot.start) || 0) + 1;
-+    this.returns.set(snapshot.start, returns);
-+    if (returns > 8) {
-+      this.mayReread -= Math.max(0, (this.error ? this.error.pos : this.start) - snapshot.start);
-+      // An error takes about as long to make as 200 characters take to read.
-+      if (this.error) this.mayReread -= 200;
-+    }
-+    if (this.mayReread < 0) {
-+      const error = new Error("Too much to read again");
-+      error.name = "RereadError";
-+      error.pos = snapshot.start;
-+      throw error;
-+    }
++    // Patched: see `countReread`.
++    _base.countReread.call(void 0, this, snapshot.start);
      this.potentialArrowAt = snapshot.potentialArrowAt;
      this.noAnonFunctionType = snapshot.noAnonFunctionType;
      this.inDisallowConditionalTypesContext = snapshot.inDisallowConditionalTypesContext;
 diff --git a/dist/parser/traverser/base.js b/dist/parser/traverser/base.js
-index 85c9c17690032203e0b68a664694533d8d1a12db..2d966d356e505e91ce5c27e3bc77c3cc5477baf0 100644
+index 85c9c17690032203e0b68a664694533d8d1a12db..733c2433811633f92cedcd3370b7d948dc95d671 100644
 --- a/dist/parser/traverser/base.js
 +++ b/dist/parser/traverser/base.js
-@@ -53,6 +53,9 @@ var _charcodes = require('../util/charcodes');
- ) {
+@@ -45,6 +45,33 @@ var _charcodes = require('../util/charcodes');
+   return new Loc(line, column);
+ } exports.locationForIndex = locationForIndex;
+ 
++// Patched: going back to read something again can double the work for each level of nesting. So
++// the characters read again are counted, for as many programs as are read until the next call of
++// `allowRereads`, and past what that allows the parser gives up. Counted and not timed, so that
++// it gives up on the same programs everywhere.
++let mayReread = Infinity;
++let returns = new Map();
++
++ function allowRereads(characters) {
++  mayReread = characters;
++} exports.allowRereads = allowRereads;
++
++ function countReread(state, from) {
++  // Only nesting makes it go back to one place more than a few times, so the first 8 are free:
++  // a long list never runs out.
++  const times = (returns.get(from) || 0) + 1;
++  returns.set(from, times);
++  if (times <= 8) return;
++  mayReread -= Math.max(0, (state.error ? state.error.pos : state.start) - from);
++  // An error takes about as long to make as 200 characters take to read.
++  if (state.error) mayReread -= 200;
++  if (mayReread >= 0) return;
++  const error = new Error("Too much to read again");
++  error.name = "RereadError";
++  error.line = locationForIndex(from).line;
++  throw error;
++} exports.countReread = countReread;
++
+  function initParser(
+   inputCode,
+   isJSXEnabledArg,
+@@ -54,6 +81,7 @@ var _charcodes = require('../util/charcodes');
    exports.input = inputCode;
    exports.state = new (0, _state2.default)();
-+  // Patched: see `restoreFromSnapshot`.
-+  exports.state.mayReread = 1000000 + 20 * inputCode.length;
-+  exports.state.returns = new Map();
    exports.nextContextId = 1;
++  returns = new Map();
    exports.isJSXEnabled = isJSXEnabledArg;
    exports.isTypeScriptEnabled = isTypeScriptEnabledArg;
+   exports.isFlowEnabled = isFlowEnabledArg;
 diff --git a/dist/util/getClassInfo.js b/dist/util/getClassInfo.js
 index 510a77120231bae86953d1d0ed33f547edc4503a..0db18652fa8b67ebf0a5e5957dd2fe9d4bfd25ab 100644
 --- a/dist/util/getClassInfo.js

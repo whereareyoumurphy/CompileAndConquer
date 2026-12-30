@@ -4,6 +4,7 @@ import { parse } from "sucrase/dist/parser/index.js";
 import { IdentifierRole } from "sucrase/dist/parser/tokenizer/index.js";
 import { ContextualKeyword } from "sucrase/dist/parser/tokenizer/keywords.js";
 import { TokenType } from "sucrase/dist/parser/tokenizer/types.js";
+import { allowRereads } from "sucrase/dist/parser/traverser/base.js";
 
 // Decides which programs can fight, for every device and for the sample robots alike: see
 // ADR 0003. Nothing here needs the editor.
@@ -104,11 +105,15 @@ const isOverflow = (error: unknown) =>
   error instanceof RangeError || (error instanceof Error && error.name === "InternalError");
 
 /**
- * Whether an error is Sucrase giving up on a program that it would have to go back over too often,
- * as our patch of it does. Without that, default values inside each other take it twice as long
- * for each level.
+ * How many characters Sucrase may read again in one check, however often the check has it read the
+ * program. Default values inside each other take it twice as long for each level. This is enough
+ * for 15 of them, and takes a desktop computer a fraction of a second.
  */
-const isReread = (error: Error) => error.name === "RereadError";
+const MOST_REREAD = 3_000_000;
+
+/** Whether an error is Sucrase giving up on a program because of that limit, as our patch has it do. */
+const isReread = (error: unknown): error is Error & { line: number } =>
+  error instanceof Error && error.name === "RereadError";
 
 /** Refuses a program that overflowed Sucrase, with the first line that is too deep for it. */
 function refuseOverflow(program: string): Refusal {
@@ -140,7 +145,6 @@ function parseError(program: string): (Error & { pos?: number }) | null {
  * read by itself, for as long as that shows a mistake further in.
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
-  if (isReread(thrown)) return { message: NESTED_TOO_DEEPLY, line: lineAt(program, thrown.pos!) };
   /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
   const furtherIn = (from: number) => {
     const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
@@ -150,7 +154,7 @@ function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refus
       const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
       const inner = readTo();
       // If all that comes before the mistake can be read, the body ended there and is sound.
-      if (inner?.pos !== undefined && !isReread(inner) && readTo(inner.pos)) return inner;
+      if (inner?.pos !== undefined && readTo(inner.pos)) return inner;
     }
     return null;
   };
@@ -281,7 +285,7 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
   return kept + program.slice(copied);
 }
 
-/** Takes the types out of a program, unless it has barred syntax, is nested too deeply or cannot be converted. Throws if Sucrase overflows. */
+/** Takes the types out of a program, unless it has barred syntax, is nested too deeply or cannot be converted. Throws if Sucrase overflows or gives up. */
 function convertProgram(program: string): Verdict {
   try {
     const tokens = tokensOf(program);
@@ -297,7 +301,7 @@ function convertProgram(program: string): Verdict {
     // Sucrase keeps every line where it was.
     return { converted: { javascript: code, lines: code.split("\n").map((_, i) => i + 1) }, refusal: null };
   } catch (error) {
-    if (isOverflow(error)) throw error;
+    if (isOverflow(error) || isReread(error)) throw error;
     return { converted: null, refusal: whyUnreadable(program, error as Error) };
   }
 }
@@ -407,9 +411,7 @@ function findWaiting(javascript: string): Refusal | null {
   try {
     read = parse(javascript, false, false, false);
   } catch (error) {
-    if (isOverflow(error)) throw error;
-    // Sucrase can go back over JavaScript more often than over the same with its types.
-    if (isReread(error as Error)) return whyUnreadable(javascript, error as Error);
+    if (isOverflow(error) || isReread(error)) throw error;
     // Sucrase cannot read every use of `await` as a name, even in what it wrote itself. The sandbox can.
     return null;
   }
@@ -433,7 +435,7 @@ function firstImport(javascript: string): number | null {
   return from ? lineAt(javascript, from.start) : null;
 }
 
-/** Checks a program as `checkProgram` does, but throws if Sucrase overflows. */
+/** Checks a program as `checkProgram` does, but throws if Sucrase overflows or gives up. */
 function judge(sandbox: Sandbox, program: string): Verdict {
   const verdict = convertProgram(program);
   if (!verdict.converted) return verdict;
@@ -452,9 +454,12 @@ function judge(sandbox: Sandbox, program: string): Verdict {
  * has the last word, since Sucrase lets through mistakes that the sandbox cannot read.
  */
 export function checkProgram(sandbox: Sandbox, program: string): Verdict {
+  allowRereads(MOST_REREAD);
   try {
     return judge(sandbox, program);
   } catch (error) {
+    // No line is moved in converting a program, so this is its line in either.
+    if (isReread(error)) return { converted: null, refusal: { message: NESTED_TOO_DEEPLY, line: error.line } };
     if (!isOverflow(error)) throw error;
     return { converted: null, refusal: refuseOverflow(program) };
   }

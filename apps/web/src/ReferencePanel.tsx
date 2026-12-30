@@ -163,7 +163,8 @@ export function ReferencePanel() {
               syntax error keeps a program out of a battle; a type problem is only a warning. Three things TypeScript
               has are not accepted: <code>namespace</code>, <code>import x = ...</code> and <code>export = ...</code>.
               Nor are <code>async</code> functions and <code>await</code>, since nothing here needs waiting for. More
-              than 100 brackets inside each other are too many.
+              than 100 brackets inside each other are too many, and so are more than about 15 default values of arrow
+              functions.
             </p>
             <p>The starter program, which every new robot begins with:</p>
             <pre className={styles.example}>{starterProgram}</pre>
