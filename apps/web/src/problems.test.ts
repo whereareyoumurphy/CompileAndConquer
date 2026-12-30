@@ -36,6 +36,20 @@ describe("the problems listed under the editor", () => {
 });
 
 describe("why a program cannot fight", () => {
+  it("is the error to fix, not something above it that only TypeScript minds", () => {
+    const problems = programProblems(
+      `const f = (a?: number = 1) => a;\nnamespace A {}`,
+      [{ start: 11, length: 1, messageText: "Parameter cannot have question mark and initializer." }],
+      [],
+      { refusal: { message: "A program cannot use `namespace`.", line: 2 } },
+    );
+    expect(problems.map(({ kind, line }) => [kind, line])).toEqual([
+      ["type", 1],
+      ["syntax", 2],
+    ]);
+    expect(runRefusal(problems)).toBe("Fix the error on line 2 before running.");
+  });
+
   const source = `let look = 0;\n  let look = 1;\nonTick(() => {});`;
 
   it("is listed as a syntax error on the whole of its line, with the reason", () => {
@@ -105,12 +119,12 @@ describe("whether a program may be run", () => {
   });
 
   it("is refused for a syntax error, saying which line to fix", () => {
-    expect(runRefusal([at("syntax", 3)])).toBe("Fix the syntax error on line 3 before running.");
+    expect(runRefusal([at("syntax", 3)])).toBe("Fix the error on line 3 before running.");
   });
 
   it("names the first line to fix when there are several syntax errors", () => {
     expect(runRefusal([at("type", 1), at("syntax", 4), at("syntax", 9)])).toBe(
-      "Fix the syntax error on line 4 before running.",
+      "Fix the error on line 4 before running.",
     );
   });
 

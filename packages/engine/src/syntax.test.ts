@@ -35,6 +35,7 @@ describe("asking whether a program can be read, without running it", () => {
   it.each([
     `export const speed = 4;\nonTick(() => { setSpeed(speed); });`,
     `import { speed } from "./speeds";\nonTick(() => { setSpeed(speed); });`,
+    `export default function drive() {}\nonTick(() => { setSpeed(4); });`,
     `let look = 0;\nlet look = 1;`,
     `return;`,
     `onTick(() => { setSpeed(4); });`,

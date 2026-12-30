@@ -90,8 +90,10 @@ describe("a program that TypeScript calls a syntax error but that can fight", ()
     expect(problems.map(({ kind, line }) => ({ kind, line }))).toEqual([{ kind: "type", line: 1 }]);
     expect(converted).not.toBeNull();
   });
+});
 
-  it("is not said of a program that exports something, which the sandbox runs", async () => {
+describe("a program that exports something", () => {
+  it("has no problems and is converted, since the sandbox runs it", async () => {
     const { problems, converted } = await examine(`export const speed = 4;\nonTick(() => { setSpeed(speed); });`);
     expect(problems).toEqual([]);
     expect(converted).not.toBeNull();

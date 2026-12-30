@@ -19,6 +19,11 @@ export type Verdict = { converted: ConvertedProgram; refusal: null } | { convert
 
 type Token = ReturnType<typeof parse>["tokens"][number];
 
+/** A program's tokens as Sucrase reads them: as TypeScript, and neither JSX nor Flow. */
+const tokensOf = (program: string): readonly Token[] => parse(program, false, true, false).tokens;
+
+const lineAt = (program: string, offset: number) => program.slice(0, offset).split("\n").length;
+
 /** What a program is told when it uses syntax that Sucrase drops without a word or gets wrong. */
 const BARRED = {
   namespace: "A program cannot use `namespace`. Take what is in it out of it.",
@@ -47,11 +52,9 @@ function declaresNamespace(tokens: readonly Token[], at: number): boolean {
 }
 
 /**
- * The first barred syntax in a program. It is looked for in the program's tokens as Sucrase
- * reads them, so the same words in text, in a comment or as a name are not mistaken for it.
+ * The first barred syntax in a program. It is looked for in the program's tokens, so the same words in text, in a comment or as a name are not mistaken for it.
  */
-function findBarred(program: string): Refusal | null {
-  const { tokens } = parse(program, false, true, false);
+function findBarred(program: string, tokens: readonly Token[]): Refusal | null {
   for (const [at, { type, start }] of tokens.entries()) {
     let message: string | undefined;
     if (type === TokenType._import) {
@@ -67,12 +70,10 @@ function findBarred(program: string): Refusal | null {
   return null;
 }
 
-const lineAt = (program: string, offset: number) => program.slice(0, offset).split("\n").length;
-
 /** What Sucrase throws at a program it cannot read, with where that is, or null if it can read it. */
 function parseError(program: string): (Error & { pos?: number }) | null {
   try {
-    parse(program, false, true, false);
+    tokensOf(program);
     return null;
   } catch (error) {
     return error as Error & { pos?: number };
@@ -82,33 +83,112 @@ function parseError(program: string): (Error & { pos?: number }) | null {
 /**
  * Why Sucrase could not convert a program. When a mistake is inside an arrow function with
  * its parameters in brackets, Sucrase gives up on the function as a whole and blames its
- * arrow, or the type of its result, which could be far above. So what follows the arrow is
+ * arrow, or its types, which could be far above. So what follows the arrow is
  * read by itself, for as long as that shows a mistake further in.
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
+  /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
+  const furtherIn = (from: number) => {
+    const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
+    for (const arrow of line.matchAll(/=>/g)) {
+      const body = from + arrow.index + 2;
+      // Everything before the body becomes spaces, so that places in it stay what they were.
+      const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
+      const inner = readTo();
+      // If all that comes before the mistake can be read, the body ended there and is sound.
+      if (inner?.pos !== undefined && readTo(inner.pos)) return inner;
+    }
+    return null;
+  };
   let error = thrown;
-  while (error.pos !== undefined) {
-    const blamed = /^(?::[^;=\n]*)?=>/.exec(program.slice(error.pos));
-    if (!blamed) break;
-    const body = error.pos + blamed[0].length;
-    // Everything before the body becomes spaces, so that places in it stay what they were.
-    const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
-    const inner = readTo();
-    // If all that comes before the mistake can be read, the body ended there and is sound.
-    if (inner?.pos === undefined || !readTo(inner.pos)) break;
-    error = inner;
-  }
+  for (let inner: typeof error | null = error; inner?.pos !== undefined; inner = furtherIn(inner.pos)) error = inner;
   // Sucrase puts the place at the end of the message as well.
   const message = `SyntaxError: ${error.message.replace(/ \(\d+:\d+\)$/, "")}`;
   return { message, line: error.pos === undefined ? null : lineAt(program, error.pos) };
 }
 
+/** What cannot stand at the end of a line with its value on the next: JavaScript would take it to have none. */
+const NEEDS_VALUE_BESIDE: ReadonlySet<TokenType> = new Set([TokenType._return, TokenType._throw, TokenType._yield]);
+/** What carries on the line before it, if that line could go on. After an assertion, TypeScript starts afresh here. */
+const CARRIES_ON: ReadonlySet<TokenType> = new Set([TokenType.parenL, TokenType.bracketL, TokenType.backQuote]);
+
+/** Whether these types belong to the call or the function that goes on after them, as in `f<number>(1)` and `f!(1)`. */
+function areWithinCall(types: readonly Token[]): boolean {
+  const rest = types[0]!.type === TokenType.nonNullAssertion ? types.slice(1) : types;
+  let depth = 0;
+  return rest.every(({ type }, i) => {
+    if (type === TokenType.lessThan) depth++;
+    if (type === TokenType.greaterThan) depth--;
+    // Within one pair of angle brackets until the last of them.
+    return depth > 0 || i === rest.length - 1;
+  });
+}
+
+/** Whether a whole statement is among these types, such as an interface. */
+function haveStatement(types: readonly Token[]): boolean {
+  let depth = 0;
+  return types.some(({ type, contextualKeyword }, i) => {
+    if (type === TokenType.braceL) depth++;
+    if (type === TokenType.braceR) depth--;
+    if (depth > 0) return false;
+    const named =
+      contextualKeyword === ContextualKeyword._interface || contextualKeyword === ContextualKeyword._type
+        ? types[i + 1]?.type === TokenType.name
+        : false;
+    return named || type === TokenType._declare;
+  });
+}
+
+/**
+ * Prepares a program for its types to be taken out. Where a line ends without a semicolon, a
+ * type can be all that keeps two statements apart, or a `return` and its value together. So a
+ * semicolon is put where the types end, or the `return` where its value is. No line is moved.
+ */
+function keepStatements(program: string, tokens: readonly Token[]): string {
+  let kept = "";
+  let copied = 0;
+  for (let first = 1; first < tokens.length; first++) {
+    if (!tokens[first]!.isType || tokens[first - 1]!.isType) continue;
+    let after = first;
+    while (tokens[after]?.isType) after++;
+    const next = tokens[after];
+    // Only a line break that the types stood beside can come to mean something else.
+    if (!next || !program.slice(tokens[first - 1]!.end, next.start).includes("\n")) continue;
+    const types = tokens.slice(first, after);
+
+    let cut = first;
+    while (cut > 0 && NEEDS_VALUE_BESIDE.has(tokens[cut - 1]!.type)) cut--;
+    if (cut < first) {
+      const from = tokens[cut]!.start;
+      // The types are to go anyway: only their lines are kept.
+      kept += program.slice(copied, from) + program.slice(from, next.start).replaceAll(/[^\n]/g, " ");
+      kept += tokens
+        .slice(cut, first)
+        .map(({ start, end }) => `${program.slice(start, end)} `)
+        .join("");
+      copied = next.start;
+      continue;
+    }
+    const startsAfresh =
+      (CARRIES_ON.has(next.type) && !areWithinCall(types)) ||
+      next.type === TokenType.regexp ||
+      ((next.type === TokenType.plus || next.type === TokenType.minus) && haveStatement(types));
+    if (startsAfresh) {
+      // Two, since Sucrase takes the first to be the end of a type that is declared, and drops it too.
+      kept += `${program.slice(copied, next.start)};;`;
+      copied = next.start;
+    }
+  }
+  return kept + program.slice(copied);
+}
+
 /** Takes the types out of a program, unless it has barred syntax or cannot be converted. */
-export function convertProgram(program: string): Verdict {
+function convertProgram(program: string): Verdict {
   try {
-    const barred = findBarred(program);
+    const tokens = tokensOf(program);
+    const barred = findBarred(program, tokens);
     if (barred) return { converted: null, refusal: barred };
-    const { code } = transform(program, {
+    const { code } = transform(keepStatements(program, tokens), {
       transforms: ["typescript"],
       // The sandbox runs modern JavaScript as it stands.
       disableESTransforms: true,
@@ -122,7 +202,7 @@ export function convertProgram(program: string): Verdict {
 
 /** The line of the first import, or null for none. There is nothing a program could import. */
 function firstImport(javascript: string): number | null {
-  const { tokens } = parse(javascript, false, true, false);
+  const tokens = tokensOf(javascript);
   const from = tokens.find(
     ({ type }, at) =>
       type === TokenType.string &&

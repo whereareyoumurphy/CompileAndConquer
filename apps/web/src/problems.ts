@@ -45,7 +45,8 @@ const UNAVAILABLE: Record<string, string> = {
 /**
  * The problems with a program, in the order they come in it, from what TypeScript's worker
  * reports of it and why it cannot fight, if it cannot. TypeScript's syntactic diagnostics are
- * then syntax errors, but only type problems in a program that can fight in spite of them.
+ * then syntax errors, but only type problems in a program that can fight in spite of them, or
+ * on a line above the one that keeps it out: the program was read past those.
  */
 export function programProblems(
   source: string,
@@ -77,7 +78,11 @@ export function programProblems(
     };
   };
   const found = [
-    ...syntactic.map((d) => problem(refusal ? "syntax" : "type", d)),
+    ...syntactic.map((d) => {
+      const listed = problem("syntax", d);
+      const bars = refusal && listed.problem.line >= (refusal.line ?? 1);
+      return bars ? listed : problem("type", d);
+    }),
     ...semantic.map((d) => problem("type", d)),
   ];
   for (const use of unavailable) {
@@ -104,7 +109,7 @@ export function programProblems(
  */
 export function runRefusal(problems: readonly Problem[]): string | null {
   const first = problems.find((problem) => problem.kind === "syntax");
-  return first ? `Fix the syntax error on line ${first.line} before running.` : null;
+  return first ? `Fix the error on line ${first.line} before running.` : null;
 }
 
 /** What the player is told of a robot whose program, not the one in the editor, cannot fight. */

@@ -173,7 +173,10 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
           asModule.value.dispose();
           return null;
         }
-        return asModule.error.consume((error) => describeThrown(context, error));
+        // QuickJS also reports a failure, without an error, for a default export of a function it can read.
+        return asModule.error.consume((error) =>
+          context.typeof(error) === "undefined" ? null : describeThrown(context, error),
+        );
       }
       return problem;
     } finally {

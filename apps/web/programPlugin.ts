@@ -1,5 +1,6 @@
+import { loadSandbox, type Sandbox } from "@compile-and-conquer/engine";
 import type { Plugin } from "vite";
-import { convertProgram } from "./src/programCheck.ts";
+import { checkProgram } from "./src/programCheck.ts";
 
 const QUERY = "?program";
 
@@ -9,15 +10,16 @@ const QUERY = "?program";
  * is to run.
  */
 export function programs(): Plugin {
+  let sandbox: Promise<Sandbox> | undefined;
   return {
     name: "compile-and-conquer:programs",
     // Before Vite's own handling of TypeScript, so that what arrives here is the program as written.
     enforce: "pre",
-    transform(source, id) {
+    async transform(source, id) {
       if (!id.endsWith(QUERY)) return null;
       // Line endings as the editor keeps them, whatever the checkout made of them.
       const program = source.replaceAll("\r\n", "\n");
-      const { converted, refusal } = convertProgram(program);
+      const { converted, refusal } = checkProgram(await (sandbox ??= loadSandbox()), program);
       if (refusal) this.error(`${id}: line ${refusal.line}: ${refusal.message}`);
       return { code: `export default ${JSON.stringify({ program, converted })};`, map: null };
     },

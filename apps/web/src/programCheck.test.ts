@@ -86,6 +86,14 @@ describe("a program that cannot fight", () => {
     expect(check(program).refusal!.line).toBe(line);
   });
 
+  it.each([
+    ["with a result of several parts", `const f = (x: number): { a: 1; b: 2 } => {\n  log(1);\n  log(1 2);\n};`, 3],
+    ["whose result is a function", `const f = (x: number): (() => void) => {\n  log(1);\n  log(1 2);\n};`, 3],
+    ["with a type of its own", `const f = <T,>(x: T) => {\n  log(1);\n  log(1 2);\n};`, 3],
+  ])("is told the line the mistake is on in a function %s", (_, program, line) => {
+    expect(check(program).refusal!.line).toBe(line);
+  });
+
   it("is told the line once, not again in the message by the converter's own count", () => {
     expect(check("setSpeed(3;").refusal!.message).toBe('SyntaxError: Unexpected token, expected ","');
   });
@@ -146,5 +154,54 @@ describe("a program that can fight", () => {
 
   it("is not run to find that out", () => {
     expect(check("while (true) {}").refusal).toBeNull();
+  });
+});
+
+/** What a program logs while it is set up, or the note on why that failed. */
+function logged(program: string) {
+  const { converted, refusal } = check(program);
+  if (refusal) return refusal;
+  const robots = [{ name: "Typed", program, converted }];
+  const { log } = runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, sandbox).private[0]!;
+  return log.map((entry) => ("note" in entry ? entry.message : [entry.line, ...entry.values]));
+}
+
+describe("a program whose lines end without semicolons", () => {
+  // Without the types, JavaScript would end a statement too early, or run two into one.
+  it.each([
+    ["a cast after return", `function f() {\n  return <any>\n    5\n}\nlog(f())`, [[5, 5]]],
+    ["a generic function after return", `const f = () => {\n  return <T,\n  >(x: T) => x\n}\nlog(f()(5))`, [[5, 5]]],
+    ["a cast after yield", `function* f() {\n  yield <any>\n    5\n}\nlog([...f()])`, [[5, [5]]]],
+    ["a cast after yield after return", `function* f() {\n  return yield <any>\n 5\n}\nlog([...f()])`, [[5, [5]]]],
+    ["an interface before a list", `let a = 1\ninterface B { c: 1 }\n[2].forEach((n) => log(a, n))`, [[3, 1, 2]]],
+    ["a type before a bracket", `let a = 1\ntype B = number\n(log(a))`, [[3, 1]]],
+    ["a type before a sign", `let a = 1, c = 5\ntype B = number\n-c\nlog(a)`, [[4, 1]]],
+    [
+      "a declaration before a regular expression",
+      `let a = 1\ndeclare const b: number\n/x/g.test("x")\nlog(a)`,
+      [[4, 1]],
+    ],
+    ["an annotation and an interface", `let a: number\ninterface B {}\n[2].forEach((n) => log(n))`, [[3, 2]]],
+    ["an assertion before a bracket", `let a = 1 as number\n(log(a))`, [[2, 1]]],
+    ["an assertion before a list", `let a = 1 satisfies number\n;[2].forEach((n) => log(a, n))`, [[2, 1, 2]]],
+    ["an assertion in a class", `class A {\n  a = 1 as number\n  ["b"] = 2\n}\nlog(new A().a, new A().b)`, [[5, 1, 2]]],
+  ])("does what it says, with %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+
+  it.each([
+    ["a sum after an assertion", `let a = 1 as number\n  + 2\nlog(a)`, [[3, 3]]],
+    ["a call with its own types", `const f = <T,>(x: T) => x\nlog(f<number>\n  (5))`, [[2, 5]]],
+    ["a call of something sure to be there", `const f = (x: number) => x\nlog(f!\n  (5))`, [[2, 5]]],
+    ["a function's types and what it takes", `function f<T>\n(x: T) { return x }\nlog(f(5))`, [[3, 5]]],
+    ["a result's type on a line of its own", `const f = (x: number):\n  number => x\nlog(f(5))`, [[3, 5]]],
+  ])("still runs on where it is meant to: %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+});
+
+describe("a program that exports a function as its default", () => {
+  it("can fight", () => {
+    expect(logged(`export default function f() {}\nlog(1)`)).toEqual([[2, 1]]);
   });
 });
