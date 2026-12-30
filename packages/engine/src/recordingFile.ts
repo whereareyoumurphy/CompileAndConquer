@@ -57,7 +57,12 @@ export function readRecording(text: string): RecordingRead {
     return refuse(DAMAGED_RECORDING);
   if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height")))
     return refuse(DAMAGED_RECORDING);
-  if (!isObject(header.ruleset) || !areNumbers(header, "seed", "timeLimit")) return refuse(DAMAGED_RECORDING);
+  if (
+    !isObject(header.ruleset) ||
+    !areNumbers(header.ruleset, "startHealth") ||
+    !areNumbers(header, "seed", "timeLimit")
+  )
+    return refuse(DAMAGED_RECORDING);
   if (!isList(robots) || robots.length === 0) return refuse(DAMAGED_RECORDING);
   if (
     !robots.every(
@@ -92,10 +97,10 @@ export function readRecording(text: string): RecordingRead {
         isObject(happening) &&
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
-        // A hit is told of by who fired and what it cost, so it must say both.
-        (happening.type !== "hit" || (isRobot(happening.by) && areNumbers(happening, "damage"))) &&
-        // And a robot destroyed is told of by who did it and with what.
-        (happening.type !== "destroyed" || (isRobot(happening.by) && typeof happening.weapon === "string")),
+        // A hit, and a robot destroyed, are told of by who did it and with what; a hit also by what it cost.
+        ((happening.type !== "hit" && happening.type !== "destroyed") ||
+          (isRobot(happening.by) && typeof happening.weapon === "string")) &&
+        (happening.type !== "hit" || areNumbers(happening, "damage")),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED_RECORDING);
 

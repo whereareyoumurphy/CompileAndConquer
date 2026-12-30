@@ -143,6 +143,12 @@ describe("a file that is not a recording this game can play", () => {
           y: 2,
         }),
     ],
+    [
+      "a hit that does not say with what",
+      (c: any) =>
+        c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 }),
+    ],
+    ["a ruleset without the health robots start with", (c: any) => delete c.header.ruleset.startHealth],
     ["a ranking that leaves a robot out", (c: any) => c.result.ranking.pop()],
     ["statistics that leave a figure out", (c: any) => delete c.result.statistics[1].kills],
     ["statistics without the health a robot ended with", (c: any) => delete c.result.statistics[1].health],
