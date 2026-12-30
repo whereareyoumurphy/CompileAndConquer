@@ -246,11 +246,11 @@ function convertProgram(program: string): Verdict {
   }
 }
 
-/** What a program is told when it would have to wait before it is set up. */
-const AWAIT_OUTSIDE =
-  "A program cannot use `await` outside a function. Nothing would carry it on, so its robot would sit idle.";
+/** What a program is told when it would have to wait. The engine never carries on what waits. */
+const cannotWait = (word: "async" | "await") =>
+  `A program cannot use \`${word}\`. Nothing in the robot API needs waiting for: every function answers at once.`;
 
-/** What comes before `await` when it is only a name: `a.await`, `a?.await`, `#await`. */
+/** What comes before a word that is only a name: `a.await`, `a?.await`, `#await`. */
 const BEFORE_NAME: ReadonlySet<TokenType> = new Set([TokenType.dot, TokenType.questionDot, TokenType.hash]);
 
 /** The roles of a word that gives something its name, after which the word stands for that. */
@@ -263,20 +263,53 @@ const DECLARES: ReadonlySet<IdentifierRole> = new Set([
   IdentifierRole.ObjectShorthandBlockScopedDeclaration,
 ]);
 
-/**
- * The line of the first `await` outside any function, or null for none. It is looked for in
- * the converted program, where no types are left to have the word in them.
- */
-function awaitOutside(javascript: string): number | null {
-  if (!javascript.includes("await")) return null;
-  let read: ReturnType<typeof parse>;
-  try {
-    read = parse(javascript, false, false, false);
-  } catch {
-    // Sucrase cannot read every use of `await` as a name, even in what it wrote itself. The sandbox can.
-    return null;
-  }
-  const { tokens, scopes } = read;
+/** Whether the word at this place names a field, or what is exported under it, as in `export { a as await }`. */
+function isNamed(tokens: readonly Token[], at: number): boolean {
+  const before = tokens[at - 1];
+  if (!before) return false;
+  // Something called `as` has a role.
+  const isExported = before.contextualKeyword === ContextualKeyword._as && before.identifierRole == null;
+  return BEFORE_NAME.has(before.type) || isExported;
+}
+
+/** What follows `async` when it is only a name that Sucrase gives no role: a field, a method or a label. */
+const AFTER_NAME: ReadonlySet<TokenType> = new Set([
+  TokenType.parenL,
+  TokenType.colon,
+  TokenType.comma,
+  TokenType.semi,
+  TokenType.braceR,
+  TokenType.eof,
+]);
+
+/** The place of the bracket that closes the one at this place. */
+function closing(tokens: readonly Token[], open: number): number {
+  let depth = 0;
+  return tokens.findIndex(({ type }, at) => {
+    if (at < open) return false;
+    if (type === TokenType.parenL) depth++;
+    if (type === TokenType.parenR) depth--;
+    return depth === 0;
+  });
+}
+
+/** Whether the word at this place makes a function async, where it may instead be a mere name. */
+function makesAsync(javascript: string, tokens: readonly Token[], at: number): boolean {
+  const { type, contextualKeyword, identifierRole, end } = tokens[at]!;
+  // So Sucrase marks it before a method of a class.
+  if (type === TokenType._async) return true;
+  if (type !== TokenType.name || contextualKeyword !== ContextualKeyword._async) return false;
+  const next = tokens[at + 1];
+  // On a line before the function it would be a name.
+  if (!next || javascript.slice(end, next.start).includes("\n")) return false;
+  // Before parameters in brackets, Sucrase takes it for the name of something that is called.
+  if (identifierRole === IdentifierRole.Access)
+    return next.type === TokenType.parenL && tokens[closing(tokens, at + 1) + 1]?.type === TokenType.arrow;
+  return identifierRole == null && !isNamed(tokens, at) && !AFTER_NAME.has(next.type);
+}
+
+/** The place of the first `await` outside any function, or undefined for none. */
+function awaitOutside({ tokens, scopes }: ReturnType<typeof parse>): number | undefined {
   const awaits = [...tokens.entries()].filter(
     ([, { type, contextualKeyword }]) => type === TokenType.name && contextualKeyword === ContextualKeyword._await,
   );
@@ -287,17 +320,32 @@ function awaitOutside(javascript: string): number | null {
   const notInFunction = awaits.filter(([at]) => !inFunction(at));
   // A program may have something of its own called `await`. The sandbox then takes the word for its name.
   if (notInFunction.some(([, { identifierRole }]) => identifierRole != null && DECLARES.has(identifierRole)))
+    return undefined;
+  // Sucrase gives a role to most names, and none to an `await` that waits.
+  return notInFunction.find(([at, { identifierRole }]) => identifierRole == null && !isNamed(tokens, at))?.[0];
+}
+
+/**
+ * Refuses a program that would wait: one with an async function, or an `await` outside any
+ * function. In a function that is not async, the sandbox does not take `await` for waiting.
+ * They are looked for in the converted program, where no types are left to have the words in them.
+ */
+function findWaiting(javascript: string): Refusal | null {
+  if (!/async|await/.test(javascript)) return null;
+  let read: ReturnType<typeof parse>;
+  try {
+    read = parse(javascript, false, false, false);
+  } catch {
+    // Sucrase cannot read every use of `await` as a name, even in what it wrote itself. The sandbox can.
     return null;
-  const first = notInFunction.find(([at, { identifierRole }]) => {
-    // Sucrase gives a role to most names, and none to an `await` that waits.
-    if (identifierRole != null) return false;
-    const before = tokens[at - 1];
-    if (!before) return true;
-    // As in `export { a as await }`. Something called `as` has a role.
-    const isExported = before.contextualKeyword === ContextualKeyword._as && before.identifierRole == null;
-    return !BEFORE_NAME.has(before.type) && !isExported;
-  });
-  return first ? lineAt(javascript, first[1].start) : null;
+  }
+  const { tokens } = read;
+  const asyncAt = tokens.findIndex((_, at) => makesAsync(javascript, tokens, at));
+  const awaitAt = awaitOutside(read) ?? -1;
+  if (asyncAt < 0 && awaitAt < 0) return null;
+  const awaitFirst = asyncAt < 0 || (awaitAt >= 0 && awaitAt < asyncAt);
+  const first = tokens[awaitFirst ? awaitAt : asyncAt]!;
+  return { message: cannotWait(awaitFirst ? "await" : "async"), line: lineAt(javascript, first.start) };
 }
 
 /** The line of the first import, or null for none. There is nothing a program could import. */
@@ -319,8 +367,8 @@ export function checkProgram(sandbox: Sandbox, program: string): Verdict {
   const verdict = convertProgram(program);
   if (!verdict.converted) return verdict;
   // The sandbox would let some of these through, and say of the others only that it expected something else.
-  const awaitLine = awaitOutside(verdict.converted.javascript);
-  if (awaitLine !== null) return { converted: null, refusal: { message: AWAIT_OUTSIDE, line: awaitLine } };
+  const waiting = findWaiting(verdict.converted.javascript);
+  if (waiting) return { converted: null, refusal: waiting };
   const unreadable = findSyntaxError(sandbox, verdict.converted.javascript);
   if (!unreadable) return verdict;
   // The sandbox gives no line for something that could not be imported.
