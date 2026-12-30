@@ -18,6 +18,8 @@ interface Advisory {
 interface Exception {
   /** GitHub's name for it: GHSA-xxxx-xxxx-xxxx. */
   advisory: string;
+  /** The ways in that the reason is about, as the audit gives them: apps__web>monaco-editor>dompurify. */
+  comesInBy: string[];
   /** Why it does no harm here. */
   reason: string;
   /** The last day the exception holds, as 2027-03-31. */
@@ -42,17 +44,21 @@ const isException = (value: unknown): value is Exception =>
   isRecord(value) &&
   typeof value.advisory === "string" &&
   value.advisory.startsWith("GHSA-") &&
+  Array.isArray(value.comesInBy) &&
+  value.comesInBy.length > 0 &&
+  value.comesInBy.every((path) => typeof path === "string") &&
   typeof value.reason === "string" &&
   value.reason.trim() !== "" &&
   isDay(value.expires);
 
-const described = ({ severity, module_name, title, url, findings }: Advisory) =>
-  `${severity}: ${module_name}. ${title}\n  comes in by ${findings.flatMap(({ paths }) => paths).join(", ")}\n  ${url}`;
+const described = ({ severity, module_name, title, url }: Advisory, paths: string[]) =>
+  `${severity}: ${module_name}. ${title}\n  comes in by ${paths.join(", ") || "a way not given"}\n  ${url}`;
 
 /**
- * Judges what `pnpm audit --json` reported. A vulnerability that is high, critical
- * or of unknown severity is a failure unless it is excepted. So is an exception that is out of date or lacks something, and an
- * audit that could not be made: none of them may pass for a clean one. `today` is written as 2026-12-30.
+ * Judges what `pnpm audit --json` reported. A vulnerability that is high, critical or of
+ * unknown severity is a failure unless every way it comes in is excepted. So is an exception
+ * that is out of date or lacks something, and an audit that could not be made: none of them
+ * may pass for a clean one. `today` is written as 2026-12-30.
  */
 export function judgeAudit(report: unknown, exceptions: readonly unknown[], today: string): Verdict {
   const failures: string[] = [];
@@ -62,7 +68,7 @@ export function judgeAudit(report: unknown, exceptions: readonly unknown[], toda
   for (const exception of exceptions) {
     if (!isException(exception)) {
       failures.push(
-        `An exception needs an advisory, a reason and a day it expires, as 2027-03-31: ${JSON.stringify(exception)}`,
+        `An exception needs an advisory, the ways it comes in, a reason and a day it expires, as 2027-03-31: ${JSON.stringify(exception)}`,
       );
       continue;
     }
@@ -84,10 +90,18 @@ export function judgeAudit(report: unknown, exceptions: readonly unknown[], toda
   const advisories = Object.values(report.advisories as Record<string, Advisory>);
   for (const advisory of advisories) {
     const exception = excepted.get(advisory.github_advisory_id);
-    if (exception) {
-      notes.push(`Excepted until ${exception.expires}: ${described(advisory)}\n  ${exception.reason}`);
-    } else if (HARMLESS.includes(advisory.severity)) notes.push(described(advisory));
-    else failures.push(described(advisory));
+    const paths = advisory.findings.flatMap((finding) => finding.paths);
+    const covered = paths.filter((path) => exception?.comesInBy.includes(path));
+    if (exception && covered.length > 0) {
+      notes.push(`Excepted until ${exception.expires}: ${described(advisory, covered)}\n  ${exception.reason}`);
+      if (covered.length === paths.length) continue;
+    }
+    const rest = described(
+      advisory,
+      paths.filter((path) => !covered.includes(path)),
+    );
+    if (HARMLESS.includes(advisory.severity)) notes.push(rest);
+    else failures.push(rest);
   }
   const reported = new Set(advisories.map((advisory) => advisory.github_advisory_id));
   for (const advisory of excepted.keys()) {

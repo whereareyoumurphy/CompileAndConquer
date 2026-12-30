@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ignoredByPnpm, judgeAudit } from "./audit.ts";
 
 /** What `pnpm audit --json` reports, cut down to one advisory of the given severity. */
-const reportOf = (severity: string, advisory = "GHSA-aaaa-bbbb-cccc") => ({
+const reportOf = (severity: string, advisory = "GHSA-aaaa-bbbb-cccc", paths = ["apps__web>editor>leftpad"]) => ({
   advisories: {
     "1": {
       github_advisory_id: advisory,
@@ -10,13 +10,14 @@ const reportOf = (severity: string, advisory = "GHSA-aaaa-bbbb-cccc") => ({
       severity,
       title: "Pads on the right",
       url: `https://github.com/advisories/${advisory}`,
-      findings: [{ version: "1.0.0", paths: ["apps__web>editor>leftpad"] }],
+      findings: [{ version: "1.0.0", paths }],
     },
   },
 });
 const NOTHING = { advisories: {} };
 const exception = {
   advisory: "GHSA-aaaa-bbbb-cccc",
+  comesInBy: ["apps__web>editor>leftpad"],
   reason: "The game never pads anything.",
   expires: "2027-03-31",
 };
@@ -72,6 +73,14 @@ describe("an exception", () => {
     expect(judgeAudit(reportOf("high", "GHSA-dddd-eeee-ffff"), [exception], "2026-12-30").failures).toHaveLength(1);
   });
 
+  it("lets its vulnerability through only by the ways in that its reason was written about", () => {
+    const twoWays = reportOf("high", exception.advisory, ["apps__web>editor>leftpad", "scripts>logger>leftpad"]);
+    const { failures } = judgeAudit(twoWays, [exception], "2026-12-30");
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain("scripts>logger>leftpad");
+    expect(failures[0]).not.toContain("apps__web>editor>leftpad");
+  });
+
   it("holds on its last day and fails the check from the next", () => {
     expect(judgeAudit(reportOf("high"), [exception], "2027-03-31").failures).toEqual([]);
     expect(judgeAudit(reportOf("high"), [exception], "2027-04-01").failures.join()).toContain("2027-03-31");
@@ -91,6 +100,8 @@ describe("an exception", () => {
 
   it.each([
     ["no advisory", { ...exception, advisory: undefined }],
+    ["no way in", { ...exception, comesInBy: undefined }],
+    ["an empty list of ways in", { ...exception, comesInBy: [] }],
     ["no reason", { ...exception, reason: undefined }],
     ["a blank reason", { ...exception, reason: "  " }],
     ["no expiry date", { ...exception, expires: undefined }],

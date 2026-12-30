@@ -7,9 +7,9 @@ import { ignoredByPnpm, judgeAudit } from "./audit.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-// Through a shell, since on Windows pnpm is a script and not a program. The level is given so
-// that a setting cannot raise it, which would leave vulnerabilities out of the report.
-const { stdout, stderr } = spawnSync("pnpm audit --json --audit-level info", {
+// Through a shell, since on Windows pnpm is a script and not a program. The level and the
+// optional packages are asked for, since a setting could leave either out of the report.
+const { stdout, stderr } = spawnSync("pnpm audit --json --audit-level info --optional", {
   shell: true,
   cwd: new URL("..", import.meta.url),
   encoding: "utf8",
