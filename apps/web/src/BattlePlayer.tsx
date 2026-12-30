@@ -111,7 +111,8 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     let view: BattleView;
     try {
       view = createBattleView(arenaRef.current!);
-    } catch {
+    } catch (error) {
+      console.error("The battle cannot be drawn.", error);
       // oxlint-disable-next-line react/set-state-in-effect
       setUndrawable(true);
       return;

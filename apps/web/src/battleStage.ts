@@ -13,7 +13,7 @@ import {
   type PerspectiveCamera,
 } from "three";
 import {
-  blocksModel,
+  uprightsModel,
   HOVER,
   missileModel,
   MODEL_RADIUS,
@@ -80,9 +80,9 @@ const SEGMENTS = [
 export function createBattleStage(arena: Scene["arena"], robotRadius: number, robotCount: number): BattleStage {
   const world = new World();
   world.background = new Color(COLOURS.page);
-  const sun = new DirectionalLight("#ffffff", 2.6);
+  const sun = new DirectionalLight(COLOURS.sun, 2.6);
   sun.position.set(-300, 700, 350);
-  world.add(sun, new HemisphereLight("#bcd6ff", "#2a3348", 1.5));
+  world.add(sun, new HemisphereLight(COLOURS.sky, COLOURS.underside, 1.5));
 
   const outline = outlineMaterial();
   const solid = solidMaterial();
@@ -112,7 +112,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   const side = { height: BOUNDARY_HEIGHT / 2, depth: height, width: BOUNDARY_THICKNESS, z: -height / 2 };
   const end = { x: width / 2, width: width + 2 * BOUNDARY_THICKNESS, depth: BOUNDARY_THICKNESS };
   const colour = COLOURS.boundary;
-  const blocks = [
+  const uprights = [
     { ...end, z: -height - BOUNDARY_THICKNESS / 2, height: BOUNDARY_HEIGHT, colour },
     { ...end, z: BOUNDARY_THICKNESS / 2, height: 4, colour },
     { ...side, x: -BOUNDARY_THICKNESS / 2, colour },
@@ -126,7 +126,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       colour: COLOURS.wall,
     })),
   ];
-  world.add(floor, place(kept(blocksModel(blocks)), solid));
+  world.add(floor, place(kept(uprightsModel(uprights)), solid));
 
   // Paint: what never changes, the grid, then what is painted for each picture, under the robots and over them.
   const paints = [createPaint(), createPaint(), createPaint(), createPaint(HIDDEN_MARKS), createPaint()] as const;
@@ -145,13 +145,13 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
     const model = robotModel(colourOf(i));
     // Each has a material of its own, to flash by itself.
     const material: MeshToonMaterial = made(solid.clone());
-    const lower = place(kept(model.lower), material);
-    const upper = place(kept(model.upper), material);
+    const body = place(kept(model.body), material);
+    const turret = place(kept(model.turret), material);
     const root = new Group();
-    root.add(lower, upper);
+    root.add(body, turret);
     root.scale.setScalar(size);
     world.add(root);
-    return { root, lower, upper, waist: model.waist, material };
+    return { root, body, turret, waist: model.waist, material };
   });
   const missile = kept(missileModel());
   const missiles: Group[] = [];
@@ -174,16 +174,16 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       marks.finish();
 
       scene.robots.forEach((robot, i) => {
-        const { root, lower, upper, waist, material } = robots[i]!;
+        const { root, body, turret, waist, material } = robots[i]!;
         root.position.set(...over(robot.x, robot.y));
-        lower.rotation.y = -radians(robot.heading);
-        upper.rotation.y = -radians(robot.turretHeading);
+        body.rotation.y = -radians(robot.heading);
+        turret.rotation.y = -radians(robot.turretHeading);
         // A destroyed robot has come down on the floor, dark and out of true.
         const hover = robot.destroyed ? 0 : HOVER + 1.4 * Math.sin(time * 0.16 + i * 2);
-        lower.position.y = hover;
-        upper.position.y = hover + (robot.destroyed ? waist * 0.6 : waist);
-        lower.rotation.z = robot.destroyed ? 0.2 : 0;
-        upper.rotation.x = robot.destroyed ? 0.3 : 0;
+        body.position.y = hover;
+        turret.position.y = hover + (robot.destroyed ? waist * 0.6 : waist);
+        body.rotation.z = robot.destroyed ? 0.2 : 0;
+        turret.rotation.x = robot.destroyed ? 0.3 : 0;
         root.scale.y = robot.destroyed ? size * 0.7 : size;
         material.color.copy(robot.destroyed ? wreck : white);
         material.emissive.copy(flash).multiplyScalar(robot.destroyed ? 0 : robot.flash * FLASH_STRENGTH);
@@ -279,7 +279,7 @@ function paintWashes(paint: Paint, scene: Scene, size: number) {
   const across = new Vector3(29 * size, 0, 0);
   const along = new Vector3(0, 0, 29 * size);
   for (const robot of scene.robots)
-    paint.patch(over(robot.x + 3, robot.y - 3, 1.4), across, along, "shadow", "#000000", 0.55);
+    paint.patch(over(robot.x + 3, robot.y - 3, 1.4), across, along, "shadow", COLOURS.shadow, 0.55);
 }
 
 /** Round each robot still fighting: a ring with an arrow for its heading, and a line for its turret. */

@@ -40,22 +40,23 @@ export function createBattleView(element: HTMLElement): BattleView {
   for (const weight of [600, 700]) void document.fonts.load(`${weight} 12px ${FONT}`).catch(() => {});
 
   // Made once for each recording, and once for each size and shape of the view. Neither changes what is drawn, only how fast.
-  let stage: { of: Recording; is: BattleStage } | null = null;
-  let camera: { key: string; is: BattleCamera } | null = null;
+  let stage: { recording: Recording; made: BattleStage } | null = null;
+  let camera: { key: string; made: BattleCamera } | null = null;
 
   const stageFor = (recording: Recording) => {
-    if (stage?.of !== recording) {
-      stage?.is.dispose();
+    if (stage?.recording !== recording) {
+      stage?.made.dispose();
       const { arena, ruleset, robots } = recording.header;
-      stage = { of: recording, is: createBattleStage(arena, ruleset.robotRadius, robots.length) };
+      stage = { recording, made: createBattleStage(arena, ruleset.robotRadius, robots.length) };
     }
-    return stage.is;
+    return stage.made;
   };
+  const viewSize = () => ({ width: element.clientWidth, height: element.clientHeight });
   const cameraFor = ({ header: { arena } }: Recording) => {
-    const view = { width: element.clientWidth, height: element.clientHeight };
+    const view = viewSize();
     const key = [arena.width, arena.height, view.width, view.height].join();
-    if (camera?.key !== key) camera = { key, is: battleCamera(arena, view) };
-    return camera.is;
+    if (camera?.key !== key) camera = { key, made: battleCamera(arena, view) };
+    return camera.made;
   };
   /** Out of sight, or squeezed to nothing: there is no picture to draw, and no camera could take it in. */
   const hidden = () => element.clientWidth === 0 || element.clientHeight === 0;
@@ -70,7 +71,7 @@ export function createBattleView(element: HTMLElement): BattleView {
 
     draw(recording, time, options = {}) {
       if (hidden()) return;
-      const view = { width: element.clientWidth, height: element.clientHeight };
+      const view = viewSize();
       // Keep the drawing buffers in step with the element's size on screen.
       const ratio = Math.min(MOST_PIXELS, window.devicePixelRatio || 1);
       const [width, height] = [Math.floor(view.width * ratio), Math.floor(view.height * ratio)];
@@ -83,15 +84,15 @@ export function createBattleView(element: HTMLElement): BattleView {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
       const scene = sceneAt(recording, time, options);
-      const seen = cameraFor(recording);
-      const setOut = stageFor(recording);
-      setOut.set(scene, time, options.grid ?? false, seen.camera);
-      renderer.render(setOut.world, seen.camera);
-      drawOverlay(context, scene, recording.header.ruleset.startHealth, seen, view);
+      const from = cameraFor(recording);
+      const battle = stageFor(recording);
+      battle.set(scene, time, options.grid ?? false, from.camera);
+      renderer.render(battle.world, from.camera);
+      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view);
     },
 
     dispose() {
-      stage?.is.dispose();
+      stage?.made.dispose();
       renderer.dispose();
       // A browser allows a page only so many of these at once, and is slow to notice one is finished with.
       renderer.forceContextLoss();

@@ -1,11 +1,11 @@
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
 
-// How a battle looks: its colours, its lettering and its sizes. Together with the models in
-// art.ts this is the whole of the theme. Nothing here knows a rule or reads a recording.
+// How a battle looks: its colours, its lettering and its sizes. The models are beside it in
+// art.ts, and what fills a glow or a streak in paint.ts. Nothing here knows a rule or reads a recording.
 
 /** The robots' colours, in the order robots are entered in. Chosen to stay apart for the most common kinds of colour blindness. */
-export const ROBOT_COLOURS = ["#5ad7ff", "#ff4fa0", "#fff06a", "#168a45", "#b388ff", "#ff9f1c", "#3d5afe", "#ffffff"];
+const ROBOT_COLOURS = ["#5ad7ff", "#ff4fa0", "#fff06a", "#168a45", "#b388ff", "#ff9f1c", "#3d5afe", "#ffffff"];
 
 export const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
 
@@ -25,6 +25,11 @@ export const COLOURS = {
   /** The line along the foot of the boundary, where the arena ends. */
   boundaryLine: "#86d3f7",
   wall: "#3f5170",
+  /** The light on everything solid: from the sun, from above and back up from the floor. */
+  sun: "#ffffff",
+  sky: "#bcd6ff",
+  underside: "#2a3348",
+  shadow: "#000000",
   /** What is not in its robot's colour on a robot. */
   pale: "#eef3fa",
   steel: "#3a475c",

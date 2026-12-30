@@ -14,7 +14,7 @@ import {
 } from "three";
 
 // Everything flat or glowing in a battle: marks on the floor, radar arcs, trails, shots and blasts.
-// It is put down afresh for every picture, all of it in one mesh, so that it costs one thing to draw.
+// A coat of it is one mesh however much is in it, so that putting it down afresh for every picture costs little.
 
 /** How a patch of paint is filled. Glows, rings and streaks add light to what is under them; the others cover it. */
 export type Fill = "flat" | "glow" | "ring" | "streak" | "shadow";

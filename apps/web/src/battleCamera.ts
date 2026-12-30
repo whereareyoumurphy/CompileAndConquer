@@ -8,17 +8,23 @@ export interface Place {
   y: number;
 }
 
-/** The size of the view, or a place in it measured from its top-left corner, in CSS pixels. */
+/** The size of the view, in CSS pixels. */
 export interface ViewSize {
   width: number;
   height: number;
+}
+
+/** A point in the view, in CSS pixels from its top-left corner. */
+export interface ViewPoint {
+  x: number;
+  y: number;
 }
 
 export interface BattleCamera {
   /** What three.js draws with. In its world x is the arena's, y is height above the floor, and z is the arena's y turned round. */
   camera: PerspectiveCamera;
   /** Where in the view something is seen that is over a place on the floor, `height` units up. */
-  project: (place: Place, height?: number) => Place;
+  project: (place: Place, height?: number) => ViewPoint;
 }
 
 /** How much of the view the arena may fill. */
@@ -27,7 +33,7 @@ const FILL = 0.975;
 const PICK_WITHIN = 30 * ROBOT_SCALE;
 
 /** A camera looking down on the arena from its near side, square-on, as near as it can be with the whole arena in view. */
-export function battleCamera(arena: ViewSize, view: ViewSize): BattleCamera {
+export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, view: ViewSize): BattleCamera {
   const camera = new PerspectiveCamera(CAMERA_FIELD, view.width / view.height);
   const point = new Vector3();
   const tilt = (CAMERA_TILT * Math.PI) / 180;
@@ -58,7 +64,7 @@ export function battleCamera(arena: ViewSize, view: ViewSize): BattleCamera {
     };
   };
 
-  // Halve in on the nearest distance that will do. From any nearer than this, the arena's near side would be behind the camera.
+  // Halve in on the nearest distance that will do. The search starts nearer than any view allows, but not so near that the arena's near side is behind the camera.
   let tooNear = (arena.width + arena.height) / 2;
   let far = tooNear * 4;
   while (!lookFrom(far).fits) far *= 2;
@@ -80,7 +86,7 @@ export function battleCamera(arena: ViewSize, view: ViewSize): BattleCamera {
 }
 
 /** The robot drawn at a point of the view, for picking one out with a click: the nearest that the point is on or just outside. */
-export function robotAt(scene: Scene, { project }: BattleCamera, point: Place): number | null {
+export function robotAt(scene: Scene, { project }: BattleCamera, point: ViewPoint): number | null {
   let picked: number | null = null;
   let least = 1;
   scene.robots.forEach((robot, i) => {
