@@ -245,13 +245,46 @@ describe("the game's notes in a robot's log", () => {
     ]);
   });
 
-  it("say nothing of an await inside an async function that setup calls", () => {
-    const wait = `async function wait() { await 1; }\nwait();\nonTick(() => log("tick"));`;
-    const ticked = [{ tick: 1, line: 3, values: ["tick"] }];
-    expect(logOf(wait)).toEqual(ticked);
-    expect(logOf(`${wait} export {};`)).toEqual(ticked);
-    // Here the promise is what the program comes to.
-    expect(logOf(`async function wait() { await 1; }\n\nonTick(() => log("tick")); wait();`)).toEqual(ticked);
+  const waiting = (tick: number) => ({
+    tick,
+    line: null,
+    note: "error",
+    message:
+      "The program left something to run later, as an `await` or a promise's `then` does. The game never comes back to it, so it will not run.",
+  });
+
+  it.each([
+    ["an await in an async function", `async function wait() { await 1; log("after"); }\nwait();`],
+    ["an await in a program that exports", `async function wait() { await 1; log("after"); }\nwait(); export {};`],
+    ["a promise's then", `const wait = Promise.resolve(1);\nwait.then(() => log("then"));`],
+  ])("record, once, that setup left something to run later: %s", (_, program) => {
+    expect(logOf(`${program}\nonTick(() => log("tick"));`, 2)).toEqual([
+      waiting(0),
+      { tick: 1, line: 3, values: ["tick"] },
+      { tick: 2, line: 3, values: ["tick"] },
+    ]);
+  });
+
+  it("record, once a battle, that a turn left something to run later", () => {
+    const program = `onTick(async () => {\n  log("before");\n  if (battle.tick > 1) await 1;\n  log("after");\n});`;
+    expect(logOf(program, 3)).toEqual([
+      { tick: 1, line: 2, values: ["before"] },
+      { tick: 1, line: 4, values: ["after"] },
+      { tick: 2, line: 2, values: ["before"] },
+      waiting(2),
+      { tick: 3, line: 2, values: ["before"] },
+    ]);
+  });
+
+  it("record what a turn left to run later even if it then failed", () => {
+    expect(logOf(`onTick(() => {\n  Promise.resolve(1).then(() => {});\n  throw new Error("oops");\n});`)).toEqual([
+      { tick: 1, line: 3, note: "error", message: "Error: oops" },
+      waiting(1),
+    ]);
+  });
+
+  it("say nothing of a promise that nothing waits for, or of a program that only exports", () => {
+    expect(logOf(`Promise.resolve(1);\nexport const a = 1;\nonTick(() => {});`, 2)).toEqual([]);
   });
 
   it("record the memory cap being exceeded, in setup or in a tick", () => {

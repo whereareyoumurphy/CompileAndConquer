@@ -162,7 +162,7 @@ export function ReferencePanel() {
               Programs are written in TypeScript, and plain JavaScript is accepted: type annotations are optional. A
               syntax error keeps a program out of a battle; a type problem is only a warning. Three things TypeScript
               has are not accepted: <code>namespace</code>, <code>import x = ...</code> and <code>export = ...</code>.
-              Nor is <code>await</code> outside a function, since setup never waits.
+              Nor are <code>async</code> functions and <code>await</code>, since nothing here needs waiting for.
             </p>
             <p>The starter program, which every new robot begins with:</p>
             <pre className={styles.example}>{starterProgram}</pre>
@@ -359,6 +359,10 @@ export function ReferencePanel() {
               the program runs again next tick with its variables as they were. If that happens during setup, or the
               program holds more than {megabytes(rules.memoryCapBytes)} of memory, the robot sits idle for the rest of
               the battle.
+            </p>
+            <p>
+              Nothing a program leaves for later is run, such as what is given to a promise's <code>then</code>. The
+              game writes a note in the log the first time that happens in a battle.
             </p>
             <p>
               <code>log(...)</code> writes to your robot's log, which you can read beside the battle: each entry shows

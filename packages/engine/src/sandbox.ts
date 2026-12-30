@@ -378,6 +378,21 @@ export function startProgram(
       `The program went over the memory cap of ${rules.memoryCapBytes / (1024 * 1024)} MB. ${IDLE}`,
     );
 
+  let leftWaitingNoted = false;
+  /**
+   * Notes, once a battle, that the program left work queued to run later. QuickJS queues what
+   * follows an `await` and what a promise's `then` is given, and the engine never runs the queue.
+   */
+  const noteLeftWaiting = () => {
+    if (leftWaitingNoted || !runtime!.hasPendingJob()) return;
+    leftWaitingNoted = true;
+    log.note(
+      now,
+      "error",
+      "The program left something to run later, as an `await` or a promise's `then` does. The game never comes back to it, so it will not run.",
+    );
+  };
+
   /** Runs a program's turn. Returns undefined if the sandbox itself failed and the robot must sit idle. */
   const attempt = <T>(run: (ctx: QuickJSContext) => T): T | undefined => {
     try {
@@ -473,7 +488,10 @@ export function startProgram(
             : "Setup was left unfinished, as happens when a program uses `await` outside any function.";
         log.note(0, "setup-failed", `${why} ${IDLE}`);
         retire();
-      } else phase = "tick";
+      } else {
+        noteLeftWaiting();
+        phase = "tick";
+      }
     }
   } catch {
     log.note(0, "setup-failed", `The game could not start the program. ${IDLE}`);
@@ -523,7 +541,7 @@ export function startProgram(
       } else if (outcome === "out-of-memory" || (suspect && overMemoryCap())) {
         noteMemoryCap();
         retire();
-      }
+      } else noteLeftWaiting();
       return phase === "tick";
     },
     get budgetUsed() {

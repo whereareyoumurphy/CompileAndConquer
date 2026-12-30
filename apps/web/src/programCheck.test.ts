@@ -128,18 +128,66 @@ describe("a program that cannot fight", () => {
     ["within a call", `log(\n  await f(),\n);`, 2],
     ["in a block", `if (true) {\n  await 1;\n}\nexport {};`, 2],
     ["in a loop", `export {};\nfor await (const x of [1]) log(x);`, 2],
-    ["after an async function", `async function f() { await 1; }\nawait f();`, 2],
-    ["after an async arrow", `const f = async () => await 1;\nawait f();`, 2],
     ["in the name of a method", `export {};\nconst a = { [await 1]() {} };`, 2],
     ["where another function has the name", `function f(await: any) {}\nawait (f(1));`, 2],
     ["on the line after a break", `export {};\nfor (;;) {\n  if (true) break\n  await 1\n}`, 4],
     ["on the line after a continue", `export {};\nfor (const a of [1]) {\n  if (a) continue\n  await 1\n}`, 4],
     ["on the line after something called as", `export {};\nlet as = 1, b = as\nawait 1`, 3],
     ["in a field of a class", `class A {\n  b = await (1);\n}`, 2],
-  ])("is refused with the line for using await outside any function: %s", (_, program, line) => {
+    ["on the line after a field called as", `export {};\nconst a = { as: 1 };\na.as\nawait 1;`, 4],
+    ["in a handler that is not async", `onTick(() => {\n  await setSpeed(1);\n});`, 2],
+    ["of something in brackets, in a handler that is not async", `onTick(() => {\n  await (1);\n});`, 2],
+    ["in a function, in a program that exports", `export {};\nfunction f() {\n  await 1;\n}`, 3],
+    ["in a method that is not async", `class A {\n  b() {\n    return await this;\n  }\n}`, 3],
+  ])("is refused with the line for using await: %s", (_, program, line) => {
     expect(check(program)).toEqual({
       converted: null,
-      refusal: { line, message: expect.stringContaining("`await` outside a function") },
+      refusal: {
+        line,
+        message:
+          "A program cannot use `await`. Nothing in the robot API needs waiting for: every function answers at once.",
+      },
+    });
+  });
+
+  it.each([
+    ["a function", `log(1);\nasync function f() { await 1; }\nf();`, 2],
+    ["a function that never awaits", `\nasync function f() {}`, 2],
+    ["a function with a result's type", `interface A {\n  b: 1;\n}\nasync function f(): Promise<void> {}`, 4],
+    ["a function without a name", `log(1);\n(async function () { await 1; })();`, 2],
+    ["a function that is exported", `log(1);\nexport default async function () {}`, 2],
+    ["a generator", `log(1);\nasync function* f() { yield 1; }`, 2],
+    ["a handler", `log(1);\nonTick(async () => { await 1; });`, 2],
+    ["an arrow function whose parameters have brackets", `log(1);\nconst f = async ({ a }: any, b = (1)) => a;`, 2],
+    ["an arrow function with a type of its own", `log(1);\nconst f = async <T,>(x: T): Promise<T> => x;`, 2],
+    ["an arrow function of one name", `log(1);\nconst f = async x => await x;`, 2],
+    ["an arrow function within a call of something called async", `async(\n  async () => 1);`, 2],
+    ["a method of a class", `class A {\n  async b() { await 1; }\n}`, 2],
+    ["a method of a class that is static", `class A {\n  private static async b() {}\n}`, 2],
+    ["a private method", `class A {\n  async #b() {}\n}`, 2],
+    ["a method of an object", `const a = {\n  async b() { await 1; },\n};`, 2],
+    ["a method of an object named by a value", `const a = {\n  async ["b"]() {},\n};`, 2],
+    ["a method of an object named by a word", `const a = {\n  async delete() {},\n};`, 2],
+    ["a method of an object that is a generator", `const a = {\n  async *b() {},\n};`, 2],
+    ["a function on the line after a field called as", `const a = { as: 1 };\na.as\nasync function f() {}`, 3],
+    ["a function on the line after a label called as", `as: for (;;) {\n  break as\n  async function f() {}\n}`, 3],
+    ["a function, before an await outside any", `async function f() {}\nawait f();`, 1],
+    ["a function, where something is called await", `let await = 1;\nasync function f() {}`, 2],
+  ])("is refused with the line for using async on %s", (_, program, line) => {
+    expect(check(program)).toEqual({
+      converted: null,
+      refusal: {
+        line,
+        message:
+          "A program cannot use `async`. Nothing in the robot API needs waiting for: every function answers at once.",
+      },
+    });
+  });
+
+  it("is refused for an await before an async function", () => {
+    expect(check(`await 1;\nasync function f() {}`).refusal).toMatchObject({
+      line: 1,
+      message: expect.stringContaining("cannot use `await`"),
     });
   });
 
@@ -184,14 +232,39 @@ describe("a program that can fight", () => {
     ["as a name in types", `interface A { await: 1; b(await: 1): void }\nexport {};`],
     ["as the name of an export", `const a = 1;\nexport { a as await };`],
     ["as the name of a type brought in", `import type { await as a } from "./b";`],
-    ["in an async function", `async function f() { await 1; for await (const x of [1]) log(x); }\nexport {};`],
-    ["in an async function with a result's type", `async function f(): Promise<void> { await 1; }`],
-    ["in async arrows", `const f = async () => await 1;\nconst g = async (x: any) => { await x; };\nexport {};`],
-    ["in an async arrow of one name", `const f = async x => await x;\nexport {};`],
-    ["in an async function without a name", `(async function () { await 1; })();`],
-    ["in async methods", `class A { async b() { await 1; } }\nconst c = { async d() { await 1; } };\nexport {};`],
-    ["in a block in an async function", `onTick(async () => { if (true) { await 1; } });\nexport {};`],
+    ["as a name in a function", `function f() {\n  const await = (x: number) => x;\n  await(1);\n}`],
+    ["as what a function takes", `function f(await: any) { await(1); }`],
+    ["as a name from outside the function", `let await = (x: number) => x;\nonTick(() => { await(1); });`],
+    [
+      "as names of fields in a function",
+      `onTick(() => {\n  const a = { await: 1, b: 2 };\n  log(a.await, a?.await);\n});`,
+    ],
+    ["as the name of a method in a function", `onTick(() => {\n  const a = { await() {} };\n  a.await();\n});`],
   ])("may have the word await in it %s", (_, program) => {
+    expect(check(program).refusal).toBeNull();
+  });
+
+  it.each([
+    ["in a comment", `// async function f() {}\n/* async () => 1 */`],
+    ["in text", `log("async function f() {}", \`async () => 1\`);`],
+    ["in a regular expression", `log(/async x => x/.test("a"));`],
+    ["as the name of a value", `let async = 1;\nasync = 2;\nlog(async);`],
+    ["as a name on a line of its own", `let async = 1;\nasync\nfunction f() {}`],
+    ["as the name of a function that is called", `function async(x: any) { return x; }\nasync(1);\nlog(async((2)));`],
+    ["as the name of a function given another", `function async(x: any, y: any) {}\nasync(1, (x: any) => x);`],
+    ["as what an arrow function takes", `const f = (async: any) => async;\nconst g = (async: any, x: any) => x;`],
+    ["as names of fields", `const a = { async: 1, b: 2 };\na.async;\nlog(a?.async);`],
+    ["as a field before a line without a semicolon", `const a = { async: 1 };\na.async\nfunction f() {}`],
+    ["as a field that takes its name", `const async = 1;\nconst a = { async };\nconst b = { b: 1, async, c: 2 };`],
+    ["as the name of a method", `class A { async() {} static async() {} }\nconst a = { async() {} };`],
+    ["as the name of a getter", `class A { get async() { return 1; } }\nconst a = { get async() { return 1; } };`],
+    ["as a field of a class", `class A { async = 1; #async = 2; }\nclass B {\n  async\n  b() {}\n}`],
+    ["as a label", `async: for (;;) {\n  break async\n  log(1)\n}`],
+    ["as the name of an export", `const a = 1;\nexport { a as async };`],
+    ["as a name that is exported", `const async = 1;\nexport { async as b };`],
+    ["as a name in types", `interface A { async: 1; b(async: 1): void }\ntype async = 1;`],
+    ["as the name of a type brought in", `import type { async as a } from "./b";`],
+  ])("may have the word async in it %s", (_, program) => {
     expect(check(program).refusal).toBeNull();
   });
 
