@@ -45,6 +45,52 @@ function createMarker(list: () => HTMLElement | null, items: () => readonly { ti
   };
 }
 
+/** What the robot being watched would read about itself at a tick. */
+function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
+  const readings = readingsAt(recording, robot, tick);
+  const { budget } = readings;
+  const reading = (name: string, value: React.ReactNode) => (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+  return (
+    <dl className={styles.readings} aria-label={`${recording.header.robots[robot]!.name}'s readings`}>
+      {reading("position", `${Math.round(readings.x)}, ${Math.round(readings.y)}`)}
+      {reading("health", readings.destroyed ? "0 (destroyed)" : Math.round(readings.health * 10) / 10)}
+      {reading("heading", `${Math.round(readings.heading)}°`)}
+      {reading("gun", weaponText(readings.gun))}
+      {reading("turret", `${Math.round(readings.turretHeading)}°`)}
+      {reading("missile", weaponText(readings.missile))}
+      {reading("speed", readings.speed.toFixed(1))}
+      {reading(
+        "budget",
+        budget === null ? (
+          "not in this recording"
+        ) : budget.of === "setup" ? (
+          // Before the first tick the figure is setup's, which has a larger budget of its own.
+          `setup used ${budget.used} of ${budget.allowed}`
+        ) : (
+          <>
+            <span className={styles.pips} aria-hidden="true">
+              {Array.from({ length: budget.allowed }, (_, unit) => (
+                <i
+                  key={unit}
+                  className={
+                    unit < budget.used ? (budget.used === budget.allowed ? styles.pipSpent : styles.pipUsed) : undefined
+                  }
+                />
+              ))}
+            </span>
+            {budget.used} of {budget.allowed} used
+          </>
+        ),
+      )}
+    </dl>
+  );
+}
+
 /** One list for every robot without a log, so that nothing built from it is built again on each render. */
 const NO_LOG: readonly LogEntry[] = [];
 
@@ -60,7 +106,7 @@ interface Props {
 
 /**
  * Plays a recording back. The arena and the commentary on the whole battle are on one side;
- * on the other are the roster of all robots and the selected robot's readings and log.
+ * on the other are the roster of all robots and the selected robot's readings and log, if one is selected.
  * Under them are the playback controls and the choices of what to show. When playback ends,
  * or when asked, the result is shown over the arena.
  */
@@ -81,7 +127,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   const [speed, setSpeed] = useState(1);
   // The result is shown once playback has run to the end, or when asked for, and for as long as the end is what is showing.
   const [resultShown, setResultShown] = useState(false);
-  const [options, setOptions] = useState<ViewOptions>({ grid: false, trails: false, allScans: false });
+  const [options, setOptions] = useState<ViewOptions>({ grid: false, trails: false, allScans: false, closer: false });
   const arenaRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<BattleView | null>(null);
   // Without 3D there is no picture, but the battle can still be followed by everything round it.
@@ -89,21 +135,24 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   const clockRef = useRef<HTMLSpanElement>(null);
   const scrubRef = useRef<HTMLInputElement>(null);
 
-  // The robot being watched: its radar arc is drawn, and its readings and log are shown.
-  const [chosen, setSelected] = useState(0);
-  const selected = Math.min(chosen, robots.length - 1);
+  // The robot being watched: its radar arc is drawn, its readings and log are shown, and the closer view
+  // follows it. With none, the closer view follows the action.
+  const [chosen, setSelected] = useState<number | null>(0);
+  const selected = chosen === null ? null : Math.min(chosen, robots.length - 1);
   // A recording can come without a robot's private part, and so without its log.
-  const privatePart = recording.private[selected] ?? null;
+  const privatePart = selected === null ? null : (recording.private[selected] ?? null);
   const log = privatePart?.log ?? NO_LOG;
   const logRef = useRef<HTMLOListElement>(null);
   const feed = useMemo(() => commentary(recording), [recording]);
   const feedRef = useRef<HTMLOListElement>(null);
   const destroyed = useMemo(() => destructions(recording), [recording]);
 
+  // What is drawn, and so what a click is on.
+  const shown: ViewOptions = { ...options, selected };
   // What the drawing loop reads afresh on every frame.
-  const showing = useRef({ log, feed, selected, options, onLogLine });
+  const showing = useRef({ log, feed, shown, onLogLine });
   useLayoutEffect(() => {
-    showing.current = { log, feed, selected, options, onLogLine };
+    showing.current = { log, feed, shown, onLogLine };
   });
 
   // One view serves every recording: a browser is slow to set up drawing in 3D. This comes before the loop that draws with it.
@@ -146,10 +195,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
       previous = now;
       if (ended) setResultShown(true);
       else if (playback.time < lastTick) setResultShown(false);
-      viewRef.current?.draw(recording, playback.time, {
-        ...showing.current.options,
-        selected: showing.current.selected,
-      });
+      viewRef.current?.draw(recording, playback.time, showing.current.shown);
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
       markLog(playback.time);
@@ -163,15 +209,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     // oxlint-disable-next-line react/exhaustive-deps
   }, [recording, playback, lastTick]);
 
-  const readings = readingsAt(recording, selected, tick);
-  const { budget } = readings;
   const { startHealth } = recording.header.ruleset;
-  const reading = (name: string, value: React.ReactNode) => (
-    <div>
-      <dt>{name}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
 
   // The lists are built once for each log and each battle, not on every tick. A click anywhere on a
   // row goes to its moment. The tick is a button so that the keyboard can do the same: pressing it is
@@ -187,7 +225,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
             className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`}
             onClick={() => {
               playback.seek(entry.tick);
-              if (entry.line !== null) showing.current.onLogLine?.(selected, entry.line);
+              if (entry.line !== null && selected !== null) showing.current.onLogLine?.(selected, entry.line);
             }}
           >
             <button type="button" className={styles.entryTick} aria-label={`Go to tick ${entry.tick}`}>
@@ -245,13 +283,13 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
         ? "Nothing was logged in this battle."
         : "This recording does not include this robot's log.";
   // An empty log would download as an empty file, which looks like something gone wrong: the button is not offered.
-  const downloadLog = (label: string, className: string | undefined) => (
+  const downloadLog = (robot: number, label: string, className: string | undefined) => (
     <button
       type="button"
       className={className}
       disabled={noLog !== null}
       title={noLog ?? undefined}
-      onClick={() => download(logFileName(recording, selected), logText(log), "text/plain")}
+      onClick={() => download(logFileName(recording, robot), logText(log), "text/plain")}
     >
       {label}
     </button>
@@ -266,7 +304,8 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
           ref={arenaRef}
           className={styles.arena}
           onClick={(event) => {
-            const robot = viewRef.current?.robotAt(recording, playback.time, event.clientX, event.clientY) ?? null;
+            const robot =
+              viewRef.current?.robotAt(recording, playback.time, shown, event.clientX, event.clientY) ?? null;
             if (robot !== null) setSelected(robot);
           }}
         >
@@ -335,7 +374,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
                 ↺ Watch again
               </button>
               {resultChoices}
-              {downloadLog(`Download ${robots[selected]!.name}'s log`, styles.button)}
+              {selected !== null && downloadLog(selected, `Download ${robots[selected]!.name}'s log`, styles.button)}
             </div>
           </section>
         )}
@@ -351,7 +390,10 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
                 aria-pressed={i === selected}
                 className={`${i === selected ? styles.selectedCard : styles.card} ${health === 0 ? styles.fallen : ""}`}
                 style={robotColour(i)}
-                onClick={() => setSelected(i)}
+                title={
+                  i === selected ? "Click again to watch no robot: the closer view then follows the action" : undefined
+                }
+                onClick={() => setSelected(i === selected ? null : i)}
               >
                 <span className={styles.cardName}>{robot.name}</span>
                 <span className={styles.cardHealth}>{health === 0 ? "destroyed" : Math.ceil(health)}</span>
@@ -362,47 +404,18 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
             );
           })}
         </div>
-        <dl className={styles.readings} aria-label={`${robots[selected]!.name}'s readings`}>
-          {reading("position", `${Math.round(readings.x)}, ${Math.round(readings.y)}`)}
-          {reading("health", readings.destroyed ? "0 (destroyed)" : Math.round(readings.health * 10) / 10)}
-          {reading("heading", `${Math.round(readings.heading)}°`)}
-          {reading("gun", weaponText(readings.gun))}
-          {reading("turret", `${Math.round(readings.turretHeading)}°`)}
-          {reading("missile", weaponText(readings.missile))}
-          {reading("speed", readings.speed.toFixed(1))}
-          {reading(
-            "budget",
-            budget === null ? (
-              "not in this recording"
-            ) : budget.of === "setup" ? (
-              // Before the first tick the figure is setup's, which has a larger budget of its own.
-              `setup used ${budget.used} of ${budget.allowed}`
-            ) : (
-              <>
-                <span className={styles.pips} aria-hidden="true">
-                  {Array.from({ length: budget.allowed }, (_, unit) => (
-                    <i
-                      key={unit}
-                      className={
-                        unit < budget.used
-                          ? budget.used === budget.allowed
-                            ? styles.pipSpent
-                            : styles.pipUsed
-                          : undefined
-                      }
-                    />
-                  ))}
-                </span>
-                {budget.used} of {budget.allowed} used
-              </>
-            ),
-          )}
-        </dl>
-        <div className={styles.panelHead}>
-          <span>Log · click an entry to jump to its tick and its line</span>
-          {downloadLog("Download log", styles.smallButton)}
-        </div>
-        {noLog !== null ? <p className={styles.logEmpty}>{noLog}</p> : logList}
+        {selected === null ? (
+          <p className={styles.logEmpty}>Select a robot to see its readings and its log.</p>
+        ) : (
+          <>
+            <Readings recording={recording} robot={selected} tick={tick} />
+            <div className={styles.panelHead}>
+              <span>Log · click an entry to jump to its tick and its line</span>
+              {downloadLog(selected, "Download log", styles.smallButton)}
+            </div>
+            {noLog !== null ? <p className={styles.logEmpty}>{noLog}</p> : logList}
+          </>
+        )}
       </aside>
       <div className={styles.controls}>
         <div className={styles.transport}>
@@ -489,6 +502,15 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
         <div className={styles.choices}>
           {children}
           <span className={styles.options}>
+            <button
+              type="button"
+              className={`${styles.button} ${options.closer ? styles.pressed : ""}`}
+              aria-pressed={options.closer ?? false}
+              title="Follow the selected robot from nearby, or the action when none is selected"
+              onClick={() => setOptions({ ...options, closer: !options.closer })}
+            >
+              Closer view
+            </button>
             {option("allScans", "All radar arcs")}
             {option("grid", "Grid")}
             {option("trails", "Trails")}

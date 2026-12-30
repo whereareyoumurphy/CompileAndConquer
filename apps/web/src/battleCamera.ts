@@ -1,5 +1,14 @@
 import { PerspectiveCamera, Vector3 } from "three";
-import { BOUNDARY_THICKNESS, CAMERA_FIELD, CAMERA_TILT, ROBOT_HEIGHT, ROBOT_SCALE } from "./look/theme.ts";
+import type { Focus } from "./follow.ts";
+import {
+  BOUNDARY_THICKNESS,
+  CAMERA_FIELD,
+  CAMERA_TILT,
+  CLOSE_CAMERA_FIELD,
+  CLOSE_CAMERA_TILT,
+  ROBOT_HEIGHT,
+  ROBOT_SCALE,
+} from "./look/theme.ts";
 import type { Scene } from "./scene.ts";
 
 /** A place on the arena's floor, in arena units. */
@@ -25,6 +34,12 @@ export interface BattleCamera {
   camera: PerspectiveCamera;
   /** Where in the view something is seen that is over a place on the floor, `height` units up. */
   project: (place: Place, height?: number) => ViewPoint;
+  /** Whether something there is in view. */
+  sees: (place: Place, height?: number) => boolean;
+  /** Whether something there is far enough in front of the camera to be drawn, in view or not. What is behind it has no place in the view. */
+  faces: (place: Place, height?: number) => boolean;
+  /** The place on the floor, in the arena or outside it, that is seen at a point of the view. */
+  floorAt: (point: ViewPoint) => Place;
 }
 
 /** How much of the view the arena may fill. */
@@ -32,11 +47,59 @@ const FILL = 0.975;
 /** How far from a robot, as drawn, a click still picks it out: a little more than the ring round its feet. */
 const PICK_WITHIN = 30 * ROBOT_SCALE;
 
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** What can be asked of a camera once it is where it is to stay. */
+function settled(camera: PerspectiveCamera, view: ViewSize): BattleCamera {
+  const point = new Vector3();
+  /** Where something is in three.js's own measure of the view: from -1 to 1 across, up and, if it is in front, away. */
+  const within = ({ x, y }: Place, height: number) => point.set(x, height, -y).project(camera);
+  return {
+    camera,
+    project(place, height = 0) {
+      const { x, y } = within(place, height);
+      return { x: ((x + 1) / 2) * view.width, y: ((1 - y) / 2) * view.height };
+    },
+    sees(place, height = 0) {
+      const { x, y, z } = within(place, height);
+      return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) <= 1;
+    },
+    faces: (place, height = 0) => Math.abs(within(place, height).z) <= 1,
+    floorAt({ x, y }) {
+      // Along the line of sight, down to the floor.
+      const from = camera.position;
+      point.set((x / view.width) * 2 - 1, 1 - (y / view.height) * 2, 0).unproject(camera);
+      const along = from.y / (from.y - point.y);
+      return { x: from.x + (point.x - from.x) * along, y: -(from.z + (point.z - from.z) * along) };
+    },
+  };
+}
+
+/** Puts a camera a distance from a place on the floor, square-on and tilted down at it. */
+function lookAt(camera: PerspectiveCamera, middle: Vector3, tilt: number, distance: number) {
+  camera.position.set(middle.x, Math.sin(radians(tilt)) * distance, middle.z + Math.cos(radians(tilt)) * distance);
+  camera.lookAt(middle);
+  camera.near = distance / 10;
+  camera.far = distance * 4;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+
+/** A camera looking down at a square of the floor, as near as it can be with the whole square in view. */
+export function closeCamera({ x, y, size }: Focus, view: ViewSize): BattleCamera {
+  const camera = new PerspectiveCamera(CLOSE_CAMERA_FIELD, view.width / view.height);
+  const tilt = radians(CLOSE_CAMERA_TILT);
+  // The square's near side takes up the most of the view. It must fit across, and, foreshortened by the tilt, down.
+  const widest = Math.max(1 / camera.aspect, Math.sin(tilt)) / Math.tan(radians(CLOSE_CAMERA_FIELD / 2));
+  const distance = (size / 2) * (widest + Math.cos(tilt));
+  lookAt(camera, new Vector3(x, 0, -y), CLOSE_CAMERA_TILT, distance);
+  return settled(camera, view);
+}
+
 /** A camera looking down on the arena from its near side, square-on, as near as it can be with the whole arena in view. */
 export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, view: ViewSize): BattleCamera {
   const camera = new PerspectiveCamera(CAMERA_FIELD, view.width / view.height);
   const point = new Vector3();
-  const tilt = (CAMERA_TILT * Math.PI) / 180;
   const middle = new Vector3(arena.width / 2, 0, -arena.height / 2);
 
   // The furthest things out: the boundary's corners, at the floor and as high as a robot stands.
@@ -44,17 +107,9 @@ export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, vi
   const corners = [-edge, arena.width + edge].flatMap((x) =>
     [-edge, arena.height + edge].flatMap((y) => [0, ROBOT_HEIGHT].map((height) => new Vector3(x, height, -y))),
   );
-  const moveTo = (distance: number) => {
-    camera.position.set(middle.x, Math.sin(tilt) * distance, middle.z + Math.cos(tilt) * distance);
-    camera.lookAt(middle);
-    camera.near = distance / 10;
-    camera.far = distance * 4;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-  };
   /** Whether everything fits from here, once moved up or down to the middle of the view, and how far off the middle it is. */
   const lookFrom = (distance: number) => {
-    moveTo(distance);
+    lookAt(camera, middle, CAMERA_TILT, distance);
     const seen = corners.map((corner) => point.copy(corner).project(camera).toArray());
     const top = Math.max(...seen.map(([, y]) => y));
     const bottom = Math.min(...seen.map(([, y]) => y));
@@ -76,20 +131,15 @@ export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, vi
   const { off } = lookFrom(far);
   camera.setViewOffset(view.width, view.height, 0, (-off * view.height) / 2, view.width, view.height);
 
-  return {
-    camera,
-    project({ x, y }, height = 0) {
-      point.set(x, height, -y).project(camera);
-      return { x: ((point.x + 1) / 2) * view.width, y: ((1 - point.y) / 2) * view.height };
-    },
-  };
+  return settled(camera, view);
 }
 
 /** The robot drawn at a point of the view, for picking one out with a click: the nearest that the point is on or just outside. */
-export function robotAt(scene: Scene, { project }: BattleCamera, point: ViewPoint): number | null {
+export function robotAt(scene: Scene, { project, faces }: BattleCamera, point: ViewPoint): number | null {
   let picked: number | null = null;
   let least = 1;
   scene.robots.forEach((robot, i) => {
+    if (!faces(robot) || !faces(robot, ROBOT_HEIGHT)) return;
     const feet = project(robot);
     const head = project(robot, robot.destroyed ? 0 : ROBOT_HEIGHT);
     const reach = Math.abs(project({ x: robot.x + PICK_WITHIN, y: robot.y }).x - feet.x);

@@ -19,7 +19,7 @@ export interface ArenaThumbnail {
  * The shapes of an arena's thumbnail, straight from the arena data. An arena measures up
  * from its bottom edge and a picture down from its top, so each wall is turned over.
  */
-export function arenaThumbnail(arena: Arena): ArenaThumbnail {
+export function arenaThumbnail(arena: Omit<Arena, "name">): ArenaThumbnail {
   return {
     width: arena.width,
     height: arena.height,

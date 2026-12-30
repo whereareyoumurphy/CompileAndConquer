@@ -52,6 +52,9 @@ export const COLOURS = {
   healthy: "#e9f2fb",
   hurt: "#ffc53d",
   critical: "#ff4438",
+  /** The small map's floor, and what the camera shows of it. */
+  map: "rgba(9, 15, 24, 0.85)",
+  mapSeen: "#b9e6ff",
   gunDamage: "#ffffff",
   missileDamage: "#ffc53d",
 };
@@ -74,3 +77,6 @@ export const BOUNDARY_THICKNESS = 14;
 /** How far above level the camera looks down from, and how wide it sees, in degrees. */
 export const CAMERA_TILT = 52;
 export const CAMERA_FIELD = 24;
+/** The same for the closer view, which looks along the floor more. */
+export const CLOSE_CAMERA_TILT = 44;
+export const CLOSE_CAMERA_FIELD = 34;

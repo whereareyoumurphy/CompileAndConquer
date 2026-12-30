@@ -24,13 +24,13 @@ const CLEAR = 4;
 const APART = 2;
 
 /**
- * The tags of the robots still fighting, each over its robot's head. Where two would cover each
+ * The tags of the robots in view and still fighting, each over its robot's head. Where two would cover each
  * other, the one further from the camera moves up out of the way, or down if there is no room above.
  */
 export function nameTags(
   scene: Scene,
   startHealth: number,
-  { project }: BattleCamera,
+  { project, sees }: BattleCamera,
   view: ViewSize,
   widthOf: (text: string) => number,
 ): NameTag[] {
@@ -39,7 +39,7 @@ export function nameTags(
   const placed: NameTag[] = [];
   const tags = scene.robots
     .flatMap((robot, i): NameTag[] => {
-      if (robot.destroyed) return [];
+      if (robot.destroyed || !sees(robot, ROBOT_HEIGHT / 2)) return [];
       const head = project(robot, ROBOT_HEIGHT);
       const width = Math.min(view.width, TAG.inset + TAG.number + TAG.gap + Math.ceil(widthOf(robot.name)) + TAG.gap);
       return [
