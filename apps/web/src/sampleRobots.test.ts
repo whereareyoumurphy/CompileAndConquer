@@ -1,4 +1,4 @@
-import { loadSandbox, openField, runBattle, systemArenas } from "@compile-and-conquer/engine";
+import { loadSandbox, openField, pillars, runBattle, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { sampleRobots } from "./sampleRobots.ts";
 
@@ -8,17 +8,25 @@ const sandbox = await loadSandbox();
 const BATTLES = 50;
 const TIME_LIMIT = 5400;
 
-/** How one-on-one battles in Open field between two samples came out for the first of them, over seeds 1 to 50. */
+/** Every pull request is checked on the seeds from 1 on. The nightly checks set FIRST_SEED, for battles not seen before. */
+const FIRST_SEED = Number(import.meta.env.FIRST_SEED || 1);
+if (!Number.isSafeInteger(FIRST_SEED)) throw new Error("FIRST_SEED has to be a whole number.");
+const seedsFor = (battles: number) => Array.from({ length: battles }, (_, i) => FIRST_SEED + i);
+/** What a failed check says, so that it can be run again on the same seeds. */
+const seedsUsed = (battles: number) =>
+  `seeds ${FIRST_SEED} to ${FIRST_SEED + battles - 1} (to run them again, set FIRST_SEED to ${FIRST_SEED})`;
+
+/** How one-on-one battles in Open field between two samples came out for the first of them, with the seeds it did not win. */
 function tally(upper: (typeof sampleRobots)[number], lower: (typeof sampleRobots)[number]) {
-  const outcome = { won: 0, shared: 0, lost: 0 };
-  for (let seed = 1; seed <= BATTLES; seed++) {
+  const outcome = { won: 0, shared: [] as number[], lost: [] as number[] };
+  for (const seed of seedsFor(BATTLES)) {
     // The two take turns at being entered first.
     const robots = seed % 2 === 1 ? [upper, lower] : [lower, upper];
     const { ranking } = runBattle({ arena: openField, robots, seed, timeLimit: TIME_LIMIT }, sandbox).result;
     const first = ranking.filter(({ place }) => place === 1);
-    if (first.length > 1) outcome.shared++;
+    if (first.length > 1) outcome.shared.push(seed);
     else if (robots[first[0]!.robot] === upper) outcome.won++;
-    else outcome.lost++;
+    else outcome.lost.push(seed);
   }
   return outcome;
 }
@@ -32,7 +40,7 @@ describe("the ladder of sample robots", () => {
     "has %s beat %s in a majority of 50 seeded one-on-one battles in Open field",
     (_upper, _lower, upper, lower) => {
       const outcome = tally(upper, lower);
-      expect(outcome.won, JSON.stringify(outcome)).toBeGreaterThan(BATTLES / 2);
+      expect(outcome.won, `${seedsUsed(BATTLES)}: ${JSON.stringify(outcome)}`).toBeGreaterThan(BATTLES / 2);
     },
     600_000,
   );
@@ -76,12 +84,23 @@ describe("the Hunter", () => {
     "hunts a Sitting Duck down in %s, from 20 seeded starts",
     (_, arena) => {
       const survived: number[] = [];
-      for (let seed = 1; seed <= 20; seed++) {
+      for (const seed of seedsFor(20)) {
         const { result } = runBattle({ arena, robots: [hunter, sittingDuck], seed, timeLimit: TIME_LIMIT }, sandbox);
         if (result.ended !== "last-robot-standing" || result.ranking[0]!.robot !== 0) survived.push(seed);
       }
-      expect(survived, "seeds the Sitting Duck survived").toEqual([]);
+      expect(survived, `seeds the Sitting Duck survived, of ${seedsUsed(20)}`).toEqual([]);
     },
     600_000,
   );
+
+  // Seeds from 10001 on that left it against a pillar it had run into while searching.
+  it("turns away from a wall it runs into before it has found anyone", () => {
+    for (const seed of [10079, 10080, 10089, 10131]) {
+      const { result } = runBattle(
+        { arena: pillars, robots: [hunter, sittingDuck], seed, timeLimit: TIME_LIMIT },
+        sandbox,
+      );
+      expect(result.ended, `seed ${seed}`).toBe("last-robot-standing");
+    }
+  });
 });

@@ -10,6 +10,12 @@ import { sha256 } from "./src/sha256.ts";
 // drive Chrome instead.
 const channel = "msedge";
 
+// The nightly checks set TEST_BROWSER, to drive Playwright's own Firefox or WebKit instead.
+const browsers = ["chromium", "firefox", "webkit"] as const;
+const asked = process.env.TEST_BROWSER || "chromium";
+const browser = browsers.find((name) => name === asked);
+if (!browser) throw new Error(`TEST_BROWSER is "${asked}". It can be ${browsers.join(", ")}.`);
+
 export default defineConfig({
   plugins: [react(), programs()],
   // React is first met when the test of the whole app imports its entry file. Found only
@@ -21,8 +27,8 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright({ launchOptions: { channel } }),
-      instances: [{ browser: "chromium" }],
+      provider: playwright(browser === "chromium" ? { launchOptions: { channel } } : {}),
+      instances: [{ browser }],
       screenshotFailures: false,
       commands: {
         /** Computes a battle here in Node, for a test in the browser to compare its own with. */
