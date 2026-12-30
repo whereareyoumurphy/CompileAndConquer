@@ -23,9 +23,11 @@ function gh(args: string[], input?: string): string {
 /** The end of a job's log, or null: a failure is reported even when its log cannot be had. */
 async function readExcerpt(job: Job): Promise<string | null> {
   try {
-    // Not through gh, which will not print a log that has colours in it.
+    // Not through gh, which by default will not print a log that has colours in it.
     const response = await fetch(`https://api.github.com/repos/${repo}/actions/jobs/${job.id}/logs`, {
       headers: { Authorization: `Bearer ${token}` },
+      // So that one log that never comes does not keep the other failures from being reported.
+      signal: AbortSignal.timeout(60_000),
     });
     if (!response.ok) throw new Error(`GitHub answered ${response.status} when asked for the log of ${job.name}.`);
     return excerptOf(await response.text());
