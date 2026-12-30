@@ -61,14 +61,9 @@ export default function ProgramEditor({
 
   useEffect(() => {
     const model = openProgram(firstProgram.current);
-    // What pops up over the code goes on the page itself, since the panel round the editor cuts off all that leaves it.
-    const popups = document.body.appendChild(document.createElement("div"));
-    popups.className = "monaco-editor";
     const editor = monaco.editor.create(host.current!, {
       model,
       theme: THEME,
-      fixedOverflowWidgets: true,
-      overflowWidgetsDomNode: popups,
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
@@ -132,7 +127,6 @@ export default function ProgramEditor({
       clearTimeout(waiting);
       edits.dispose();
       editor.dispose();
-      popups.remove();
       model.dispose();
       opened.current = null;
       highlighted.current = null;

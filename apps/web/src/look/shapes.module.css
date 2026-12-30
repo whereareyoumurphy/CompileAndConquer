@@ -40,6 +40,28 @@
     pointer-events: none;
   }
 
+  /*
+   * A panel that something may open out of, such as the code editor's menu, cannot be cut to shape. Its corners are
+   * painted over in the colour of the page instead, so it can only lie on the page itself.
+   */
+  .openPanel {
+    composes: panel;
+    --cuts:
+      linear-gradient(
+        225deg,
+        var(--page) calc(var(--cut) * 0.7071),
+        var(--rim) 0 calc(var(--cut) * 0.7071 + 1px),
+        transparent 0
+      ),
+      linear-gradient(
+        45deg,
+        var(--page) calc(var(--cut) * 0.7071),
+        var(--rim) 0 calc(var(--cut) * 0.7071 + 1px),
+        transparent 0
+      );
+    clip-path: none;
+  }
+
   .button {
     --cut: 6px;
     --rim: var(--edge);
@@ -78,7 +100,7 @@
   }
 
   .main:hover:not(:disabled) {
-    --fill: #e4f6ff;
+    --fill: var(--highlight-hover);
   }
 
   .button:disabled {

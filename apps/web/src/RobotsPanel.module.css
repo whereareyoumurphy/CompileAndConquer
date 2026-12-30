@@ -3,8 +3,9 @@
   composes: panel from "./look/shapes.module.css";
 }
 
+/* The code editor's menu and suggestions open out over what is beside it. */
 .editing {
-  composes: panel from "./look/shapes.module.css";
+  composes: openPanel from "./look/shapes.module.css";
 }
 
 .panelHead {
@@ -57,11 +58,10 @@
   composes: button from "./look/shapes.module.css";
   --rim: var(--danger);
   --fill: var(--danger-button);
-  color: #fff;
 }
 
 .danger:hover:not(:disabled) {
-  --fill: #a82822;
+  --fill: var(--danger-hover);
 }
 
 .confirm {
@@ -100,7 +100,7 @@
 
 .picked {
   border-left-color: var(--highlight);
-  background: var(--raised);
+  background: var(--chosen);
   font-weight: 600;
 }
 
@@ -158,6 +158,12 @@
   font-weight: 600;
 }
 
+/* With nothing in the editor its bar has only the button for the list. */
+.emptyBar {
+  composes: bar;
+  display: none;
+}
+
 /* Only a window too narrow for the list has the button for it. */
 .showList {
   composes: button from "./look/shapes.module.css";
@@ -170,9 +176,14 @@
     display: block;
   }
 
+  .emptyBar {
+    display: flex;
+  }
+
   .panel {
     position: absolute;
-    z-index: 20;
+    /* Over everything in the code editor, and under the bar along its top, which is 40 pixels high. */
+    z-index: 100;
     top: 46px;
     left: 16px;
     display: none;

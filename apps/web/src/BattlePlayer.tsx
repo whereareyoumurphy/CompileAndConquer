@@ -23,7 +23,7 @@ function clockText(time: number, lastTick: number): string {
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
   ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
 
-/** What the robot being watched would read about itself at a tick: a bar for each thing that runs down, and words for the rest. */
+/** What the robot being watched would read about itself at a tick: bars for its health, ammo and budget, and words for the rest. */
 function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
   const { x, y, health, destroyed, heading, turretHeading, speed, gun, missile, budget } = readingsAt(
     recording,

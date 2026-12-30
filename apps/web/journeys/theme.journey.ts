@@ -46,7 +46,7 @@ test("the lettering comes with the game, and code is never joined up", async ({ 
     expect(await (await page.request.get(`/licences/${licence}.txt`)).text()).toContain("SIL Open Font License");
 });
 
-test("the readings that run down each say their number beside their bar", async ({ page }) => {
+test("health, weapons and budget each say their number beside their bar", async ({ page }) => {
   await openGame(page);
   await page.getByRole("button", { name: "Run" }).click();
   await goToTick(page, 0);
@@ -97,6 +97,72 @@ test("in a narrow window the robots wait behind a button, and the code keeps its
   await toggle.click();
   await page.getByRole("tab", { name: "Reference" }).click();
   await expect(robots).toBeHidden();
+});
+
+test("in a narrow window the robots list can be put away wherever the keyboard is", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await openGame(page);
+  const robots = page.getByRole("region", { name: "Robots" });
+  const toggle = page.getByRole("button", { name: "Robots", exact: true });
+
+  // Backing up puts the button out of use while it is done, and the keyboard is then nowhere.
+  await toggle.press("Enter");
+  const saved = page.waitForEvent("download");
+  await robots.getByRole("button", { name: "Back up" }).press("Enter");
+  await saved;
+  await page.keyboard.press("Escape");
+  await expect(robots).toBeHidden();
+
+  // A click on something that takes no keyboard is going elsewhere too.
+  await toggle.click();
+  await page.getByRole("heading", { name: "Next battle" }).click();
+  await expect(robots).toBeHidden();
+
+  // The button keeps the keyboard when there was no robot, and so no editor, until now.
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete Robot 1" }).click();
+  await expect(page.getByText("Make a robot and its program opens here.")).toBeVisible();
+  await toggle.press("Enter");
+  await robots.getByRole("button", { name: "New robot" }).press("Enter");
+  await expect(editor(page)).toBeVisible();
+  await expect(robots).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
+
+test("in a narrow window robots that cannot be read are told of, and the list can still be put away", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new Error("no storage");
+    };
+  });
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto("/");
+  await expect(page.getByText(/could not be read from this browser's storage/)).toBeVisible();
+  await page
+    .getByRole("region", { name: "Robots" })
+    .getByRole("button", { name: /^Spinner/ })
+    .click();
+  await expect(page.getByRole("region", { name: "Robots" })).toBeHidden();
+  await expect(editor(page)).toBeVisible();
+});
+
+test("the editor's own menu can be read, and is not cut off by the panel round the code", async ({ page }) => {
+  await openGame(page);
+  const box = (await editor(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width - 30, box.y + 200, { button: "right" });
+  const item = page.getByRole("menuitem", { name: /Command Palette/ });
+  await expect(item).toBeVisible();
+  const menu = await item.evaluate((element) => {
+    const { color, backgroundColor } = getComputedStyle(element.closest(".monaco-scrollable-element")!);
+    return { color, backgroundColor };
+  });
+  expect(menu.backgroundColor).toBe("rgb(19, 29, 43)");
+  expect(menu.color).toBe("rgb(240, 240, 240)");
+  // Both of its ends can be pressed.
+  const { width, height } = (await item.boundingBox())!;
+  for (const x of [6, width - 6]) await item.click({ position: { x, y: height / 2 }, trial: true, timeout: 3000 });
 });
 
 /**
@@ -215,6 +281,10 @@ test("all text can be read against its background", async ({ page }) => {
   expect(await faintText(page), "the reference").toEqual([]);
   await page.getByRole("button", { name: "Delete" }).click();
   expect(await faintText(page), "a question").toEqual([]);
+  // Eight robots, so that there is lettering on every colour a robot can have.
+  await page.getByRole("button", { name: "Change" }).click();
+  for (const sample of ["Hunter", "Dodger", "Wall-hugger", "Hunter", "Dodger"])
+    await page.getByRole("button", { name: `One more ${sample}` }).click();
 
   await runToResult(page);
   expect(await faintText(page), "the result").toEqual([]);

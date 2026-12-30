@@ -8,7 +8,7 @@
 
 /* The line of the program that wrote the log entry last clicked. */
 .highlighted {
-  background: rgba(185, 230, 255, 0.15);
+  background: var(--highlight-fill);
 }
 
 /* And a bar beside it, between the line's number and its text. */

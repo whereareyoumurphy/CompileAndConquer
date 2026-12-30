@@ -58,7 +58,7 @@
 }
 
 .wall {
-  fill: #5d6f87;
+  fill: var(--dim);
 }
 
 .muted {

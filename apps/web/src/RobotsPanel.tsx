@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
@@ -85,25 +86,35 @@ export function RobotsPanel({
   const [listOpen, setListOpen] = useState(false);
   const listButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
-  /** Where the keyboard goes once the list has opened or closed: the button may be another one by then. */
-  const goingTo = useRef<"list" | "button" | null>(null);
-  useEffect(() => {
-    if (goingTo.current === "button") listButton.current?.focus();
-    if (goingTo.current === "list")
-      (
-        list.current?.querySelector<HTMLElement>("[aria-current=true]") ?? list.current?.querySelector("button")
-      )?.focus();
-    goingTo.current = null;
-  }, [listOpen]);
   const openList = () => {
-    goingTo.current = "list";
-    setListOpen(true);
+    // On the page before the keyboard is sent to it.
+    flushSync(() => setListOpen(true));
+    const chosen = list.current?.querySelector<HTMLElement>("[aria-current=true]");
+    (chosen ?? list.current?.querySelector("button"))?.focus();
   };
-  const closeList = () => {
-    if (!listOpen) return;
-    goingTo.current = "button";
+  /** Puts the list away. The keyboard goes back to its button, unless it is already somewhere else. */
+  const closeList = useCallback(() => {
+    const at = document.activeElement;
+    if (at === document.body || list.current?.contains(at)) listButton.current?.focus();
     setListOpen(false);
-  };
+  }, []);
+  // While the list is open, Escape and a press anywhere else put it away, wherever the keyboard is.
+  useEffect(() => {
+    if (!listOpen) return;
+    const escaped = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeList();
+    };
+    const pressed = ({ target }: PointerEvent) => {
+      if (target instanceof Node && !list.current?.contains(target) && !listButton.current?.contains(target))
+        setListOpen(false);
+    };
+    document.addEventListener("keydown", escaped);
+    document.addEventListener("pointerdown", pressed);
+    return () => {
+      document.removeEventListener("keydown", escaped);
+      document.removeEventListener("pointerdown", pressed);
+    };
+  }, [listOpen, closeList]);
   // The code editor brings Monaco with it, so it is fetched only when a robot is first
   // shown. A fetch that failed is made again by counting up.
   const [{ editorFetch, ProgramEditor }, setEditor] = useState(() => ({
@@ -113,13 +124,17 @@ export function RobotsPanel({
   const retryEditor = () =>
     setEditor((failed) => ({ editorFetch: failed.editorFetch + 1, ProgramEditor: fetchEditor() }));
 
+  const everRead = useRef(false);
   const reload = useCallback(async () => {
     try {
       setRobots(await armoury.robots());
+      everRead.current = true;
       setUnread(false);
     } catch {
-      // What was last read stays on show; if nothing ever was, the panel says so and no more.
+      // What was last read stays on show; if nothing ever was, the panel says so and no more. In a
+      // narrow window it opens to say it.
       setUnread(true);
+      if (!everRead.current) setListOpen(true);
     }
   }, [armoury]);
 
@@ -203,33 +218,15 @@ export function RobotsPanel({
       select({ robot: read.robots[0]!.id, version: null });
     });
 
-  // Robots that could not be read are told of in the list, so then it opens by itself.
-  const listShown = listOpen || (unread && robots === null);
-  const showList = (
-    <button
-      ref={listButton}
-      type="button"
-      className={styles.showList}
-      aria-expanded={listShown}
-      onClick={listOpen ? closeList : openList}
-    >
-      <span aria-hidden="true">☰</span> Robots
-    </button>
-  );
-
   return (
     <>
-      {/* Escape and going elsewhere put the list away, where it is laid over the code. */}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <section
         ref={list}
-        className={`${styles.panel} ${listShown ? styles.open : ""}`}
+        className={`${styles.panel} ${listOpen ? styles.open : ""}`}
         aria-label="Robots"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") closeList();
-        }}
         onBlur={({ currentTarget, relatedTarget }) => {
-          // With nothing taking its place, the keyboard has only left the page, as for choosing a file.
+          // Tab has gone on past the list. With nothing taking its place, the keyboard has only left the page, as for choosing a file.
           if (relatedTarget && relatedTarget !== listButton.current && !currentTarget.contains(relatedTarget))
             setListOpen(false);
         }}
@@ -335,16 +332,19 @@ export function RobotsPanel({
         </ul>
       </section>
       <section className={styles.editing} aria-label="Editor">
-        {!robot && !sample && (
-          <>
-            <div className={styles.bar}>{showList}</div>
-            {robots !== null && <p className={styles.empty}>Make a robot and its program opens here.</p>}
-          </>
-        )}
-        {sample && (
-          <>
-            <div className={styles.bar}>
-              {showList}
+        {/* One bar whatever is on show, so that its button is one button and keeps the keyboard. */}
+        <div className={robot || sample ? styles.bar : styles.emptyBar}>
+          <button
+            ref={listButton}
+            type="button"
+            className={styles.showList}
+            aria-expanded={listOpen}
+            onClick={listOpen ? closeList : openList}
+          >
+            <span aria-hidden="true">☰</span> Robots
+          </button>
+          {sample && (
+            <>
               <span className={styles.sampleName}>
                 {sample.name} <span className={styles.version}>sample robot · level {sample.level}</span>
               </span>
@@ -359,29 +359,10 @@ export function RobotsPanel({
               >
                 Copy as a new robot
               </button>
-            </div>
-            <p className={styles.frozen}>
-              {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of
-              your own that starts from it.
-            </p>
-            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
-              <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
-                <ProgramEditor
-                  // A fresh editor for each sample, as for each version.
-                  key={`sample ${sample.name}`}
-                  program={sample.program}
-                  readOnly
-                  onChange={() => {}}
-                  highlight={highlight}
-                />
-              </Suspense>
-            </EditorBoundary>
-          </>
-        )}
-        {robot && version && latest && (
-          <>
-            <div className={styles.bar}>
-              {showList}
+            </>
+          )}
+          {robot && version && latest && (
+            <>
               <input
                 className={styles.nameInput}
                 aria-label="Robot name"
@@ -447,7 +428,34 @@ export function RobotsPanel({
               >
                 Delete
               </button>
-            </div>
+            </>
+          )}
+        </div>
+        {robots !== null && !robot && !sample && (
+          <p className={styles.empty}>Make a robot and its program opens here.</p>
+        )}
+        {sample && (
+          <>
+            <p className={styles.frozen}>
+              {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of
+              your own that starts from it.
+            </p>
+            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
+              <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
+                <ProgramEditor
+                  // A fresh editor for each sample, as for each version.
+                  key={`sample ${sample.name}`}
+                  program={sample.program}
+                  readOnly
+                  onChange={() => {}}
+                  highlight={highlight}
+                />
+              </Suspense>
+            </EditorBoundary>
+          </>
+        )}
+        {robot && version && latest && (
+          <>
             {confirmingDelete && (
               <div className={styles.confirm} role="alertdialog" aria-label="Delete robot">
                 <span>
