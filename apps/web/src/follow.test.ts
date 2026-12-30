@@ -5,7 +5,12 @@ import { followIn } from "./follow.ts";
 type Place = [x: number, y: number];
 
 /** A battle written by hand: where each robot is at each tick, and who hits whom, as [tick, by, robot]. */
-function battle(ticks: number, robots: ((tick: number) => Place)[], hits: [number, number, number][] = []): Recording {
+function battle(
+  ticks: number,
+  robots: ((tick: number) => Place)[],
+  hits: [number, number, number][] = [],
+  destroyed: Record<number, number> = {},
+): Recording {
   const frames = Array.from({ length: ticks + 1 }, (_, tick): Frame => ({
     tick,
     projectiles: [],
@@ -22,9 +27,18 @@ function battle(ticks: number, robots: ((tick: number) => Place)[], hits: [numbe
         x: 0,
         y: 0,
       })),
-    robots: robots.map((at) => {
+    robots: robots.map((at, i) => {
       const [x, y] = at(tick);
-      return { x, y, heading: 0, turretHeading: 0, speed: 0, health: 100, gunAmmo: 100, missileAmmo: 8 };
+      return {
+        x,
+        y,
+        heading: 0,
+        turretHeading: 0,
+        speed: 0,
+        health: tick >= (destroyed[i] ?? Infinity) ? 0 : 100,
+        gunAmmo: 100,
+        missileAmmo: 8,
+      };
     }),
   }));
   return {
@@ -108,6 +122,35 @@ describe("following the action", () => {
     expect(follow(300, null).x).toBeCloseTo(850, 6);
     for (let time = 0; time < 400; time += 0.5)
       expect(Math.abs(follow(time + 0.5, null).x - follow(time, null).x), `at ${time}`).toBeLessThan(10);
+  });
+
+  it("leaves a wreck for the winner of the fight and the nearest robot still fighting", () => {
+    const follow = followIn(
+      battle(600, [still(100, 100), still(200, 100), still(900, 900), still(500, 100)], [[100, 0, 1]], { 1: 100 }),
+    );
+    // Still on the fight as the robot falls, if already on the way.
+    expect(follow(100, null).x).toBeLessThan(180);
+    expect(follow(400, null)).toMatchObject({ x: 300, y: 100 });
+  });
+
+  it("stays with the last fight when nobody else is left", () => {
+    const follow = followIn(battle(600, [still(100, 100), still(200, 100)], [[100, 0, 1]], { 1: 100 }));
+    expect(follow(600, null).x).toBeCloseTo(150, 6);
+  });
+
+  it("never comes too near, however quickly fights change as a battle ends", () => {
+    const follow = followIn(
+      battle(
+        20,
+        [still(100, 100), still(900, 900), still(480, 500), still(520, 500)],
+        [
+          [1, 2, 3],
+          [8, 0, 1],
+          [14, 2, 3],
+        ],
+      ),
+    );
+    for (let time = 0; time <= 20; time++) expect(follow(time, null).size, `at ${time}`).toBeGreaterThanOrEqual(340);
   });
 
   it("does not take a robot caught in its own blast for a fight", () => {

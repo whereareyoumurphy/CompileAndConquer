@@ -1,5 +1,5 @@
 import { arenaThumbnail, type PictureRectangle } from "./arenaThumbnail.ts";
-import type { BattleCamera, ViewPoint, ViewSize } from "./battleCamera.ts";
+import type { BattleCamera, Place, ViewPoint, ViewSize } from "./battleCamera.ts";
 import type { Scene } from "./scene.ts";
 
 /** A robot's mark on the small map. */
@@ -31,7 +31,7 @@ export function smallMap(scene: Scene, camera: BattleCamera, view: ViewSize): Sm
   const left = view.width - MARGIN - width * scale;
   const top = view.height - MARGIN - height * scale;
   /** Where a place in the arena is on the map. The arena measures up from its near side, and the view down from its top. */
-  const at = (place: { x: number; y: number }) => ({ x: left + place.x * scale, y: top + (height - place.y) * scale });
+  const at = (place: Place) => ({ x: left + place.x * scale, y: top + (height - place.y) * scale });
   return {
     x: left,
     y: top,

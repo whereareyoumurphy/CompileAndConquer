@@ -147,10 +147,12 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   const feedRef = useRef<HTMLOListElement>(null);
   const destroyed = useMemo(() => destructions(recording), [recording]);
 
+  // What is drawn, and so what a click is on.
+  const shown: ViewOptions = { ...options, selected };
   // What the drawing loop reads afresh on every frame.
-  const showing = useRef({ log, feed, selected, options, onLogLine });
+  const showing = useRef({ log, feed, shown, onLogLine });
   useLayoutEffect(() => {
-    showing.current = { log, feed, selected, options, onLogLine };
+    showing.current = { log, feed, shown, onLogLine };
   });
 
   // One view serves every recording: a browser is slow to set up drawing in 3D. This comes before the loop that draws with it.
@@ -193,10 +195,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
       previous = now;
       if (ended) setResultShown(true);
       else if (playback.time < lastTick) setResultShown(false);
-      viewRef.current?.draw(recording, playback.time, {
-        ...showing.current.options,
-        selected: showing.current.selected,
-      });
+      viewRef.current?.draw(recording, playback.time, showing.current.shown);
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
       markLog(playback.time);
@@ -283,7 +282,6 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
       : privatePart
         ? "Nothing was logged in this battle."
         : "This recording does not include this robot's log.";
-  const picture = (): ViewOptions => ({ ...options, selected });
   // An empty log would download as an empty file, which looks like something gone wrong: the button is not offered.
   const downloadLog = (robot: number, label: string, className: string | undefined) => (
     <button
@@ -307,7 +305,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
           className={styles.arena}
           onClick={(event) => {
             const robot =
-              viewRef.current?.robotAt(recording, playback.time, picture(), event.clientX, event.clientY) ?? null;
+              viewRef.current?.robotAt(recording, playback.time, shown, event.clientX, event.clientY) ?? null;
             if (robot !== null) setSelected(robot);
           }}
         >

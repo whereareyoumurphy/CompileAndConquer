@@ -2,6 +2,7 @@ import type { Recording } from "@compile-and-conquer/engine";
 import { defaultRuleset, openField, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { battleCamera, closeCamera, robotAt } from "./battleCamera.ts";
+import { between, ROBOT_SIZE } from "./follow.ts";
 import { ROBOT_HEIGHT } from "./look/theme.ts";
 import { sceneAt } from "./scene.ts";
 
@@ -82,8 +83,7 @@ describe("the closer camera", () => {
         [500, 0],
         [0, 500],
       ] as const) {
-        // As much floor as is kept in view round robots that far apart.
-        const { project } = closeCamera({ x: 500, y: 500, size: Math.max(340, 2 * Math.max(dx, dy) + 160) }, view);
+        const { project } = closeCamera(between({ x: 500 - dx, y: 500 - dy }, { x: 500 + dx, y: 500 + dy }), view);
         for (const side of [-1, 1])
           for (const height of [0, ROBOT_HEIGHT]) {
             const at = project({ x: 500 + side * dx, y: 500 + side * dy }, height);
@@ -101,7 +101,7 @@ describe("the closer camera", () => {
     for (const view of VIEWS) {
       const across = ({ project }: ReturnType<typeof closeCamera>) =>
         project({ x: 320, y: 600 }).x - project({ x: 280, y: 600 }).x;
-      const closer = across(closeCamera({ ...focus, size: 430 }, view));
+      const closer = across(closeCamera({ ...focus, size: ROBOT_SIZE }, view));
       expect(closer, `${view.width}x${view.height}`).toBeGreaterThan(1.4 * across(battleCamera(openField, view)));
     }
   });

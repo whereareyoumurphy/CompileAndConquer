@@ -1,4 +1,5 @@
-import type { Recording } from "@compile-and-conquer/engine";
+import type { Frame, Recording } from "@compile-and-conquer/engine";
+import type { Place } from "./battleCamera.ts";
 
 /** What the closer view looks at: a square of the floor, by its middle and the length of its sides, in arena units. */
 export interface Focus {
@@ -8,10 +9,12 @@ export interface Focus {
 }
 
 /** How much floor is in view round a robot that is followed. */
-const ROBOT_SIZE = 430;
+export const ROBOT_SIZE = 430;
 /** The least floor in view round a fight, and how much there is beyond the two robots in it. */
 const FIGHT_SIZE = 340;
 const FIGHT_ROOM = 160;
+/** How many ticks after the latest hit a wreck is still looked at: about a second. */
+const WRECK_TICKS = 30;
 /** How many ticks either way are averaged, to smooth a robot's path. */
 const ROBOT_TICKS = 10;
 /** The same for the action, which leaps from one fight to another: averaging twice also makes it start and stop gently. */
@@ -51,23 +54,47 @@ const robotPath = ({ frames }: Recording, robot: number) =>
     ROBOT_TICKS,
   );
 
-/** The action: the two robots of the latest hit, or of the first one until there has been any. */
+/** The floor to look at to hold two robots, with some room round them. */
+export function between(a: Place, b: Place): Focus {
+  const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.max(FIGHT_SIZE, apart + FIGHT_ROOM) };
+}
+
+/** The action: the two robots of the latest hit. When only one of them is left, the nearest robot still fighting soon takes the other's place. */
 function actionPath({ header: { arena }, frames }: Recording): Focus[] {
-  const fights = frames.map(({ happened }) =>
+  const hits = frames.map(({ happened }) =>
     happened
       .filter((happening) => happening.type === "hit")
       .filter((hit) => hit.by !== hit.robot && hit.damage > 0)
       .at(-1),
   );
-  let fight = fights.find((hit) => hit !== undefined);
-  const path = frames.map(({ robots }, tick): Focus => {
-    fight = fights[tick] ?? fight;
-    if (!fight) return { x: arena.width / 2, y: arena.height / 2, size: Math.max(arena.width, arena.height) };
-    const [a, b] = [robots[fight.robot]!, robots[fight.by]!];
-    const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.max(FIGHT_SIZE, apart + FIGHT_ROOM) };
+  // Until anyone is hit, the two who will be first.
+  const first = hits.find((hit) => hit !== undefined);
+  let pair = first && [first.by, first.robot];
+  let lastHit = 0;
+  const path = frames.map((frame, tick): Focus => {
+    if (!pair) return { x: arena.width / 2, y: arena.height / 2, size: Math.max(arena.width, arena.height) };
+    const { robots } = frame;
+    const hit = hits[tick];
+    if (hit) {
+      pair = [hit.by, hit.robot];
+      lastHit = tick;
+    } else if (tick - lastHit > WRECK_TICKS) {
+      const standing = pair.filter((robot) => robots[robot]!.health > 0);
+      const rival = standing.length === 1 ? nearestRival(frame, standing[0]!) : undefined;
+      if (rival !== undefined) pair = [standing[0]!, rival];
+    }
+    return between(robots[pair[0]!]!, robots[pair[1]!]!);
   });
-  return FIGHT_TICKS.reduce(smoothed, path);
+  // Where fights change quickly near either end, the smoothing can overshoot.
+  return FIGHT_TICKS.reduce(smoothed, path).map((focus) => ({ ...focus, size: Math.max(FIGHT_SIZE, focus.size) }));
+}
+
+/** The nearest robot to another that is still fighting, if any is. */
+function nearestRival({ robots }: Frame, robot: number): number | undefined {
+  const { x, y } = robots[robot]!;
+  const away = (other: number) => Math.hypot(robots[other]!.x - x, robots[other]!.y - y);
+  return robots.flatMap(({ health }, i) => (i !== robot && health > 0 ? [i] : [])).sort((a, b) => away(a) - away(b))[0];
 }
 
 /**

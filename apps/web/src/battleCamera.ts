@@ -36,7 +36,7 @@ export interface BattleCamera {
   project: (place: Place, height?: number) => ViewPoint;
   /** Whether something there is in view. */
   sees: (place: Place, height?: number) => boolean;
-  /** Whether something there is in front of the camera, in view or not. What is behind it has no place in the view. */
+  /** Whether something there is far enough in front of the camera to be drawn, in view or not. What is behind it has no place in the view. */
   faces: (place: Place, height?: number) => boolean;
   /** The place on the floor, in the arena or outside it, that is seen at a point of the view. */
   floorAt: (point: ViewPoint) => Place;
