@@ -220,8 +220,9 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
   if (!problem) return null;
   const { message, line, column } = problem;
   // An overflow while QuickJS looks ahead makes it blame something else. A mistake stays where it is
-  // whatever the stack; what is blamed because of an overflow comes sooner with less of it.
-  const withLess = findProblem(sandbox, source, (programStackBytes * 7) / 8);
+  // whatever the stack; what is blamed because of an overflow comes sooner with less of it. Only a
+  // little less, enough for a few levels: a program that fits in one and not the other has any mistake put down to its nesting.
+  const withLess = findProblem(sandbox, source, programStackBytes - 1024);
   const overflowed =
     message.endsWith(": stack overflow") ||
     withLess?.message !== message ||

@@ -460,7 +460,7 @@ describe("a deeply nested program", () => {
 
   it.each([
     ["lists", `log(${within("[", "", "]")(90)});`],
-    ["conditions", within("if (true) {", "log(1);", "}")(90)],
+    ["conditions", within("if (true) {", "log(1);", "}")(99)],
   ])("is still told of another mistake in it: %s", (_, nested) => {
     const program = `${nested}\nlet a = 1;\nlet a = 2;`;
     expect(check(program).refusal).toEqual({ line: 3, message: expect.stringMatching(/^SyntaxError: .*redefinition/) });
