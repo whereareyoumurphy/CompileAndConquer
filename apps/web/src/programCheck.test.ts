@@ -80,6 +80,7 @@ describe("a program that cannot fight", () => {
     ["in a function within a handler", `onTick(() => {\n  const f = () => {\n    log(1;\n  };\n});`, 3],
     ["in the second handler", `onTick(() => {\n  log(1);\n});\nonHit((hit) => {\n  log(2 3);\n});`, 5],
     ["in a function without a block", `const f = (x) =>\n  log(x;\nlog(1);`, 2],
+    ["in a type with two lists of its own types", `log(1);\nlet x: <T><U>() => void;`, 2],
     ["at the end, for a handler never closed", `onTick(() => {\n  log(1);\n`, 3],
     ["in what a function takes, not after its sound body", `const f = (1) => {\n  log(1);\n};\nlog(2);`, 1],
   ])("is told the line the mistake is on: %s", (_, program, line) => {
@@ -565,9 +566,28 @@ describe("a program with a long list", () => {
     expect({ line, message }).toEqual({ line: 2, message: expect.stringContaining("too long to check") });
   });
 
-  it("can have types inside each other, but not without end", () => {
-    const typed = (depth: number) => `const f = <T,>(x?: T) => 1;\nf<${within("Set<", "1", ">")(depth)}>();`;
-    expect(check(typed(300)).refusal).toBeNull();
-    expect(check(typed(900)).refusal).toEqual({ line: 2, message: nestedTooDeeply });
+  it("can fight with types among its comparisons, wherever they are", () => {
+    const less = (count: number) => "i < n, ".repeat(count);
+    for (const list of [
+      `${less(100)}a<b>, ${less(400)}a<b>, 5`,
+      `${`${less(100)}a<b>, `.repeat(5)}5 > 2`,
+      `${less(150)}${"a<b>, ".repeat(4000)}5`,
+      `${less(100)}a<${within("b<", "1", " >")(300)}>, ${less(400)}5`,
+    ])
+      expect(check(`let i = 1, n = 2, a = 1, b = 2;\nconst list = [${list}];`).refusal).toBeNull();
+  });
+
+  it("can have types inside each other as deep as it likes", () => {
+    const nested = `const f = <T,>(x?: T) => 5;\nlog(f<${within("Set<", "1", ">")(900)}>());`;
+    expect(logged(nested)).toEqual([[2, 5]]);
+  });
+
+  it.each([
+    ["on one line", "1 << 3, a < (b) => c, ".repeat(2000)],
+    ["in a list", listOf("a < (b) => c", 2500)],
+  ])("is told of a mistake in it in under two seconds: %s", (_, list) => {
+    const start = performance.now();
+    expect(check(`let a = 1;\n${list};`).refusal).toEqual({ line: 2, message: expect.stringMatching(/^SyntaxError/) });
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });

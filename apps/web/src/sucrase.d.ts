@@ -12,7 +12,7 @@ declare module "sucrase/dist/parser/traverser/base.js" {
    * How many characters the parser may read again, from now on, before it throws a `RereadError`:
    * because of nesting, and in all. This is from our patch: see `patches`.
    */
-  export function allowRereads(nested: number, inAll: number): void;
+  export function allowRereads(most: { nested: number; inAll: number }): void;
 }
 declare module "sucrase/dist/parser/tokenizer/index.js" {
   export { IdentifierRole } from "sucrase/dist/types/parser/tokenizer/index";

@@ -1,5 +1,5 @@
 diff --git a/dist/parser/plugins/typescript.js b/dist/parser/plugins/typescript.js
-index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba55fa603a4 100644
+index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0a1cb9100a39e869b8ae717510e9f547e4325a2b 100644
 --- a/dist/parser/plugins/typescript.js
 +++ b/dist/parser/plugins/typescript.js
 @@ -223,7 +223,8 @@ function tsParseTypeParameter() {
@@ -12,7 +12,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
    const oldIsType = _index.pushTypeContext.call(void 0, 0);
    if (_index.match.call(void 0, _types.TokenType.lessThan) || _index.match.call(void 0, _types.TokenType.typeParameterStart)) {
      _index.next.call(void 0, );
-@@ -231,10 +232,24 @@ function tsParseTypeParameters() {
+@@ -231,19 +232,36 @@ function tsParseTypeParameters() {
      _util.unexpected.call(void 0, );
    }
  
@@ -37,21 +37,33 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
    _index.popTypeContext.call(void 0, oldIsType);
  }
  
-@@ -475,7 +490,13 @@ function tsParseFunctionOrConstructorType(type) {
+ // Note: In TypeScript implementation we must provide `yieldContext` and `awaitContext`,
+ // but here it's always false, because this is only used for types.
+-function tsFillSignature(returnToken) {
++// Patched: passes on `functionPlaces`, for `tsParseTypeParameters`.
++function tsFillSignature(returnToken, functionPlaces = null) {
+   // Arrow fns *must* have return token (`=>`). Normal functions can omit it.
+   const returnTokenRequired = returnToken === _types.TokenType.arrow;
+-  tsTryParseTypeParameters();
++  if (_index.match.call(void 0, _types.TokenType.lessThan)) {
++    tsParseTypeParameters(functionPlaces);
++  }
+   _util.expect.call(void 0, _types.TokenType.parenL);
+   // Create a scope even though we're doing type parsing so we don't accidentally
+   // treat params as top-level bindings.
+@@ -475,7 +493,10 @@ function tsParseFunctionOrConstructorType(type) {
    }
    const oldInDisallowConditionalTypesContext = _base.state.inDisallowConditionalTypesContext;
    _base.state.inDisallowConditionalTypesContext = false;
-+  // Patched: this is `tsFillSignature`, but keeps the places in the list if what is after it cannot be read.
+-  tsFillSignature(_types.TokenType.arrow);
++  // Patched: keeps the places in its type parameters if what is after them cannot be read either.
 +  const places = [];
-+  if (_index.match.call(void 0, _types.TokenType.lessThan)) {
-+    tsParseTypeParameters(places);
-+  }
-   tsFillSignature(_types.TokenType.arrow);
++  tsFillSignature(_types.TokenType.arrow, places);
 +  _base.keepUnreadable.call(void 0, places);
    _base.state.inDisallowConditionalTypesContext = oldInDisallowConditionalTypesContext;
  }
  
-@@ -1151,13 +1172,81 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
+@@ -1151,13 +1172,93 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
    tsParseTypeArguments();
  }
  
@@ -59,57 +71,66 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
 -  const oldIsType = _index.pushTypeContext.call(void 0, 0);
 -  _util.expect.call(void 0, _types.TokenType.lessThan);
 +// Patched: in `i < n, i < n`, each entry is tried as a type argument inside the one before. So a
-+// long list would run the parser out of stack. Instead of going deeper than this, it stops and
-+// reads on from there first, with the stack empty again.
++// long list would run the parser out of stack. Instead it stops when there are twice this many
++// lists inside each other, and first reads the one halfway by itself, with the stack empty again.
++// That one has at least this many inside it, so it does not stop for one short list after another.
 +const LISTS_AT_ONCE = 100;
-+/** How deep it goes where the types turn out to be real. No program has types this deep. */
-+const MOST_LISTS = 500;
 +let listDepth = 0;
-+let mostListDepth = Infinity;
++/** The state at the start of the latest list that is halfway. */
++let halfway = null;
++/** The lists that were read by themselves and are sound, by their place. Null outside `tsTryParseTypeArguments`. */
++let soundLists = null;
 +
-+/** Thrown where type arguments are too deep to read for now, with the state there. */
-+class DeepList {
-+  constructor(snapshot) {
-+    this.snapshot = snapshot;
-+  }
-+}
++/** Thrown when there are too many lists inside each other to read at once. */
++class TooManyLists {}
 +
 +/** Reads what may be type arguments, or goes into an error. */
 +function tsTryParseTypeArguments() {
-+  const depthOutside = listDepth;
-+  const mostOutside = mostListDepth;
-+  // Each is inside the one before, and has to be known before that can be read.
-+  const starts = [{snapshot: _base.state.snapshot(), most: LISTS_AT_ONCE}];
++  const outside = {listDepth, halfway, soundLists};
++  soundLists = new Map();
++  // Each is inside the one before, and has to be known before that one can be read.
++  const starts = [_base.state.snapshot()];
 +  try {
 +    while (true) {
 +      listDepth = 0;
-+      mostListDepth = starts[starts.length - 1].most;
 +      try {
 +        if (starts.length === 1) tsParseTypeArgumentsWithPossibleBitshift();
 +        else tsParseTypeArgumentList();
-+      } catch (deep) {
-+        if (!(deep instanceof DeepList)) throw deep;
-+        starts.push({snapshot: deep.snapshot, most: LISTS_AT_ONCE});
++      } catch (thrown) {
++        if (!(thrown instanceof TooManyLists)) throw thrown;
++        starts.push(halfway);
++        _base.state.restoreFromSnapshot(halfway, false);
 +        continue;
 +      }
 +      if (starts.length === 1) return;
-+      const {snapshot} = starts.pop();
-+      const outside = starts[starts.length - 1];
-+      // If it could not be read, that is now known. If it could, the one outside has to go past it.
-+      if (!_base.state.error) {
-+        if (outside.most === MOST_LISTS) _base.giveUp.call(void 0, snapshot.start, true);
-+        outside.most = MOST_LISTS;
-+      }
-+      _base.state.restoreFromSnapshot(outside.snapshot);
++      const start = starts.pop();
++      // If it could not be read, `keepUnreadable` has kept that.
++      if (!_base.state.error) keepSoundList(start);
++      _base.state.restoreFromSnapshot(starts[starts.length - 1], false);
 +    }
 +  } finally {
-+    listDepth = depthOutside;
-+    mostListDepth = mostOutside;
++    ({listDepth, halfway, soundLists} = outside);
 +  }
++}
++
++/** Keeps what was read since the start of a list, so that it can be put in place without reading it again. */
++function keepSoundList(start) {
++  const end = _base.state.snapshot();
++  const tokens = _base.state.tokens.slice(start.tokensLength);
++  const scopes = _base.state.scopes.slice(start.scopesLength);
++  _base.state.restoreFromSnapshot(start, false);
++  soundLists.set(_base.typeListPlace.call(void 0, _base.TypeList.ARGUMENTS), {end, tokens, scopes});
 +}
 +
 +/** Reads type arguments up to the `>`. */
 +function tsParseTypeArgumentList() {
++  const sound = soundLists && soundLists.get(_base.typeListPlace.call(void 0, _base.TypeList.ARGUMENTS));
++  if (sound) {
++    for (const token of sound.tokens) _base.state.tokens.push(token);
++    for (const scope of sound.scopes) _base.state.scopes.push(scope);
++    _base.state.restoreFromSnapshot(sound.end, false);
++    return;
++  }
 +  // Patched: see `knownUnreadable`.
 +  const places = [];
 +  listDepth++;
@@ -120,7 +141,10 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
 +      _util.unexpectedAgain.call(void 0, known);
 +      break;
 +    }
-+    if (places.length === 0 && listDepth > mostListDepth) throw new DeepList(_base.state.snapshot());
++    if (soundLists && places.length === 0) {
++      if (listDepth === LISTS_AT_ONCE + 1) halfway = _base.state.snapshot();
++      if (listDepth > 2 * LISTS_AT_ONCE) throw new TooManyLists();
++    }
 +    places.push(place);
      tsParseType();
      _index.eat.call(void 0, _types.TokenType.comma);
@@ -136,7 +160,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
    if (!oldIsType) {
      // If the type arguments are present in an expression context, e.g.
      // f<number>(), then the > sign should be tokenized as a non-type token.
-@@ -1249,7 +1338,7 @@ function tsParseTypeArguments() {
+@@ -1249,7 +1350,7 @@ function tsParseTypeArguments() {
          return;
        }
      }
@@ -146,7 +170,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..24e36ab2f4feb47f32861e7e52409ba5
        // With f<T>(), the subscriptStartIndex marker is on the ( token.
        _base.state.tokens[_base.state.tokens.length - 1].subscriptStartIndex = startTokenIndex;
 diff --git a/dist/parser/tokenizer/state.js b/dist/parser/tokenizer/state.js
-index 359e1b4527c673d417c277c52d254121a58a1ddf..fc2885e54955a2c8057a3fcf231e57c1e0d41dd4 100644
+index 359e1b4527c673d417c277c52d254121a58a1ddf..bd5aa7788620cbfe92810cfb8603fa2600e2d28a 100644
 --- a/dist/parser/tokenizer/state.js
 +++ b/dist/parser/tokenizer/state.js
 @@ -1,6 +1,7 @@
@@ -176,12 +200,14 @@ index 359e1b4527c673d417c277c52d254121a58a1ddf..fc2885e54955a2c8057a3fcf231e57c1
    snapshot() {
      return new StateSnapshot(
        this.potentialArrowAt,
-@@ -89,6 +93,8 @@ var _types = require('./types');
+@@ -88,7 +92,9 @@ var _types = require('./types');
+     );
    }
  
-   restoreFromSnapshot(snapshot) {
+-  restoreFromSnapshot(snapshot) {
++  restoreFromSnapshot(snapshot, forNesting = true) {
 +    // Patched: see `countReread`.
-+    _base.countReread.call(void 0, this, snapshot.start);
++    _base.countReread.call(void 0, this, snapshot.start, forNesting);
      this.potentialArrowAt = snapshot.potentialArrowAt;
      this.noAnonFunctionType = snapshot.noAnonFunctionType;
      this.inDisallowConditionalTypesContext = snapshot.inDisallowConditionalTypesContext;
@@ -193,10 +219,10 @@ index 359e1b4527c673d417c277c52d254121a58a1ddf..fc2885e54955a2c8057a3fcf231e57c1
    }
  } exports.default = State;
 diff --git a/dist/parser/traverser/base.js b/dist/parser/traverser/base.js
-index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5dfe5ce19b 100644
+index 85c9c17690032203e0b68a664694533d8d1a12db..8b494a63c0bdcf4d4b2e6421e6a96ee37aa44f0f 100644
 --- a/dist/parser/traverser/base.js
 +++ b/dist/parser/traverser/base.js
-@@ -45,6 +45,68 @@ var _charcodes = require('../util/charcodes');
+@@ -45,6 +45,69 @@ var _charcodes = require('../util/charcodes');
    return new Loc(line, column);
  } exports.locationForIndex = locationForIndex;
  
@@ -209,12 +235,12 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5d
 +let mayRereadInAll = Infinity;
 +let returns = new Map();
 +
-+ function allowRereads(nested, inAll) {
-+  mayReread = nested;
-+  mayRereadInAll = inAll;
++ function allowRereads(most) {
++  mayReread = most.nested;
++  mayRereadInAll = most.inAll;
 +} exports.allowRereads = allowRereads;
 +
-+ function countReread(state, from) {
++ function countReread(state, from, forNesting) {
 +  let read = Math.max(0, (state.knownAt ?? (state.error ? state.error.pos : state.start)) - from);
 +  // An error takes about as long to make as 200 characters take to read.
 +  if (state.error && state.knownAt === null) read += 200;
@@ -222,6 +248,7 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5d
 +  if (mayRereadInAll < 0) giveUp(from, false);
 +  // Only nesting makes it go back to one place more than a few times, so the first 8 are free
 +  // of the limit for nesting.
++  if (!forNesting) return;
 +  const times = (returns.get(from) || 0) + 1;
 +  returns.set(from, times);
 +  if (times <= 8) return;
@@ -229,18 +256,17 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5d
 +  if (mayReread < 0) giveUp(from, true);
 +} exports.countReread = countReread;
 +
-+/** Stops reading the program for good. `nested` is whether that is for its nesting. */
-+ function giveUp(from, nested) {
++function giveUp(from, nested) {
 +  const error = new Error("Too much to read again");
 +  error.name = "RereadError";
 +  error.line = locationForIndex(from).line;
 +  error.nested = nested;
 +  throw error;
-+} exports.giveUp = giveUp;
++}
 +
 +// Patched: after each `<` the parser tries what follows as a list of types, which can seem to go
 +// on to the end of a long list of numbers. Whether it can be read from some place in the list on
-+// depends on nothing but that place and what is kept here. So the places it could not be read
++// depends on nothing but that place, the kind of list and whether a type can have a condition. So the places it could not be read
 +// from are kept, each with the error, and are not read from again.
 +let unreadable = new Map();
 +
@@ -248,6 +274,7 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5d
 + const TypeList = {ARGUMENTS: 0, PARAMETERS: 1, FUNCTION: 2}; exports.TypeList = TypeList;
 +
 + function typeListPlace(kind) {
++  // The kind takes two bits and the condition one, so that no two places have the same number.
 +  return exports.state.start * 8 + kind * 2 + (exports.state.inDisallowConditionalTypesContext ? 1 : 0);
 +} exports.typeListPlace = typeListPlace;
 +
@@ -265,7 +292,7 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..20580fa6f077df9974dc018c04eece5d
   function initParser(
    inputCode,
    isJSXEnabledArg,
-@@ -54,6 +116,8 @@ var _charcodes = require('../util/charcodes');
+@@ -54,6 +117,8 @@ var _charcodes = require('../util/charcodes');
    exports.input = inputCode;
    exports.state = new (0, _state2.default)();
    exports.nextContextId = 1;
