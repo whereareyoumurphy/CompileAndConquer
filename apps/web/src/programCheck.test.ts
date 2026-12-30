@@ -535,3 +535,39 @@ describe("a deeply nested program", () => {
     expect(check(`const masks = [${"1 << 3, ".repeat(1000)}];`).refusal).toBeNull();
   });
 });
+
+/** This many of the same entry in one list. */
+const listOf = (entry: string, count: number) => `[${`${entry}, `.repeat(count)}]`;
+
+describe("a program with a long list", () => {
+  // Sucrase tries whatever follows a `<` or `<<` as a list of types, which can seem to go on to the end.
+  it.each([
+    ["shifts", listOf("1 << 3", 4000)],
+    ["shifts of names", listOf("a << b", 4000)],
+    ["comparisons with a number", listOf("a < 1", 4000)],
+    ["comparisons of numbers", listOf("1 < 2", 4000)],
+    ["comparisons of names", listOf("i < n", 4000)],
+    ["shifts, then something greater", `[${"1 << 3, ".repeat(4000)}5 > 2]`],
+    ["shifts, then something greater in brackets", `[${"1 << 3, ".repeat(4000)}5 > (2)]`],
+    ["shifts inside 3 default values", within("(a = ", listOf("1 << 3", 1000), ") => 1")(3)],
+  ])("can fight, and is checked in under a second: %s", (_, list) => {
+    const start = performance.now();
+    expect(check(`let a = 1, b = 2, i = 3, n = 4;\nconst list = ${list};`).refusal).toBeNull();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("is refused with the line, and not for nesting, when it still takes too long to check", () => {
+    // Each `<` seems to begin a function's type, whose end is the arrow. No such program can be read.
+    const program = `let a = 1;\nconst list = [${"1 << 3, ".repeat(20_000)}1 > (a) => b, 1];`;
+    const start = performance.now();
+    const { line, message } = check(program).refusal!;
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect({ line, message }).toEqual({ line: 2, message: expect.stringContaining("too long to check") });
+  });
+
+  it("can have types inside each other, but not without end", () => {
+    const typed = (depth: number) => `const f = <T,>(x?: T) => 1;\nf<${within("Set<", "1", ">")(depth)}>();`;
+    expect(check(typed(300)).refusal).toBeNull();
+    expect(check(typed(900)).refusal).toEqual({ line: 2, message: nestedTooDeeply });
+  });
+});

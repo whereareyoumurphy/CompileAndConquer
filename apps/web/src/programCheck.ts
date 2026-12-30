@@ -112,8 +112,18 @@ const isOverflow = (error: unknown) =>
  */
 const MOST_REREAD = 3_000_000;
 
-/** Whether an error is Sucrase giving up on a program because of that limit, as our patch has it do. */
-const isReread = (error: unknown): error is Error & { line: number } =>
+/**
+ * The same for everything Sucrase reads again, nested or not. It goes back at nearly every `<`, `<<` and arrow
+ * function, so a long list has it go back often, if not far. This is enough for well over 10,000 such entries.
+ */
+const MOST_REREAD_IN_ALL = 10_000_000;
+
+/** What a program is told when that is reached without much nesting. */
+const TOO_LONG_TO_CHECK =
+  "This program takes too long to check. Too much of it can be read in two ways, such as a long list with `<` or `<<` in it. Make it shorter.";
+
+/** Whether an error is Sucrase giving up on a program because of either limit, or of types nested too deeply, as our patch has it do. */
+const isReread = (error: unknown): error is Error & { line: number; nested: boolean } =>
   error instanceof Error && error.name === "RereadError";
 
 /** Refuses a program that overflowed Sucrase, with the first line that is too deep for it. */
@@ -124,7 +134,7 @@ function refuseOverflow(program: string): Refusal {
   while (tooDeep - readable > 1) {
     const middle = Math.floor((readable + tooDeep) / 2);
     // Without this, one part too many read again would pass for one that can be read.
-    allowRereads(MOST_REREAD);
+    allowRereads(MOST_REREAD, MOST_REREAD_IN_ALL);
     if (isOverflow(parseError(lines.slice(0, middle).join("\n")))) tooDeep = middle;
     else readable = middle;
   }
@@ -457,12 +467,15 @@ function judge(sandbox: Sandbox, program: string): Verdict {
  * has the last word, since Sucrase lets through mistakes that the sandbox cannot read.
  */
 export function checkProgram(sandbox: Sandbox, program: string): Verdict {
-  allowRereads(MOST_REREAD);
+  allowRereads(MOST_REREAD, MOST_REREAD_IN_ALL);
   try {
     return judge(sandbox, program);
   } catch (error) {
     // No line is moved in converting a program, so this is its line in either.
-    if (isReread(error)) return { converted: null, refusal: { message: NESTED_TOO_DEEPLY, line: error.line } };
+    if (isReread(error)) {
+      const message = error.nested ? NESTED_TOO_DEEPLY : TOO_LONG_TO_CHECK;
+      return { converted: null, refusal: { message, line: error.line } };
+    }
     if (!isOverflow(error)) throw error;
     return { converted: null, refusal: refuseOverflow(program) };
   }

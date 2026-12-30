@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  sucrase@3.35.1: 6314464b972b91473dd5b86d13e39a7953e2a0ffeac11d1d64f7fc2fbe365818
+  sucrase@3.35.1: 7b396e6de05057a22817afdc09b188b9d9b4d059e47186c6962efa74c9167456
 
 importers:
 
@@ -223,7 +223,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       sucrase:
         specifier: 3.35.1
-        version: 3.35.1(patch_hash=6314464b972b91473dd5b86d13e39a7953e2a0ffeac11d1d64f7fc2fbe365818)
+        version: 3.35.1(patch_hash=7b396e6de05057a22817afdc09b188b9d9b4d059e47186c6962efa74c9167456)
       three:
         specifier: 0.188.0
         version: 0.188.0
@@ -2088,7 +2088,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  sucrase@3.35.1(patch_hash=6314464b972b91473dd5b86d13e39a7953e2a0ffeac11d1d64f7fc2fbe365818):
+  sucrase@3.35.1(patch_hash=7b396e6de05057a22817afdc09b188b9d9b4d059e47186c6962efa74c9167456):
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
       commander: 4.1.1
