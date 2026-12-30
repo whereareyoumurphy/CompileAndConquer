@@ -13,6 +13,7 @@ test("save a recording and open it again", async ({ page }, testInfo) => {
   await result.getByRole("button", { name: "Download recording" }).click();
   const download = await downloading;
   const fileName = download.suggestedFilename();
+  expect(fileName).toMatch(/^battle-open-field-seed-\d+\.json\.gz$/);
   const file = testInfo.outputPath(fileName);
   await download.saveAs(file);
 

@@ -1,9 +1,8 @@
 import {
-  readRecording,
   systemArenas,
-  writeRecording,
   type ConvertedProgram,
   type Recording,
+  type RecordingRead,
   type RobotEntry,
 } from "@compile-and-conquer/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +24,7 @@ import { download } from "./download.ts";
 import { TICKS_PER_SECOND } from "./playback.ts";
 import { runRefusal } from "./problems.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
-import { recordingFileName } from "./recordingFile.ts";
+import { openRecording, packRecording, recordingFileName } from "./recordingFile.ts";
 import { ReferencePanel } from "./ReferencePanel.tsx";
 import { RobotsPanel, shown, type Selection } from "./RobotsPanel.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
@@ -203,9 +202,9 @@ export function Playground({ armoury, remembered }: Props) {
 
   /** Watches a recording file in place of the battle on screen. Reading it runs no program. */
   const load = async (file: File) => {
-    let read: ReturnType<typeof readRecording>;
+    let read: RecordingRead;
     try {
-      read = readRecording(await file.text());
+      read = await openRecording(file);
     } catch {
       read = { ok: false, problem: "The file could not be read." };
     }
@@ -215,6 +214,14 @@ export function Playground({ armoury, remembered }: Props) {
     computation.current = null;
     setRefusal(null);
     setPhase({ is: "watching", recording: read.recording, sources: [], fromFile: file.name });
+  };
+
+  const save = async (recording: Recording) => {
+    try {
+      download(recordingFileName(recording), await packRecording(recording), "application/gzip");
+    } catch {
+      setRefusal("The recording could not be saved.");
+    }
   };
 
   /** Shows the line of the program that wrote a log entry, in the editor, where the robot is one of the player's. */
@@ -238,11 +245,7 @@ export function Playground({ armoury, remembered }: Props) {
     </button>
   );
   const downloadRecording = phase.is === "watching" && (
-    <button
-      type="button"
-      className={styles.button}
-      onClick={() => download(recordingFileName(phase.recording), writeRecording(phase.recording), "application/json")}
-    >
+    <button type="button" className={styles.button} onClick={() => void save(phase.recording)}>
       Download recording
     </button>
   );
@@ -329,8 +332,8 @@ export function Playground({ armoury, remembered }: Props) {
         )}
         <input
           ref={fileInput}
+          // Every type of file is offered: a file is judged by what is in it, not by its name.
           type="file"
-          accept=".json,application/json"
           hidden
           aria-label="Recording file"
           onChange={(event) => {

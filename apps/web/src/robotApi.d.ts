@@ -89,6 +89,8 @@ declare const battle: BattleReadings;
 
 /** The numbers of the ruleset a battle is fought under. */
 interface RulesetNumbers {
+  /** The number the ruleset itself is known by. It goes up when the rules change. */
+  readonly number: number;
   readonly robotRadius: number;
   /** Units per tick. */
   readonly topSpeedForward: number;
