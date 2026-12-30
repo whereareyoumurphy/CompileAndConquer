@@ -2,7 +2,7 @@
 
 A game where you program robots that fight each other in bounded arenas. You write the program; the robot does the rest.
 
-This is the first playable version: a single-player game that runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 2D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
+This is the first playable version: a single-player game that runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 3D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
 
 The words used here (robot, program, battle, arena, Playground and so on) are defined in [GLOSSARY.md](GLOSSARY.md).
 

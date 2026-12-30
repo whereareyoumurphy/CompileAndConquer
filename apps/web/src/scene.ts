@@ -108,8 +108,6 @@ const BLAST_TICKS = 6;
 /** How long a damage number floats, and how far back a trail reaches, in ticks. */
 const DAMAGE_TICKS = 24;
 const TRAIL_TICKS = 60;
-/** How near a robot's centre a point must be to pick it out: its circle and a little more. */
-const PICK_WITHIN = 45;
 
 /** The widest step, in degrees, between the rays that trace a radar arc's outline. */
 const OUTLINE_STEP = 1;
@@ -250,18 +248,4 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     damages,
     trails,
   };
-}
-
-/** The robot at a point of a scene, for picking one out with a click: the nearest whose circle the point is in or just outside. */
-export function robotAt(scene: Scene, x: number, y: number): number | null {
-  let nearest: number | null = null;
-  let within = PICK_WITHIN;
-  scene.robots.forEach((robot, i) => {
-    const distance = Math.hypot(robot.x - x, robot.y - y);
-    if (distance < within) {
-      within = distance;
-      nearest = i;
-    }
-  });
-  return nearest;
 }

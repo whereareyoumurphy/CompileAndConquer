@@ -168,12 +168,18 @@
   flex-wrap: wrap;
 }
 
-.canvas {
-  display: block;
+/* Where the battle is drawn: what draws it fills this with canvases of its own. */
+.arena {
+  position: relative;
   flex: 1;
   min-height: 0;
-  width: 100%;
+  overflow: hidden;
   cursor: pointer;
+}
+
+.undrawable {
+  margin: 0;
+  padding: 14px;
 }
 
 .commentary {

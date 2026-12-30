@@ -1,0 +1,71 @@
+import "@fontsource/chakra-petch/latin-600.css";
+import "@fontsource/chakra-petch/latin-700.css";
+
+// How a battle looks: its colours, its lettering and its sizes. Together with the models in
+// art.ts this is the whole of the theme. Nothing here knows a rule or reads a recording.
+
+/** The robots' colours, in the order robots are entered in. Chosen to stay apart for the most common kinds of colour blindness. */
+export const ROBOT_COLOURS = ["#5ad7ff", "#ff4fa0", "#fff06a", "#168a45", "#b388ff", "#ff9f1c", "#3d5afe", "#ffffff"];
+
+export const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
+
+/** The lettering on the battle. It comes with the game, under the SIL Open Font Licence: see public/licences. */
+export const FONT = '"Chakra Petch", sans-serif';
+
+export const COLOURS = {
+  /** Around the arena. */
+  page: "#0a0f17",
+  /** The outline round every solid thing, and the dark of a name tag. */
+  ink: "#060a11",
+  floor: "#1a2433",
+  /** The floor's plates: every other one is a shade lighter. */
+  floorPlate: "#1d2838",
+  grid: "#7fa9d6",
+  boundary: "#2b3a52",
+  /** The line along the foot of the boundary, where the arena ends. */
+  boundaryLine: "#86d3f7",
+  wall: "#3f5170",
+  /** What is not in its robot's colour on a robot. */
+  pale: "#eef3fa",
+  steel: "#3a475c",
+  barrel: "#1c2534",
+  visor: "#a8fbff",
+  /** What a destroyed robot's colours are darkened by. */
+  wreck: "#6f7a8c",
+  turretLine: "#ffffff",
+  selected: "#ffffff",
+  thruster: "#73ccff",
+  /** Shots, missiles and blasts run from white-hot to orange, whoever fired them. */
+  hot: "#fff2cc",
+  orange: "#ff8c26",
+  missileTip: "#ff5a3c",
+  flash: "#ffffff",
+  text: "#e9f2fb",
+  tag: "rgba(9, 15, 24, 0.85)",
+  barBack: "rgba(255, 255, 255, 0.16)",
+  /** A health bar, as health runs down. Red is only ever for danger. */
+  healthy: "#e9f2fb",
+  hurt: "#ffc53d",
+  critical: "#ff4438",
+  gunDamage: "#ffffff",
+  missileDamage: "#ffc53d",
+};
+
+/** How strongly a robot whitens at the moment it is hit: not so much that its colour is lost under steady fire. */
+export const FLASH_STRENGTH = 0.6;
+/** How strongly the ring, the arrow and the turret line show through whatever stands in front of them. */
+export const HIDDEN_MARKS = 0.4;
+
+/** How much larger than the circle the rules use a robot is drawn. */
+export const ROBOT_SCALE = 1.25;
+/** Heights above the floor, in arena units: of a robot as drawn, of a wall, and of a shot in flight. */
+export const ROBOT_HEIGHT = 58;
+export const WALL_HEIGHT = 27;
+export const SHOT_HEIGHT = 24;
+/** The boundary's height along the far side, and how thick it is. The near side is low, to hide nothing. */
+export const BOUNDARY_HEIGHT = 27;
+export const BOUNDARY_THICKNESS = 14;
+
+/** How far above level the camera looks down from, and how wide it sees, in degrees. */
+export const CAMERA_TILT = 52;
+export const CAMERA_FIELD = 24;
