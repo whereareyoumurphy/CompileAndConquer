@@ -234,7 +234,7 @@ describe("the game's notes in a robot's log", () => {
         line: null,
         note: "setup-failed",
         message:
-          "Setup did not finish, because the program uses `await` outside any function. The robot sits idle for the rest of the battle.",
+          "Setup was left unfinished, as happens when a program uses `await` outside any function. The robot sits idle for the rest of the battle.",
       },
     ]);
   });

@@ -132,6 +132,9 @@ describe("a program that cannot fight", () => {
     ["after an async arrow", `const f = async () => await 1;\nawait f();`, 2],
     ["in the name of a method", `export {};\nconst a = { [await 1]() {} };`, 2],
     ["where another function has the name", `function f(await: any) {}\nawait (f(1));`, 2],
+    ["on the line after a break", `export {};\nfor (;;) {\n  if (true) break\n  await 1\n}`, 4],
+    ["on the line after a continue", `export {};\nfor (const a of [1]) {\n  if (a) continue\n  await 1\n}`, 4],
+    ["on the line after something called as", `export {};\nlet as = 1, b = as\nawait 1`, 3],
     ["in a field of a class", `class A {\n  b = await (1);\n}`, 2],
   ])("is refused with the line for using await outside any function: %s", (_, program, line) => {
     expect(check(program)).toEqual({
@@ -173,6 +176,8 @@ describe("a program that can fight", () => {
     ["as the name of a value", `let await = 1;`],
     ["as the name of a function that is called", `function await(x: number) { log(x); }\nawait(1);`],
     ["as names of fields", `const a = { await: (x: number) => x };\na.await(1);\na?.await(1);\nexport {};`],
+    ["as a field made by a constructor", `class A { constructor(public await: number) {} }\nlog(1);`],
+    ["as the name of an enum", `enum await { A }\nlog(1);`],
     ["as the name of a method", `class A { await(x: number) { return x; } }\nnew A().await(1);\nexport {};`],
     ["as a private name", `class A { #await = (x: any) => x; b() { this.#await(1); } }\nexport {};`],
     ["as a name in an enum", `enum A { await = 1, b }\nexport {};`],

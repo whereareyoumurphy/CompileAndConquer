@@ -162,6 +162,7 @@ export function ReferencePanel() {
               Programs are written in TypeScript, and plain JavaScript is accepted: type annotations are optional. A
               syntax error keeps a program out of a battle; a type problem is only a warning. Three things TypeScript
               has are not accepted: <code>namespace</code>, <code>import x = ...</code> and <code>export = ...</code>.
+              Nor is <code>await</code> outside a function, since setup never waits.
             </p>
             <p>The starter program, which every new robot begins with:</p>
             <pre className={styles.example}>{starterProgram}</pre>
