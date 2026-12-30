@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  sucrase@3.35.1: 90dfca17b8c321849a124c043038d8fdea13d0a5325c7bb9d1f90280c286ae22
+
 importers:
 
   .:
@@ -220,7 +223,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       sucrase:
         specifier: 3.35.1
-        version: 3.35.1
+        version: 3.35.1(patch_hash=90dfca17b8c321849a124c043038d8fdea13d0a5325c7bb9d1f90280c286ae22)
       three:
         specifier: 0.188.0
         version: 0.188.0
@@ -2085,7 +2088,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  sucrase@3.35.1:
+  sucrase@3.35.1(patch_hash=90dfca17b8c321849a124c043038d8fdea13d0a5325c7bb9d1f90280c286ae22):
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
       commander: 4.1.1

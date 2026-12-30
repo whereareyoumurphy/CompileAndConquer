@@ -103,6 +103,13 @@ const isOverflow = (error: unknown) =>
   // Firefox has an error of its own for it.
   error instanceof RangeError || (error instanceof Error && error.name === "InternalError");
 
+/**
+ * Whether an error is Sucrase giving up on a program that it would have to go back over too often,
+ * as our patch of it does. Without that, default values inside each other take it twice as long
+ * for each level.
+ */
+const isReread = (error: Error) => error.name === "RereadError";
+
 /** Refuses a program that overflowed Sucrase, with the first line that is too deep for it. */
 function refuseOverflow(program: string): Refusal {
   const lines = program.split("\n");
@@ -133,6 +140,7 @@ function parseError(program: string): (Error & { pos?: number }) | null {
  * read by itself, for as long as that shows a mistake further in.
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
+  if (isReread(thrown)) return { message: NESTED_TOO_DEEPLY, line: lineAt(program, thrown.pos!) };
   /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
   const furtherIn = (from: number) => {
     const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
@@ -142,7 +150,7 @@ function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refus
       const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
       const inner = readTo();
       // If all that comes before the mistake can be read, the body ended there and is sound.
-      if (inner?.pos !== undefined && readTo(inner.pos)) return inner;
+      if (inner?.pos !== undefined && !isReread(inner) && readTo(inner.pos)) return inner;
     }
     return null;
   };
@@ -400,6 +408,8 @@ function findWaiting(javascript: string): Refusal | null {
     read = parse(javascript, false, false, false);
   } catch (error) {
     if (isOverflow(error)) throw error;
+    // Sucrase can go back over JavaScript more often than over the same with its types.
+    if (isReread(error as Error)) return whyUnreadable(javascript, error as Error);
     // Sucrase cannot read every use of `await` as a name, even in what it wrote itself. The sandbox can.
     return null;
   }
