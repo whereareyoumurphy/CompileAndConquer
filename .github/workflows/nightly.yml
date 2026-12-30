@@ -1,5 +1,5 @@
-# The checks that are too slow, or too open to chance or to the world outside, to hold up a pull
-# request. Each that fails opens an issue labelled `needs-triage`, or adds to the one already open
+# The checks that are too slow, or too open to chance, to hold up a pull request, and the audit of the
+# packages again, since a vulnerability can be made public on any day. Each that fails opens an issue labelled `needs-triage`, or adds to the one already open
 # for it, found by the check's name: renaming a check here starts a new issue.
 name: Nightly
 
@@ -35,9 +35,11 @@ jobs:
           - name: Journeys in Firefox
             command: pnpm test:journeys --forbid-only --browser firefox
             browser: firefox
+            journeys: true
           - name: Journeys in WebKit
             command: pnpm test:journeys --forbid-only --browser webkit
             browser: webkit
+            journeys: true
           # A battle computed in the browser and in Node, compared.
           - name: Same battle in Firefox
             command: pnpm test:browser src/determinism.browser.test.ts
@@ -69,7 +71,7 @@ jobs:
         run: pnpm --filter @compile-and-conquer/web exec playwright install --with-deps ${{ matrix.browser }}
       - run: ${{ matrix.command }}
       # What a failed journey leaves behind: the report, with a trace of every step.
-      - if: failure() && startsWith(matrix.name, 'Journeys')
+      - if: failure() && matrix.journeys
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: journeys-report-${{ matrix.browser }}

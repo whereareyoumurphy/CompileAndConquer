@@ -29,7 +29,7 @@ const MOST_CHARACTERS = 50_000;
 export const failedJobs = (jobs: readonly Job[]): Job[] =>
   jobs.filter(({ conclusion }) => conclusion !== null && !["success", "skipped", "neutral"].includes(conclusion));
 
-/** The end of what a job's log says up to its last error, without the time and colours on each line. */
+/** The end of what a job's log says up to where it failed, without the time and colours on each line. */
 export function excerptOf(log: string): string {
   const lines = log.split(/\r?\n/).map((line) =>
     line
@@ -37,8 +37,9 @@ export function excerptOf(log: string): string {
       // oxlint-disable-next-line no-control-regex
       .replace(/\u001b\[[\d;]*m/g, ""),
   );
-  // After the error come only the steps that clear up.
-  const lastError = lines.findLastIndex((line) => line.startsWith("##[error]"));
+  // After the check come the steps that keep its report and clear up, which may have errors of their own.
+  const exit = lines.findIndex((line) => line.startsWith("##[error]Process completed with exit code"));
+  const lastError = exit === -1 ? lines.findLastIndex((line) => line.startsWith("##[error]")) : exit;
   const told = lastError === -1 ? lines : lines.slice(0, lastError + 1);
   return told.slice(-MOST_LINES).join("\n").slice(-MOST_CHARACTERS);
 }
@@ -52,7 +53,8 @@ export function reportOn(
   open: readonly { number: number; title: string }[],
 ): Report {
   const title = issueTitle(name);
-  const quote = excerpt === null ? "Its log could not be read." : `The end of its log:\n\n${quoted(excerpt)}`;
+  const quote =
+    excerpt === null ? "The job's log could not be read." : `The end of the job's log:\n\n${quoted(excerpt)}`;
   const body = `**${name}** failed in [a nightly run](${url}).
 
 ${quote}

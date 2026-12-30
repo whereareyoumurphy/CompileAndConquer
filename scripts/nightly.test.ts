@@ -37,6 +37,13 @@ describe("the part of a job's log that an issue quotes", () => {
     );
   });
 
+  it("ends where the check failed even if keeping its report failed too", () => {
+    const log = ["seeds 2000 to 2049", "##[error]Process completed with exit code 1.", "##[error]Upload failed."];
+    expect(excerptOf(log.map(line).join("\n"))).toBe(
+      "seeds 2000 to 2049\n##[error]Process completed with exit code 1.",
+    );
+  });
+
   it("is the last lines of a long log", () => {
     const log = Array.from({ length: 500 }, (_, i) => line(`line ${i + 1}`)).join("\n");
     const excerpt = excerptOf(log);

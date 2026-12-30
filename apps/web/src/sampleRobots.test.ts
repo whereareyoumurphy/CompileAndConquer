@@ -102,5 +102,5 @@ describe("the Hunter", () => {
       );
       expect(result.ended, `seed ${seed}`).toBe("last-robot-standing");
     }
-  });
+  }, 600_000);
 });

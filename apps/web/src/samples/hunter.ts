@@ -8,7 +8,7 @@ const CIRCLE_AT = 160;
 const EDGE = 70;
 /** Ticks between the two sightings that the target's movement is worked out from. */
 const WATCH = 8;
-/** Ticks it takes to turn right round. */
+/** Ticks it takes to turn to face the other way. */
 const TURN_ROUND = 180 / rules.bodyTurnRate;
 
 /** The robot it is after, as the radar last reported it. */

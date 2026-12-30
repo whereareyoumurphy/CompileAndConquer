@@ -32,8 +32,12 @@ function readExcerpt(job: Job): string | null {
 const { jobs } = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${run}/jobs?per_page=100`])) as { jobs: Job[] };
 const failed = failedJobs(jobs);
 // Only what these runs opened: the repo is public, and anyone could open an issue under such a title.
-const opened = ["issue", "list", "--repo", repo, "--app", "github-actions", "--state", "open", "--limit", "1000"];
-const open = JSON.parse(gh([...opened, "--json", "number,title"])) as { number: number; title: string }[];
+// By --author, since gh finds nothing by --app unless it is searching.
+const opened = ["issue", "list", "--repo", repo, "--author", "github-actions[bot]", "--state", "open"];
+const open = JSON.parse(gh([...opened, "--limit", "1000", "--json", "number,title"])) as {
+  number: number;
+  title: string;
+}[];
 
 for (const job of failed) {
   const { addTo, title, body } = reportOn({ name: job.name, url: job.html_url, excerpt: readExcerpt(job) }, open);
