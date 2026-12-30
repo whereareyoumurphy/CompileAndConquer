@@ -18,7 +18,11 @@ export function programs(): Plugin {
       if (!id.endsWith(QUERY)) return null;
       // Line endings as the editor keeps them, whatever the checkout made of them.
       const program = source.replaceAll("\r\n", "\n");
-      const { code, map } = await transformWithOxc(program, id.slice(0, -QUERY.length), { lang: "ts", target: "esnext", sourcemap: true });
+      const { code, map } = await transformWithOxc(program, id.slice(0, -QUERY.length), {
+        lang: "ts",
+        target: "esnext",
+        sourcemap: true,
+      });
       const converted = { javascript: code, lines: sourceLines(JSON.stringify(map)) };
       return { code: `export default ${JSON.stringify({ program, converted })};`, map: null };
     },

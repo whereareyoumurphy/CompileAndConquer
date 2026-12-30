@@ -24,12 +24,18 @@ function tally(upper: (typeof sampleRobots)[number], lower: (typeof sampleRobots
 }
 
 describe("the ladder of sample robots", () => {
-  const rungs = sampleRobots.slice(1).map((upper, i) => [upper.name, sampleRobots[i]!.name, upper, sampleRobots[i]!] as const);
+  const rungs = sampleRobots
+    .slice(1)
+    .map((upper, i) => [upper.name, sampleRobots[i]!.name, upper, sampleRobots[i]!] as const);
 
-  it.each(rungs)("has %s beat %s in a majority of 50 seeded one-on-one battles in Open field", (_upper, _lower, upper, lower) => {
-    const outcome = tally(upper, lower);
-    expect(outcome.won, JSON.stringify(outcome)).toBeGreaterThan(BATTLES / 2);
-  }, 600_000);
+  it.each(rungs)(
+    "has %s beat %s in a majority of 50 seeded one-on-one battles in Open field",
+    (_upper, _lower, upper, lower) => {
+      const outcome = tally(upper, lower);
+      expect(outcome.won, JSON.stringify(outcome)).toBeGreaterThan(BATTLES / 2);
+    },
+    600_000,
+  );
 });
 
 describe("the sample robots", () => {
@@ -46,7 +52,10 @@ describe("the sample robots", () => {
 
   it("enter a battle like any robot: the recording holds the program as written, and the log gives its lines", () => {
     const hunter = sampleRobots[4]!;
-    const recording = runBattle({ arena: openField, robots: [hunter, sampleRobots[0]!], seed: 1, timeLimit: 600 }, sandbox);
+    const recording = runBattle(
+      { arena: openField, robots: [hunter, sampleRobots[0]!], seed: 1, timeLimit: 600 },
+      sandbox,
+    );
     const { program, log } = recording.private[0]!;
 
     // As written it has types, which what the engine ran has not.
@@ -63,12 +72,16 @@ describe("the Hunter", () => {
   const hunter = sampleRobots[4]!;
 
   // Wherever the two start and whatever walls stand between them: it neither parks out of radar range nor stays against a wall.
-  it.each(systemArenas.map((arena) => [arena.name, arena] as const))("hunts a Sitting Duck down in %s, from 20 seeded starts", (_, arena) => {
-    const survived: number[] = [];
-    for (let seed = 1; seed <= 20; seed++) {
-      const { result } = runBattle({ arena, robots: [hunter, sittingDuck], seed, timeLimit: TIME_LIMIT }, sandbox);
-      if (result.ended !== "last-robot-standing" || result.ranking[0]!.robot !== 0) survived.push(seed);
-    }
-    expect(survived, "seeds the Sitting Duck survived").toEqual([]);
-  }, 600_000);
+  it.each(systemArenas.map((arena) => [arena.name, arena] as const))(
+    "hunts a Sitting Duck down in %s, from 20 seeded starts",
+    (_, arena) => {
+      const survived: number[] = [];
+      for (let seed = 1; seed <= 20; seed++) {
+        const { result } = runBattle({ arena, robots: [hunter, sittingDuck], seed, timeLimit: TIME_LIMIT }, sandbox);
+        if (result.ended !== "last-robot-standing" || result.ranking[0]!.robot !== 0) survived.push(seed);
+      }
+      expect(survived, "seeds the Sitting Duck survived").toEqual([]);
+    },
+    600_000,
+  );
 });

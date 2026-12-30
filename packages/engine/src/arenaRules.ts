@@ -5,7 +5,14 @@ import { findStartRoom } from "./start.ts";
 
 /** One way an arena breaks the validity rules. */
 export interface ArenaProblem {
-  rule: "size" | "whole-units" | "wall-outside" | "wall-too-thin" | "gap-too-narrow" | "floor-divided" | "no-room-to-start";
+  rule:
+    | "size"
+    | "whole-units"
+    | "wall-outside"
+    | "wall-too-thin"
+    | "gap-too-narrow"
+    | "floor-divided"
+    | "no-room-to-start";
   /** The problem in plain words, for showing to whoever built the arena. */
   message: string;
 }
@@ -44,7 +51,10 @@ export function validateArena(arena: Arena, rules: Ruleset = defaultRuleset): Ar
   });
   walls.forEach((wall, i) => {
     if (!thickEnough(wall)) {
-      problems.push({ rule: "wall-too-thin", message: `${wallName(i)} must be at least ${MIN_WALL_THICKNESS} units thick.` });
+      problems.push({
+        rule: "wall-too-thin",
+        message: `${wallName(i)} must be at least ${MIN_WALL_THICKNESS} units thick.`,
+      });
     }
   });
 
@@ -96,11 +106,13 @@ function floorIsDivided({ width, height, walls }: Arena): boolean {
   const rows = ys.length - 1;
   const isFloor = (column: number, row: number) =>
     !walls.some(
-      (w) => xs[column]! >= w.x && xs[column + 1]! <= w.x + w.width && ys[row]! >= w.y && ys[row + 1]! <= w.y + w.height,
+      (w) =>
+        xs[column]! >= w.x && xs[column + 1]! <= w.x + w.width && ys[row]! >= w.y && ys[row + 1]! <= w.y + w.height,
     );
 
   const floor: boolean[] = [];
-  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) floor.push(isFloor(column, row));
+  for (let row = 0; row < rows; row++)
+    for (let column = 0; column < columns; column++) floor.push(isFloor(column, row));
   const first = floor.indexOf(true);
   if (first < 0) return false;
 

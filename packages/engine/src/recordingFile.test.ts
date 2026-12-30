@@ -81,10 +81,53 @@ describe("a file that is not a recording this game can play", () => {
     ["a frame without its projectiles", (c: any) => delete c.frames[40].projectiles],
     ["a projectile without a heading", (c: any) => c.frames[40].projectiles.push({ id: 1, weapon: "gun", x: 1, y: 2 })],
     ["a frame without what happened", (c: any) => delete c.frames[40].happened],
-    ["something that happened to a robot not in the battle", (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 3 })],
-    ["a hit by a robot not in the battle", (c: any) => c.frames[40].happened.push({ type: "hit", robot: 1, by: 3, weapon: "gun", projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 })],
-    ["a hit that does not say who fired", (c: any) => c.frames[40].happened.push({ type: "hit", robot: 1, weapon: "gun", projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 })],
-    ["a hit that does not say what it cost", (c: any) => c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, weapon: "gun", projectile: 1, bearing: 0, x: 1, y: 2 })],
+    [
+      "something that happened to a robot not in the battle",
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 3 }),
+    ],
+    [
+      "a hit by a robot not in the battle",
+      (c: any) =>
+        c.frames[40].happened.push({
+          type: "hit",
+          robot: 1,
+          by: 3,
+          weapon: "gun",
+          projectile: 1,
+          damage: 5,
+          bearing: 0,
+          x: 1,
+          y: 2,
+        }),
+    ],
+    [
+      "a hit that does not say who fired",
+      (c: any) =>
+        c.frames[40].happened.push({
+          type: "hit",
+          robot: 1,
+          weapon: "gun",
+          projectile: 1,
+          damage: 5,
+          bearing: 0,
+          x: 1,
+          y: 2,
+        }),
+    ],
+    [
+      "a hit that does not say what it cost",
+      (c: any) =>
+        c.frames[40].happened.push({
+          type: "hit",
+          robot: 1,
+          by: 0,
+          weapon: "gun",
+          projectile: 1,
+          bearing: 0,
+          x: 1,
+          y: 2,
+        }),
+    ],
     ["a ranking that leaves a robot out", (c: any) => c.result.ranking.pop()],
     ["statistics that leave a figure out", (c: any) => delete c.result.statistics[1].kills],
     ["statistics that do not say how a weapon did", (c: any) => (c.result.statistics[0].gun = {})],

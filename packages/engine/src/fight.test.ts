@@ -6,21 +6,32 @@ import { battle } from "./testing.ts";
 
 /** Where the robots of a battle start, and the compass heading and distance from one to another. */
 const field = (count: number, seed: number, arena: Arena = openField) => {
-  const starts = battle(Array.from({ length: count }, () => ""), 0, seed, arena).header.robots;
+  const starts = battle(
+    Array.from({ length: count }, () => ""),
+    0,
+    seed,
+    arena,
+  ).header.robots;
   return {
     starts,
-    bearing: (from: number, to: number) => normaliseHeading((Math.atan2(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y) * 180) / Math.PI),
-    distance: (from: number, to: number) => Math.hypot(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y),
+    bearing: (from: number, to: number) =>
+      normaliseHeading((Math.atan2(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y) * 180) / Math.PI),
+    distance: (from: number, to: number) =>
+      Math.hypot(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y),
   };
 };
 /** Program text: bring the turret onto a heading and fire a weapon along it whenever it is loaded. */
-const shootAlong = (heading: number, weapon: "gun" | "missile") => `aimTo(${heading}); if (aimedAt(${heading}, 0.001)) fire("${weapon}");`;
+const shootAlong = (heading: number, weapon: "gun" | "missile") =>
+  `aimTo(${heading}); if (aimedAt(${heading}, 0.001)) fire("${weapon}");`;
 const shooter = (heading: number, weapon: "gun" | "missile") => `onTick(() => { ${shootAlong(heading, weapon)} });`;
 
-const of = <T extends Happening["type"]>(frame: Frame, type: T) => frame.happened.filter((h): h is Extract<Happening, { type: T }> => h.type === type);
+const of = <T extends Happening["type"]>(frame: Frame, type: T) =>
+  frame.happened.filter((h): h is Extract<Happening, { type: T }> => h.type === type);
 /** The ticks in which something of a kind happened. */
-const ticksOf = (recording: Recording, type: Happening["type"]) => recording.frames.filter((f) => of(f, type).length > 0).map((f) => f.tick);
-const healths = (recording: Recording, robot: number, ticks: number[]) => ticks.map((tick) => recording.frames[tick]!.robots[robot]!.health);
+const ticksOf = (recording: Recording, type: Happening["type"]) =>
+  recording.frames.filter((f) => of(f, type).length > 0).map((f) => f.tick);
+const healths = (recording: Recording, robot: number, ticks: number[]) =>
+  ticks.map((tick) => recording.frames[tick]!.robots[robot]!.health);
 
 // With seed 3 two robots start 240 apart, and with seed 6, 218 apart: the second is an easy target for the first.
 const DUEL = 3;
@@ -47,7 +58,14 @@ describe("a gun shot that reaches a robot", () => {
   it("is listed in what happened: who was hit, by whom, with what, for how much, from where", () => {
     const shot = of(recording.frames[fired!]!, "shot")[0]!;
     const [happening] = of(recording.frames[hit!]!, "hit");
-    expect(happening).toMatchObject({ type: "hit", robot: 1, by: 0, weapon: "gun", projectile: shot.projectile, damage: 5 });
+    expect(happening).toMatchObject({
+      type: "hit",
+      robot: 1,
+      by: 0,
+      weapon: "gun",
+      projectile: shot.projectile,
+      damage: 5,
+    });
     // It came from the shooter's side, and struck the near edge of the robot.
     expect(happening!.bearing).toBeCloseTo(normaliseHeading(bearing(0, 1) + 180), 2);
     const target = recording.frames[hit!]!.robots[1]!;
@@ -95,8 +113,16 @@ describe("a robot caught in its own blast", () => {
     // Four missiles, a reload apart, are the end of it. The other robot wins without firing.
     expect(recording.result.ended).toBe("last-robot-standing");
     expect(recording.result.ticks).toBe(first! + 180);
-    expect(recording.result.ranking).toEqual([{ robot: 1, place: 1 }, { robot: 0, place: 2 }]);
-    expect(recording.result.statistics[0]).toMatchObject({ damageDealt: 0, damageTaken: 100, kills: 0, missile: { fired: 4, hit: 0 } });
+    expect(recording.result.ranking).toEqual([
+      { robot: 1, place: 1 },
+      { robot: 0, place: 2 },
+    ]);
+    expect(recording.result.statistics[0]).toMatchObject({
+      damageDealt: 0,
+      damageTaken: 100,
+      kills: 0,
+      missile: { fired: 4, hit: 0 },
+    });
     expect(recording.result.statistics[1]).toMatchObject({ damageDealt: 0, damageTaken: 0, kills: 0 });
   });
 
@@ -119,7 +145,8 @@ describe("a robot whose health runs out", () => {
   const listener = `let heard = ""; onRobotDestroyed((gone) => { heard = gone.name; }); onTick(() => { if (heard === "Robot 2") aimBy(5); });`;
   const recording = battle([shooter(bearing(0, 1), "gun"), spinning, listener], 400, DUEL);
   const [end] = ticksOf(recording, "destroyed");
-  const turned = (robot: number, tick: number) => recording.frames[tick]!.robots[robot]!.heading !== recording.frames[tick - 1]!.robots[robot]!.heading;
+  const turned = (robot: number, tick: number) =>
+    recording.frames[tick]!.robots[robot]!.heading !== recording.frames[tick - 1]!.robots[robot]!.heading;
 
   it("is destroyed at the end of that tick: 20 gun shots take 100 health", () => {
     const hits = ticksOf(recording, "hit").filter((tick) => tick <= end!);
@@ -153,7 +180,8 @@ describe("a robot whose health runs out", () => {
   });
 
   it("is announced to every robot still standing, on the next tick", () => {
-    const swung = (tick: number) => recording.frames[tick]!.robots[2]!.turretHeading !== recording.frames[tick - 1]!.robots[2]!.turretHeading;
+    const swung = (tick: number) =>
+      recording.frames[tick]!.robots[2]!.turretHeading !== recording.frames[tick - 1]!.robots[2]!.turretHeading;
     expect(swung(end!)).toBe(false);
     expect(swung(end! + 1)).toBe(true);
   });
@@ -168,7 +196,10 @@ describe("the end of a battle", () => {
     expect(end).toBeLessThan(300);
     expect(recording.frames.at(-1)!.tick).toBe(end);
     expect(recording.result).toMatchObject({ ended: "last-robot-standing", ticks: end });
-    expect(recording.result.ranking).toEqual([{ robot: 0, place: 1 }, { robot: 1, place: 2 }]);
+    expect(recording.result.ranking).toEqual([
+      { robot: 0, place: 1 },
+      { robot: 1, place: 2 },
+    ]);
   });
 
   it("comes at the time limit otherwise, the survivors ranked by health and then by damage dealt", () => {
@@ -178,15 +209,27 @@ describe("the end of a battle", () => {
     expect(recording.result).toMatchObject({ ended: "time-limit", ticks: 60 });
     expect(recording.frames).toHaveLength(61);
     // Robots 0 and 2 both have full health; robot 0 has dealt damage.
-    expect(recording.result.ranking).toEqual([{ robot: 0, place: 1 }, { robot: 2, place: 2 }, { robot: 1, place: 3 }]);
+    expect(recording.result.ranking).toEqual([
+      { robot: 0, place: 1 },
+      { robot: 2, place: 2 },
+      { robot: 1, place: 3 },
+    ]);
   });
 
   it("gives robots that cannot be separated a shared place", () => {
-    expect(battle(["", "", ""], 10).result.ranking).toEqual([{ robot: 0, place: 1 }, { robot: 1, place: 1 }, { robot: 2, place: 1 }]);
+    expect(battle(["", "", ""], 10).result.ranking).toEqual([
+      { robot: 0, place: 1 },
+      { robot: 1, place: 1 },
+      { robot: 2, place: 1 },
+    ]);
   });
 
   it("is only ever the time limit for a robot on its own", () => {
-    expect(battle([""], 50).result).toMatchObject({ ended: "time-limit", ticks: 50, ranking: [{ robot: 0, place: 1 }] });
+    expect(battle([""], 50).result).toMatchObject({
+      ended: "time-limit",
+      ticks: 50,
+      ranking: [{ robot: 0, place: 1 }],
+    });
   });
 
   it("reports each robot's statistics", () => {
@@ -195,8 +238,22 @@ describe("the end of a battle", () => {
     const fired = ticksOf(recording, "shot").length;
     expect(fired).toBeGreaterThanOrEqual(20);
     expect(statistics).toEqual([
-      { damageDealt: 100, damageTaken: 0, kills: 1, gun: { fired, hit: 20 }, missile: { fired: 0, hit: 0 }, ticksSurvived: ticks },
-      { damageDealt: 0, damageTaken: 100, kills: 0, gun: { fired: 0, hit: 0 }, missile: { fired: 0, hit: 0 }, ticksSurvived: ticks },
+      {
+        damageDealt: 100,
+        damageTaken: 0,
+        kills: 1,
+        gun: { fired, hit: 20 },
+        missile: { fired: 0, hit: 0 },
+        ticksSurvived: ticks,
+      },
+      {
+        damageDealt: 0,
+        damageTaken: 100,
+        kills: 0,
+        gun: { fired: 0, hit: 0 },
+        missile: { fired: 0, hit: 0 },
+        ticksSurvived: ticks,
+      },
     ]);
     // Shots still in the air when the battle ended were fired but did not hit.
     expect(fired).toBe(20 + recording.frames.at(-1)!.projectiles.length);
@@ -204,7 +261,12 @@ describe("the end of a battle", () => {
 
   it("counts a missile that damages a robot as one hit, and the damage it did", () => {
     const recording = battle([shooter(bearing(0, 1), "missile"), ""], 5400, DUEL);
-    expect(recording.result.statistics[0]).toMatchObject({ damageDealt: 100, kills: 1, missile: { fired: 4, hit: 4 }, gun: { fired: 0, hit: 0 } });
+    expect(recording.result.statistics[0]).toMatchObject({
+      damageDealt: 100,
+      kills: 1,
+      missile: { fired: 4, hit: 4 },
+      gun: { fired: 0, hit: 0 },
+    });
     expect(recording.result.statistics[1]!.ticksSurvived).toBe(recording.result.ticks);
   });
 });

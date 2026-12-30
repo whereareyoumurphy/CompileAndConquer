@@ -71,17 +71,33 @@ export function createLog(rules: Ruleset, lines?: readonly (number | null)[]): L
         tickLimitNoted = lengthNoted = false;
       }
       if (kept >= rules.logEntriesPerBattle) {
-        if (!fullNoted) note(tick, "log-limit", `The log is full at ${thousands(kept)} entries. Nothing more the program logs in this battle is kept.`);
+        if (!fullNoted)
+          note(
+            tick,
+            "log-limit",
+            `The log is full at ${thousands(kept)} entries. Nothing more the program logs in this battle is kept.`,
+          );
         fullNoted = true;
         return;
       }
       if (values.length > rules.logEntryCharacters) {
-        if (!lengthNoted) note(tick, "log-limit", `An entry longer than ${thousands(rules.logEntryCharacters)} characters was dropped, as any other this tick will be.`, line);
+        if (!lengthNoted)
+          note(
+            tick,
+            "log-limit",
+            `An entry longer than ${thousands(rules.logEntryCharacters)} characters was dropped, as any other this tick will be.`,
+            line,
+          );
         lengthNoted = true;
         return;
       }
       if (keptThisTick >= rules.logEntriesPerTick) {
-        if (!tickLimitNoted) note(tick, "log-limit", `More than ${rules.logEntriesPerTick} entries were logged this tick. The rest were dropped.`);
+        if (!tickLimitNoted)
+          note(
+            tick,
+            "log-limit",
+            `More than ${rules.logEntriesPerTick} entries were logged this tick. The rest were dropped.`,
+          );
         tickLimitNoted = true;
         return;
       }

@@ -80,7 +80,11 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       const scene = sceneAt(recording, time);
       const { scale, left, top } = fit(scene.arena.width, scene.arena.height);
       const box = canvas.getBoundingClientRect();
-      return robotAt(scene, (clientX - box.left - left) / scale, scene.arena.height - (clientY - box.top - top) / scale);
+      return robotAt(
+        scene,
+        (clientX - box.left - left) / scale,
+        scene.arena.height - (clientY - box.top - top) / scale,
+      );
     },
 
     draw(recording, time, options = {}) {
@@ -142,7 +146,9 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       // Radar arcs lie on the floor, under the robots: a faint wash in the robot's colour, edged a little stronger.
       for (const scan of scene.scans) {
         c.beginPath();
-        scan.outline.forEach((point, i) => (i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y))));
+        scan.outline.forEach((point, i) =>
+          i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y)),
+        );
         c.closePath();
         c.fillStyle = colourOf(scan.robot);
         c.strokeStyle = colourOf(scan.robot);
@@ -161,7 +167,9 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       for (const trail of scene.trails) {
         c.strokeStyle = colourOf(trail.robot);
         c.beginPath();
-        trail.points.forEach((point, i) => (i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y))));
+        trail.points.forEach((point, i) =>
+          i === 0 ? c.moveTo(X(point.x), Y(point.y)) : c.lineTo(X(point.x), Y(point.y)),
+        );
         c.stroke();
       }
       c.globalAlpha = 1;
@@ -219,7 +227,10 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
         c.lineCap = "round";
         c.beginPath();
         c.moveTo(x, y);
-        c.lineTo(x + Math.sin(radians(robot.turretHeading)) * reach, y - Math.cos(radians(robot.turretHeading)) * reach);
+        c.lineTo(
+          x + Math.sin(radians(robot.turretHeading)) * reach,
+          y - Math.cos(radians(robot.turretHeading)) * reach,
+        );
         c.stroke();
         c.lineCap = "butt";
 
@@ -249,7 +260,11 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       for (const shot of scene.projectiles) {
         const x = X(shot.x);
         const y = Y(shot.y);
-        const back = (length: number) => [x - Math.sin(radians(shot.heading)) * length * scale, y + Math.cos(radians(shot.heading)) * length * scale] as const;
+        const back = (length: number) =>
+          [
+            x - Math.sin(radians(shot.heading)) * length * scale,
+            y + Math.cos(radians(shot.heading)) * length * scale,
+          ] as const;
         if (shot.weapon === "gun") {
           c.strokeStyle = LOOK.gunShot;
           c.lineWidth = 2;
@@ -295,7 +310,11 @@ export function createBattleView(canvas: HTMLCanvasElement): BattleView {
       for (const damage of scene.damages) {
         c.globalAlpha = 1 - damage.age;
         c.fillStyle = damage.weapon === "missile" ? LOOK.missileDamage : LOOK.gunDamage;
-        c.fillText(`-${Math.round(damage.amount * 10) / 10}`, X(damage.x) + radius + 6, Y(damage.y) - 10 - damage.age * LOOK.damageRise);
+        c.fillText(
+          `-${Math.round(damage.amount * 10) / 10}`,
+          X(damage.x) + radius + 6,
+          Y(damage.y) - 10 - damage.age * LOOK.damageRise,
+        );
       }
       c.globalAlpha = 1;
     },

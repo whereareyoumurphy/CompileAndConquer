@@ -9,7 +9,11 @@ const realCrypto = globalThis.crypto;
 function armoury(reserved: string[] = []) {
   const clock = { time: Date.parse("2026-12-23T10:00:00.000Z") };
   let ids = 0;
-  const made = createArmoury(createMemoryStorage(), { now: () => new Date(clock.time), newId: () => `id-${++ids}`, reserved });
+  const made = createArmoury(createMemoryStorage(), {
+    now: () => new Date(clock.time),
+    newId: () => `id-${++ids}`,
+    reserved,
+  });
   /** Moves the clock on by so many minutes. */
   const later = (minutes: number) => void (clock.time += minutes * 60_000);
   return { ...made, later };
@@ -24,7 +28,15 @@ describe("a new robot", () => {
       name: "Hunter",
       created: "2026-12-23T10:00:00.000Z",
       edited: "2026-12-23T10:00:00.000Z",
-      versions: [{ id: "id-2", number: 1, program: starterProgram, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" }],
+      versions: [
+        {
+          id: "id-2",
+          number: 1,
+          program: starterProgram,
+          created: "2026-12-23T10:00:00.000Z",
+          edited: "2026-12-23T10:00:00.000Z",
+        },
+      ],
     });
     expect(await robots()).toEqual([robot]);
   });
@@ -62,7 +74,12 @@ describe("a robot's name", () => {
     const hunter = await create("Hunter");
     later(5);
     const renamed = await rename(hunter.id, " Stalker ");
-    expect(renamed).toMatchObject({ id: hunter.id, name: "Stalker", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:05:00.000Z" });
+    expect(renamed).toMatchObject({
+      id: hunter.id,
+      name: "Stalker",
+      created: "2026-12-23T10:00:00.000Z",
+      edited: "2026-12-23T10:05:00.000Z",
+    });
     expect(renamed.versions).toEqual(hunter.versions);
     expect(await robots()).toEqual([renamed]);
   });
@@ -71,7 +88,9 @@ describe("a robot's name", () => {
     const { create, rename } = armoury();
     const hunter = await create("Hunter");
     await create("Dodger");
-    await expect(rename(hunter.id, "dodger")).rejects.toThrow(new ArmouryRefusal(`You already have a robot called "Dodger".`));
+    await expect(rename(hunter.id, "dodger")).rejects.toThrow(
+      new ArmouryRefusal(`You already have a robot called "Dodger".`),
+    );
     expect((await rename(hunter.id, "HUNTER")).name).toBe("HUNTER");
   });
 });
@@ -83,7 +102,15 @@ describe("editing a robot's program", () => {
     later(2);
     const edited = await edit(hunter.id, hunter.versions[0]!.id, "onTick(() => {});");
     expect(edited.edited).toBe("2026-12-23T10:02:00.000Z");
-    expect(edited.versions).toEqual([{ id: hunter.versions[0]!.id, number: 1, program: "onTick(() => {});", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:02:00.000Z" }]);
+    expect(edited.versions).toEqual([
+      {
+        id: hunter.versions[0]!.id,
+        number: 1,
+        program: "onTick(() => {});",
+        created: "2026-12-23T10:00:00.000Z",
+        edited: "2026-12-23T10:02:00.000Z",
+      },
+    ]);
     expect(await robots()).toEqual([edited]);
   });
 
@@ -91,7 +118,9 @@ describe("editing a robot's program", () => {
     const { create, edit, remove, robots } = armoury();
     const hunter = await create("Hunter");
     await remove(hunter.id);
-    await expect(edit(hunter.id, hunter.versions[0]!.id, "// lost")).rejects.toThrow(new ArmouryRefusal("That robot has been deleted."));
+    await expect(edit(hunter.id, hunter.versions[0]!.id, "// lost")).rejects.toThrow(
+      new ArmouryRefusal("That robot has been deleted."),
+    );
     expect(await robots()).toEqual([]);
   });
 });
@@ -106,14 +135,31 @@ describe("evolving a robot", () => {
     const evolved = await evolve(hunter.id);
     expect(evolved.edited).toBe("2026-12-23T10:10:00.000Z");
     expect(evolved.versions).toEqual([
-      { id: v1.id, number: 1, program: "// first idea", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" },
-      { id: expect.not.stringMatching(v1.id), number: 2, program: "// first idea", created: "2026-12-23T10:10:00.000Z", edited: "2026-12-23T10:10:00.000Z" },
+      {
+        id: v1.id,
+        number: 1,
+        program: "// first idea",
+        created: "2026-12-23T10:00:00.000Z",
+        edited: "2026-12-23T10:00:00.000Z",
+      },
+      {
+        id: expect.not.stringMatching(v1.id),
+        number: 2,
+        program: "// first idea",
+        created: "2026-12-23T10:10:00.000Z",
+        edited: "2026-12-23T10:10:00.000Z",
+      },
     ]);
 
     // The frozen version never changes; the new one is where edits go.
-    await expect(edit(hunter.id, v1.id, "// too late")).rejects.toThrow(new ArmouryRefusal("Version 1 of Hunter is frozen. Only its latest version, 2, can be edited."));
+    await expect(edit(hunter.id, v1.id, "// too late")).rejects.toThrow(
+      new ArmouryRefusal("Version 1 of Hunter is frozen. Only its latest version, 2, can be edited."),
+    );
     const v2 = evolved.versions[1]!;
-    expect((await edit(hunter.id, v2.id, "// second idea")).versions.map((v) => v.program)).toEqual(["// first idea", "// second idea"]);
+    expect((await edit(hunter.id, v2.id, "// second idea")).versions.map((v) => v.program)).toEqual([
+      "// first idea",
+      "// second idea",
+    ]);
   });
 
   it("from an older version starts a new latest version as a copy of that one", async () => {
@@ -127,7 +173,12 @@ describe("evolving a robot", () => {
 
     // Going back to version 2's approach makes version 4, a copy of 2.
     const four = await evolve(hunter.id, two.versions[1]!.id);
-    expect(four.versions.map((v) => [v.number, v.program])).toEqual([[1, "// one"], [2, "// two"], [3, "// three"], [4, "// two"]]);
+    expect(four.versions.map((v) => [v.number, v.program])).toEqual([
+      [1, "// one"],
+      [2, "// two"],
+      [3, "// three"],
+      [4, "// two"],
+    ]);
   });
 });
 
@@ -162,7 +213,10 @@ describe("exporting and importing robots", () => {
     const read = await elsewhere.importRobots(file);
     expect(read).toEqual({ ok: true, robots: [expect.objectContaining({ name: "Hunter" })] });
     const [arrived] = await elsewhere.robots();
-    expect(arrived!.versions.map((v) => [v.number, v.program])).toEqual([[1, "// hunter one"], [2, "// hunter one"]]);
+    expect(arrived!.versions.map((v) => [v.number, v.program])).toEqual([
+      [1, "// hunter one"],
+      [2, "// hunter one"],
+    ]);
     expect(arrived).toMatchObject({ created: hunter.created, edited: hunter.edited });
   });
 
@@ -170,7 +224,10 @@ describe("exporting and importing robots", () => {
     const { exportAll } = await stocked();
     const elsewhere = armoury();
     await elsewhere.importRobots(await exportAll());
-    expect((await elsewhere.robots()).map((robot) => [robot.name, robot.versions.length])).toEqual([["Dodger", 1], ["Hunter", 2]]);
+    expect((await elsewhere.robots()).map((robot) => [robot.name, robot.versions.length])).toEqual([
+      ["Dodger", 1],
+      ["Hunter", 2],
+    ]);
   });
 
   it("brings an imported robot in as a new robot beside any it already has: new ids, and a name of its own", async () => {
@@ -189,11 +246,27 @@ describe("exporting and importing robots", () => {
 
   it.each([
     ["not JSON", "{ robots: ", "This file is not a robot file: it is not JSON."],
-    ["something else, such as a recording", `{"header":{"formatVersion":1},"frames":[]}`, "This file is not a robot file."],
-    ["a later format", `{"robotsFormatVersion":2,"robots":[]}`, "This robot file is in format version 2. This game reads version 1."],
+    [
+      "something else, such as a recording",
+      `{"header":{"formatVersion":1},"frames":[]}`,
+      "This file is not a robot file.",
+    ],
+    [
+      "a later format",
+      `{"robotsFormatVersion":2,"robots":[]}`,
+      "This robot file is in format version 2. This game reads version 1.",
+    ],
     ["empty", `{"robotsFormatVersion":1,"robots":[]}`, "This robot file has no robots in it."],
-    ["a robot with no versions", `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[]}]}`, "This robot file is damaged or incomplete, and cannot be imported."],
-    ["a version without a program", `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`, "This robot file is damaged or incomplete, and cannot be imported."],
+    [
+      "a robot with no versions",
+      `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[]}]}`,
+      "This robot file is damaged or incomplete, and cannot be imported.",
+    ],
+    [
+      "a version without a program",
+      `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`,
+      "This robot file is damaged or incomplete, and cannot be imported.",
+    ],
   ])("refuses a file that is %s, and takes nothing in", async (_, text, problem) => {
     const { importRobots, robots } = armoury();
     expect(await importRobots(text)).toEqual({ ok: false, problem });
@@ -213,11 +286,26 @@ describe("exporting and importing robots", () => {
   it("numbers an imported robot's versions from 1 in the order the file has them", async () => {
     const text = JSON.stringify({
       robotsFormatVersion: 1,
-      robots: [{ name: "Odd", created: "2026-01-01T00:00:00.000Z", edited: "2026-01-02T00:00:00.000Z", versions: [3, 7].map((number) => ({ number, program: `// ${number}`, created: "2026-01-01T00:00:00.000Z", edited: "2026-01-01T00:00:00.000Z" })) }],
+      robots: [
+        {
+          name: "Odd",
+          created: "2026-01-01T00:00:00.000Z",
+          edited: "2026-01-02T00:00:00.000Z",
+          versions: [3, 7].map((number) => ({
+            number,
+            program: `// ${number}`,
+            created: "2026-01-01T00:00:00.000Z",
+            edited: "2026-01-01T00:00:00.000Z",
+          })),
+        },
+      ],
     });
     const { importRobots, robots } = armoury();
     await importRobots(text);
-    expect((await robots())[0]!.versions.map((v) => [v.number, v.program])).toEqual([[1, "// 3"], [2, "// 7"]]);
+    expect((await robots())[0]!.versions.map((v) => [v.number, v.program])).toEqual([
+      [1, "// 3"],
+      [2, "// 7"],
+    ]);
   });
 });
 
@@ -269,8 +357,12 @@ describe("the sample robots' names", () => {
 
   it("are reserved: a player cannot make a robot with one, whatever the capitals", async () => {
     const { create, robots } = armoury(samples);
-    await expect(create("Hunter")).rejects.toThrow(new ArmouryRefusal('"Hunter" is a sample robot\'s name. Choose another.'));
-    await expect(create(" sitting duck ")).rejects.toThrow(new ArmouryRefusal('"Sitting Duck" is a sample robot\'s name. Choose another.'));
+    await expect(create("Hunter")).rejects.toThrow(
+      new ArmouryRefusal('"Hunter" is a sample robot\'s name. Choose another.'),
+    );
+    await expect(create(" sitting duck ")).rejects.toThrow(
+      new ArmouryRefusal('"Sitting Duck" is a sample robot\'s name. Choose another.'),
+    );
     expect(await robots()).toEqual([]);
     expect((await create("Hunter 2")).name).toBe("Hunter 2");
   });
@@ -278,7 +370,9 @@ describe("the sample robots' names", () => {
   it("cannot be taken by renaming a robot either", async () => {
     const { create, rename, robots } = armoury(samples);
     const mine = await create("Stalker");
-    await expect(rename(mine.id, "spinner")).rejects.toThrow(new ArmouryRefusal('"Spinner" is a sample robot\'s name. Choose another.'));
+    await expect(rename(mine.id, "spinner")).rejects.toThrow(
+      new ArmouryRefusal('"Spinner" is a sample robot\'s name. Choose another.'),
+    );
     expect((await robots())[0]!.name).toBe("Stalker");
   });
 
@@ -307,7 +401,10 @@ describe("a robot that was given a sample robot's name before the names were res
     const now = createArmoury(storage, { reserved: samples });
     expect((await now.robots()).map((robot) => robot.name)).toEqual(["Hunter 2", "hunter 3", "Stalker"]);
     // Stored under the new name, not only shown under it.
-    expect((await createArmoury(storage).robots()).find((robot) => robot.id === hunter.id)).toEqual({ ...hunter, name: "hunter 3" });
+    expect((await createArmoury(storage).robots()).find((robot) => robot.id === hunter.id)).toEqual({
+      ...hunter,
+      name: "hunter 3",
+    });
   });
 });
 
@@ -323,7 +420,15 @@ describe("a copy of a sample robot", () => {
       name: "Hunter copy",
       created: "2026-12-23T10:00:00.000Z",
       edited: "2026-12-23T10:00:00.000Z",
-      versions: [{ id: "id-2", number: 1, program: hunter.program, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" }],
+      versions: [
+        {
+          id: "id-2",
+          number: 1,
+          program: hunter.program,
+          created: "2026-12-23T10:00:00.000Z",
+          edited: "2026-12-23T10:00:00.000Z",
+        },
+      ],
     });
     expect(await robots()).toEqual([copy]);
   });

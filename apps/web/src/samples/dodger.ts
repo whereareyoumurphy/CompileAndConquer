@@ -39,7 +39,8 @@ onTick(() => {
   if (!target) look = (look + 45) % 360;
 
   // Decide where to go: the most pressing thing last.
-  const nearEdge = robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
+  const nearEdge =
+    robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
   if (target) {
     // Keep moving across the line of fire: a shot aimed at where it is now arrives too late.
     const left = target.bearing - 90;

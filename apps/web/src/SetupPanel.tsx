@@ -2,7 +2,15 @@ import type { Arena } from "@compile-and-conquer/engine";
 import { useState } from "react";
 import { latestVersion } from "./armoury.ts";
 import { arenaThumbnail } from "./arenaThumbnail.ts";
-import { MOST_ROBOTS, robotCount, TIME_LIMITS, withOwn, withoutOwn, withSampleCount, type Setup } from "./battleSetup.ts";
+import {
+  MOST_ROBOTS,
+  robotCount,
+  TIME_LIMITS,
+  withOwn,
+  withoutOwn,
+  withSampleCount,
+  type Setup,
+} from "./battleSetup.ts";
 import type { Robot } from "./robotStorage.ts";
 import type { SampleRobot } from "./sampleRobots.ts";
 import styles from "./SetupPanel.module.css";
@@ -40,7 +48,10 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
   const total = robotCount(setup, entered);
   const full = total >= MOST_ROBOTS;
   // The robot and version to add next: the first robot at its latest version until others are picked.
-  const [adding, setAdding] = useState<{ robot: string | null; version: string | null }>({ robot: null, version: null });
+  const [adding, setAdding] = useState<{ robot: string | null; version: string | null }>({
+    robot: null,
+    version: null,
+  });
   const toAdd = robots.find((robot) => robot.id === adding.robot) ?? robots[0] ?? null;
   const nameOf = ({ robot: id, version }: { robot: string; version: string | null }) => {
     const robot = robots.find((candidate) => candidate.id === id);
@@ -90,14 +101,25 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
             return (
               <li key={sample.name} className={styles.row}>
                 <span className={styles.who}>
-                  <span className={styles.level}>Level {sample.level}</span> {sample.name} <span className={styles.muted}>{sample.description}</span>
+                  <span className={styles.level}>Level {sample.level}</span> {sample.name}{" "}
+                  <span className={styles.muted}>{sample.description}</span>
                 </span>
                 <span className={styles.count}>
-                  <button type="button" aria-label={`One fewer ${sample.name}`} disabled={count === 0} onClick={() => onChange(withSampleCount(setup, sample.name, count - 1, entered))}>
+                  <button
+                    type="button"
+                    aria-label={`One fewer ${sample.name}`}
+                    disabled={count === 0}
+                    onClick={() => onChange(withSampleCount(setup, sample.name, count - 1, entered))}
+                  >
                     −
                   </button>
                   <span aria-label={`${sample.name}: ${count}`}>{count}</span>
-                  <button type="button" aria-label={`One more ${sample.name}`} disabled={full} onClick={() => onChange(withSampleCount(setup, sample.name, count + 1, entered))}>
+                  <button
+                    type="button"
+                    aria-label={`One more ${sample.name}`}
+                    disabled={full}
+                    onClick={() => onChange(withSampleCount(setup, sample.name, count + 1, entered))}
+                  >
                     +
                   </button>
                 </span>
@@ -110,7 +132,11 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
                 {nameOf(choice)} <span className={styles.muted}>yours</span>
               </span>
               <span className={styles.count}>
-                <button type="button" aria-label={`Take out ${nameOf(choice)}`} onClick={() => onChange(withoutOwn(setup, i))}>
+                <button
+                  type="button"
+                  aria-label={`Take out ${nameOf(choice)}`}
+                  onClick={() => onChange(withoutOwn(setup, i))}
+                >
                   −
                 </button>
                 <span>1</span>
@@ -121,7 +147,12 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
         {toAdd && (
           <div className={styles.add}>
             <span>Add one of my robots</span>
-            <select className={styles.select} aria-label="Robot to add" value={toAdd.id} onChange={(event) => setAdding({ robot: event.target.value, version: null })}>
+            <select
+              className={styles.select}
+              aria-label="Robot to add"
+              value={toAdd.id}
+              onChange={(event) => setAdding({ robot: event.target.value, version: null })}
+            >
               {robots.map((robot) => (
                 <option key={robot.id} value={robot.id}>
                   {robot.name}
@@ -145,7 +176,18 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
               type="button"
               className={styles.select}
               disabled={full}
-              onClick={() => onChange(withOwn(setup, { robot: toAdd.id, version: toAdd.versions.find((version) => version.id === adding.version)?.id ?? null }, entered))}
+              onClick={() =>
+                onChange(
+                  withOwn(
+                    setup,
+                    {
+                      robot: toAdd.id,
+                      version: toAdd.versions.find((version) => version.id === adding.version)?.id ?? null,
+                    },
+                    entered,
+                  ),
+                )
+              }
             >
               Add
             </button>
@@ -155,7 +197,11 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
 
       <label className={styles.add}>
         <span>Time limit</span>
-        <select className={styles.select} value={setup.minutes} onChange={(event) => onChange({ ...setup, minutes: Number(event.target.value) })}>
+        <select
+          className={styles.select}
+          value={setup.minutes}
+          onChange={(event) => onChange({ ...setup, minutes: Number(event.target.value) })}
+        >
           {TIME_LIMITS.map((limit) => (
             <option key={limit} value={limit}>
               {limit} min

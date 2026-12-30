@@ -20,7 +20,12 @@ export interface Setup {
 }
 
 /** A new player's first battle: their robot against one Sitting Duck and one Spinner in Open field. */
-export const firstSetup: Setup = { arena: "Open field", samples: { "Sitting Duck": 1, Spinner: 1 }, own: [], minutes: 3 };
+export const firstSetup: Setup = {
+  arena: "Open field",
+  samples: { "Sitting Duck": 1, Spinner: 1 },
+  own: [],
+  minutes: 3,
+};
 
 /** The most robots a battle holds. */
 export const MOST_ROBOTS = 8;
@@ -83,7 +88,8 @@ export interface Known {
 export function tidySetup(kept: unknown, known: Known): Setup {
   if (typeof kept !== "object" || kept === null) return firstSetup;
   const { arena, samples, own, minutes } = kept as Record<string, unknown>;
-  if (typeof samples !== "object" || samples === null || Array.isArray(samples) || !Array.isArray(own)) return firstSetup;
+  if (typeof samples !== "object" || samples === null || Array.isArray(samples) || !Array.isArray(own))
+    return firstSetup;
 
   // One place is the robot in the editor's, while there is one.
   let room = MOST_ROBOTS - (known.edited ? 1 : 0);
@@ -137,23 +143,46 @@ export interface Entrant {
  * ladder order, then the player's other robots as chosen. A robot is named with its version
  * whenever more than one version of it is present, and robots left sharing a name are numbered.
  */
-export function lineUp(setup: Setup, edited: OwnChoice | null, robots: readonly Robot[], samples: readonly SampleEntry[]): Entrant[] {
+export function lineUp(
+  setup: Setup,
+  edited: OwnChoice | null,
+  robots: readonly Robot[],
+  samples: readonly SampleEntry[],
+): Entrant[] {
   /** A robot entered, with what tells it from another version of the same robot. */
   type Entered = Entrant & { versionNumber?: number };
   const own = (choice: OwnChoice): Entered[] => {
     const robot = robots.find((candidate) => candidate.id === choice.robot);
     if (!robot) return [];
-    const version = robot.versions.find((candidate) => candidate.id === choice.version) ?? robot.versions[robot.versions.length - 1]!;
-    return [{ name: robot.name, program: version.program, source: { robot: robot.id, version: version.id }, versionNumber: version.number }];
+    const version =
+      robot.versions.find((candidate) => candidate.id === choice.version) ?? robot.versions[robot.versions.length - 1]!;
+    return [
+      {
+        name: robot.name,
+        program: version.program,
+        source: { robot: robot.id, version: version.id },
+        versionNumber: version.number,
+      },
+    ];
   };
   const entered: Entered[] = [
     ...(edited ? own(edited) : []),
-    ...samples.flatMap((sample) => Array.from({ length: setup.samples[sample.name] ?? 0 }, (): Entered => ({ name: sample.name, program: sample.program, converted: sample.converted, source: null }))),
+    ...samples.flatMap((sample) =>
+      Array.from({ length: setup.samples[sample.name] ?? 0 }, (): Entered => ({
+        name: sample.name,
+        program: sample.program,
+        converted: sample.converted,
+        source: null,
+      })),
+    ),
     ...setup.own.flatMap(own),
   ];
 
-  const versionsOf = (robot: string) => new Set(entered.filter(({ source }) => source?.robot === robot).map(({ source }) => source!.version)).size;
-  const labels = entered.map(({ name, source, versionNumber }) => (source && versionsOf(source.robot) > 1 ? `${name} v${versionNumber}` : name));
+  const versionsOf = (robot: string) =>
+    new Set(entered.filter(({ source }) => source?.robot === robot).map(({ source }) => source!.version)).size;
+  const labels = entered.map(({ name, source, versionNumber }) =>
+    source && versionsOf(source.robot) > 1 ? `${name} v${versionNumber}` : name,
+  );
   // Names are told apart as the armoury tells them: capitals make no difference.
   const key = (name: string) => name.toLowerCase();
   const sharing = (label: string) => labels.filter((other) => key(other) === key(label)).length;

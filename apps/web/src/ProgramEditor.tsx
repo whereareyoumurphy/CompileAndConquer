@@ -34,7 +34,14 @@ export interface ProgramHandle {
  * Importing this file loads Monaco, so the app imports it only when the
  * editor is opened.
  */
-export default function ProgramEditor({ program, onChange, readOnly = false, onRefusal, handle, highlight = null }: Props) {
+export default function ProgramEditor({
+  program,
+  onChange,
+  readOnly = false,
+  onRefusal,
+  handle,
+  highlight = null,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const opened = useRef<{ model: monaco.editor.ITextModel; editor: monaco.editor.IStandaloneCodeEditor } | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -115,7 +122,9 @@ export default function ProgramEditor({ program, onChange, readOnly = false, onR
     const now = opened.current;
     if (!now || !highlight) return;
     const line = Math.min(Math.max(1, highlight.line), now.model.getLineCount());
-    const marks = [{ range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: styles.highlighted } }];
+    const marks = [
+      { range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: styles.highlighted } },
+    ];
     if (highlighted.current) highlighted.current.set(marks);
     else highlighted.current = now.editor.createDecorationsCollection(marks);
     now.editor.revealLineInCenterIfOutsideViewport(line);
@@ -141,16 +150,18 @@ export default function ProgramEditor({ program, onChange, readOnly = false, onR
   return (
     <section className={styles.editor} aria-label="Program">
       <div ref={host} className={styles.code} />
-      <div className={styles.problemsHead}>
-        Problems{problems.length > 0 ? ` (${problems.length})` : ""}
-      </div>
+      <div className={styles.problemsHead}>Problems{problems.length > 0 ? ` (${problems.length})` : ""}</div>
       {problems.length === 0 ? (
         <p className={styles.noProblems}>No problems.</p>
       ) : (
         <ol className={styles.problems}>
           {problems.map((problem, i) => (
             <li key={i}>
-              <button type="button" className={problem.kind === "syntax" ? styles.syntax : styles.type} onClick={() => goTo(problem)}>
+              <button
+                type="button"
+                className={problem.kind === "syntax" ? styles.syntax : styles.type}
+                onClick={() => goTo(problem)}
+              >
                 <span className={styles.kind}>{problem.kind === "syntax" ? "Error" : "Warning"}</span>
                 <span className={styles.message}>{problem.message}</span>
                 <span className={styles.line}>line {problem.line}</span>

@@ -65,7 +65,16 @@ export function programProblems(
   const problem = (kind: Problem["kind"], diagnostic: Diagnostic) => {
     const start = Math.min(diagnostic.start ?? 0, source.length);
     const end = placeOf(Math.min(start + (diagnostic.length ?? 0), source.length));
-    return { start, problem: { kind, ...placeOf(start), endLine: end.line, endColumn: end.column, message: messageOf(diagnostic.messageText) } };
+    return {
+      start,
+      problem: {
+        kind,
+        ...placeOf(start),
+        endLine: end.line,
+        endColumn: end.column,
+        message: messageOf(diagnostic.messageText),
+      },
+    };
   };
   const found = [...syntactic.map((d) => problem("syntax", d)), ...semantic.map((d) => problem("type", d))];
   for (const use of unavailable) {
@@ -75,13 +84,14 @@ export function programProblems(
   if (unreadable) {
     // The sandbox names only a line: the problem is marked from the line's first character to its last.
     const line = Math.min(Math.max(unreadable.line ?? 1, 1), lineStarts.length);
-    const text = source.slice(lineStarts[line - 1]!).split("\n", 1)[0]!.replace(/\r$/, "");
+    const text = source
+      .slice(lineStarts[line - 1]!)
+      .split("\n", 1)[0]!
+      .replace(/\r$/, "");
     const start = lineStarts[line - 1]! + (text.length - text.trimStart().length);
     found.push(problem("syntax", { start, length: text.trim().length, messageText: unreadable.message }));
   }
-  return found
-    .sort((a, b) => a.start - b.start)
-    .map(({ problem }) => problem);
+  return found.sort((a, b) => a.start - b.start).map(({ problem }) => problem);
 }
 
 /**

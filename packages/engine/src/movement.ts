@@ -60,7 +60,16 @@ interface Plan {
 export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collision[] {
   const radius = rules.robotRadius;
   const plans = bodies.map((body): Plan => {
-    const plan: Plan = { body, x: body.x, y: body.y, dx: sinDegrees(body.heading) * body.speed, dy: cosDegrees(body.heading) * body.speed, travel: 1, collided: false, met: [] };
+    const plan: Plan = {
+      body,
+      x: body.x,
+      y: body.y,
+      dx: sinDegrees(body.heading) * body.speed,
+      dy: cosDegrees(body.heading) * body.speed,
+      travel: 1,
+      collided: false,
+      met: [],
+    };
     if (body.speed !== 0) {
       const boundary = travelToBoundary(plan, arena, radius);
       if (boundary.at < 1) plan.obstacle = { at: boundary.at, with: "boundary", bearing: boundary.bearing };
@@ -81,7 +90,8 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
     for (let i = 0; i < plans.length; i++) {
       for (let j = i + 1; j < plans.length; j++) {
         const at = meeting(plans[i]!, plans[j]!, 2 * radius);
-        if (at !== undefined && (earliest === undefined || at < earliest.at)) earliest = { a: plans[i]!, b: plans[j]!, at };
+        if (at !== undefined && (earliest === undefined || at < earliest.at))
+          earliest = { a: plans[i]!, b: plans[j]!, at };
       }
     }
     if (!earliest) break;
@@ -91,7 +101,9 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
     }
     // It is a collision for both if either was moving until they touched.
     const { a, b, at } = earliest;
-    if (Math.max(distance(a.dx, a.dy) * Math.min(a.travel, at), distance(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP) {
+    if (
+      Math.max(distance(a.dx, a.dy) * Math.min(a.travel, at), distance(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP
+    ) {
       a.met.push(b);
       b.met.push(a);
     }
@@ -125,7 +137,12 @@ export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collis
       }
     }
     for (const other of new Set(plan.met)) {
-      collisions.push({ robot, with: "robot", other: plans.indexOf(other), bearing: compass(other.body.x - body.x, other.body.y - body.y) });
+      collisions.push({
+        robot,
+        with: "robot",
+        other: plans.indexOf(other),
+        bearing: compass(other.body.x - body.x, other.body.y - body.y),
+      });
     }
   });
   return collisions;
@@ -141,7 +158,9 @@ function travelToBoundary(plan: Plan, arena: Arena, radius: number): { at: numbe
   };
   const acrossAt = along(plan.x, plan.dx, radius, arena.width - radius);
   const upAt = along(plan.y, plan.dy, radius, arena.height - radius);
-  return acrossAt <= upAt ? { at: acrossAt, bearing: plan.dx > 0 ? 90 : 270 } : { at: upAt, bearing: plan.dy > 0 ? 0 : 180 };
+  return acrossAt <= upAt
+    ? { at: acrossAt, bearing: plan.dx > 0 ? 90 : 270 }
+    : { at: upAt, bearing: plan.dy > 0 ? 0 : 180 };
 }
 
 /** How much of its step a robot can make before its edge meets a wall; 1 if it does not. */
@@ -178,7 +197,10 @@ function entryFromSpan(enters: number, leaves: number): number | undefined {
 function entryIntoBox(plan: Plan, minX: number, minY: number, maxX: number, maxY: number): number | undefined {
   let enters = -Infinity;
   let leaves = Infinity;
-  for (const [position, step, min, max] of [[plan.x, plan.dx, minX, maxX], [plan.y, plan.dy, minY, maxY]] as const) {
+  for (const [position, step, min, max] of [
+    [plan.x, plan.dx, minX, maxX],
+    [plan.y, plan.dy, minY, maxY],
+  ] as const) {
     if (step === 0) {
       if (position <= min || position >= max) return undefined;
     } else {
@@ -197,7 +219,13 @@ function entryIntoCircle(plan: Plan, centreX: number, centreY: number, radius: n
 }
 
 /** The span of s over which the point (x + dx·s, y + dy·s) lies within `distance` of the origin, if any. */
-function spanWithin(x: number, y: number, dx: number, dy: number, distance: number): { enters: number; leaves: number } | undefined {
+function spanWithin(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  distance: number,
+): { enters: number; leaves: number } | undefined {
   const a = dx * dx + dy * dy;
   if (a === 0) return undefined;
   const b = 2 * (x * dx + y * dy);
@@ -217,7 +245,10 @@ function meeting(a: Plan, b: Plan, touching: number): number | undefined {
   // of steady relative motion: both moving, then at most one.
   const first = Math.min(a.travel, b.travel);
   const last = Math.max(a.travel, b.travel);
-  for (const [from, to] of [[0, first], [first, last]] as const) {
+  for (const [from, to] of [
+    [0, first],
+    [first, last],
+  ] as const) {
     if (to <= from) continue;
     const moving = (plan: Plan) => (plan.travel > from ? 1 : 0);
     const at = (plan: Plan, t: number) => Math.min(t, plan.travel);

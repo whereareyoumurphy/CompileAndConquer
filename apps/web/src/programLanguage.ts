@@ -12,7 +12,8 @@ import { sourceLines } from "./sourceLines.ts";
 // imports it only when the editor is opened.
 
 self.MonacoEnvironment = {
-  getWorker: (_id, label) => (label === "typescript" || label === "javascript" ? new TypeScriptWorker() : new EditorWorker()),
+  getWorker: (_id, label) =>
+    label === "typescript" || label === "javascript" ? new TypeScriptWorker() : new EditorWorker(),
 };
 
 const { typescriptDefaults, ScriptTarget, NewLineKind, getTypeScriptWorker } = monaco.typescript;
@@ -43,7 +44,11 @@ const DATE_DECLARED_AT = robotApi.indexOf("Date: DateConstructor");
 if (DATE_DECLARED_AT < 0) throw new Error("The robot API's declarations no longer name Date.");
 // The problems are fetched and marked here, so that the list under the editor and the
 // underlines in it are one and the same, and a type problem can be marked as only a warning.
-typescriptDefaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true });
+typescriptDefaults.setDiagnosticsOptions({
+  noSemanticValidation: true,
+  noSyntaxValidation: true,
+  noSuggestionDiagnostics: true,
+});
 
 export { monaco };
 
@@ -62,7 +67,9 @@ export function openProgram(source: string): monaco.editor.ITextModel {
 async function workerFor(model: monaco.editor.ITextModel) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await (await getTypeScriptWorker())(model.uri);
+      return await (
+        await getTypeScriptWorker()
+      )(model.uri);
     } catch (error) {
       if (error !== "TypeScript not registered!" || attempt === 500) throw error;
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -114,14 +121,21 @@ export async function examineProgram(model: monaco.editor.ITextModel): Promise<E
     if (model.getVersionId() !== version) continue;
 
     const unavailable = [
-      ...suggestions.filter((suggestion) => suggestion.reportsDeprecated).map(({ start = 0, length = 0 }) => ({ start, length })),
-      ...((dates ?? []) as { fileName: string; textSpan: { start: number; length: number } }[]).filter((use) => use.fileName === file).map((use) => use.textSpan),
+      ...suggestions
+        .filter((suggestion) => suggestion.reportsDeprecated)
+        .map(({ start = 0, length = 0 }) => ({ start, length })),
+      ...((dates ?? []) as { fileName: string; textSpan: { start: number; length: number } }[])
+        .filter((use) => use.fileName === file)
+        .map((use) => use.textSpan),
     ];
     let converted = syntactic.length === 0 ? conversionIn(emitted.outputFiles) : null;
     // TypeScript counts some mistakes as type problems that the sandbox cannot read at all,
     // so the sandbox is asked: it has the last word on what can enter a battle.
     const refused = converted && findSyntaxError(quickjs, converted.javascript);
-    const unreadable = refused && converted ? { message: refused.message, line: refused.line === null ? null : (converted.lines[refused.line - 1] ?? null) } : null;
+    const unreadable =
+      refused && converted
+        ? { message: refused.message, line: refused.line === null ? null : (converted.lines[refused.line - 1] ?? null) }
+        : null;
     if (unreadable) converted = null;
     return { program, problems: programProblems(program, syntactic, semantic, { unreadable, unavailable }), converted };
   }
@@ -148,7 +162,8 @@ export function markProblems(model: monaco.editor.ITextModel, problems: readonly
 function conversionIn(outputFiles: readonly { name: string; text: string }[]): ConvertedProgram {
   const javascript = outputFiles.find((file) => file.name.endsWith(".js"))?.text;
   const map = outputFiles.find((file) => file.name.endsWith(".js.map"))?.text;
-  if (javascript === undefined || map === undefined) throw new Error("The program could not be converted to JavaScript.");
+  if (javascript === undefined || map === undefined)
+    throw new Error("The program could not be converted to JavaScript.");
   // The last line only says where the source map is; the map is handed over with the program instead.
   return { javascript: javascript.replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n"), lines: sourceLines(map) };
 }

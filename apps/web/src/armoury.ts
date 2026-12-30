@@ -45,7 +45,8 @@ function acceptedName(asked: string, robots: readonly Robot[], reserved: readonl
 
 /** The first of `Robot 1`, `Robot 2`… (or `Stalker`, `Stalker 2`… for a name asked for) that no robot has and that is not reserved. */
 function freeName(robots: readonly Robot[], reserved: readonly string[], wanted?: string): string {
-  const free = (name: string) => !robots.some((robot) => sameName(robot.name, name)) && !reserved.some((kept) => sameName(kept, name));
+  const free = (name: string) =>
+    !robots.some((robot) => sameName(robot.name, name)) && !reserved.some((kept) => sameName(kept, name));
   if (wanted !== undefined && free(wanted)) return wanted;
   for (let n = wanted === undefined ? 1 : 2; ; n++) {
     const name = `${wanted ?? "Robot"} ${n}`;
@@ -60,11 +61,17 @@ export const latestVersion = (robot: Robot): RobotVersion => robot.versions[robo
  * A player's collection of robots, kept in the storage given. Every rule about robots and
  * their versions lives here; storage only keeps what it is handed.
  */
-export function createArmoury(storage: RobotStorage, { now = () => new Date(), newId = randomId, reserved = [] }: ArmouryOptions = {}) {
+export function createArmoury(
+  storage: RobotStorage,
+  { now = () => new Date(), newId = randomId, reserved = [] }: ArmouryOptions = {},
+) {
   const timestamp = () => now().toISOString();
 
   /** Changes one robot, as one step: `change` is handed a copy to alter, and the time to mark it with. */
-  const changeRobot = (id: string, change: (robot: Robot, at: string, robots: readonly Robot[]) => void): Promise<Robot> =>
+  const changeRobot = (
+    id: string,
+    change: (robot: Robot, at: string, robots: readonly Robot[]) => void,
+  ): Promise<Robot> =>
     storage.update((robots) => {
       const robot = robots.find((candidate) => candidate.id === id);
       if (!robot) throw new ArmouryRefusal("That robot has been deleted.");
@@ -75,7 +82,8 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     });
 
   /** The robots that hold a reserved name: made before the names were reserved, or by a game that reserved fewer. */
-  const misnamed = (robots: readonly Robot[]) => robots.filter((robot) => reserved.some((kept) => sameName(kept, robot.name)));
+  const misnamed = (robots: readonly Robot[]) =>
+    robots.filter((robot) => reserved.some((kept) => sameName(kept, robot.name)));
 
   /**
    * Every robot as kept, once any that holds a reserved name has been given the next name
@@ -91,7 +99,8 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     });
   };
 
-  const robots = async () => (await read()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  const robots = async () =>
+    (await read()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 
   return {
     /** Every robot, in order of name. */
@@ -102,7 +111,13 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
       return storage.update((robots) => {
         const at = timestamp();
         const name = asked === undefined ? freeName(robots, reserved) : acceptedName(asked, robots, reserved);
-        const robot: Robot = { id: newId(), name, created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        const robot: Robot = {
+          id: newId(),
+          name,
+          created: at,
+          edited: at,
+          versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }],
+        };
         return { put: [robot], result: robot };
       });
     },
@@ -114,7 +129,13 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     createCopy(sample: { name: string; program: string }): Promise<Robot> {
       return storage.update((robots) => {
         const at = timestamp();
-        const robot: Robot = { id: newId(), name: freeName(robots, reserved, `${sample.name} copy`), created: at, edited: at, versions: [{ id: newId(), number: 1, program: sample.program, created: at, edited: at }] };
+        const robot: Robot = {
+          id: newId(),
+          name: freeName(robots, reserved, `${sample.name} copy`),
+          created: at,
+          edited: at,
+          versions: [{ id: newId(), number: 1, program: sample.program, created: at, edited: at }],
+        };
         return { put: [robot], result: robot };
       });
     },
@@ -124,7 +145,13 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
       return storage.update((robots) => {
         if (robots.length > 0) return { result: null };
         const at = timestamp();
-        const robot: Robot = { id: newId(), name: freeName(robots, reserved), created: at, edited: at, versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }] };
+        const robot: Robot = {
+          id: newId(),
+          name: freeName(robots, reserved),
+          created: at,
+          edited: at,
+          versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }],
+        };
         return { put: [robot], result: robot };
       });
     },
@@ -142,7 +169,9 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
         if (latest.id !== versionId) {
           const asked = robot.versions.find((version) => version.id === versionId);
           throw new ArmouryRefusal(
-            asked ? `Version ${asked.number} of ${robot.name} is frozen. Only its latest version, ${latest.number}, can be edited.` : "That version does not exist.",
+            asked
+              ? `Version ${asked.number} of ${robot.name} is frozen. Only its latest version, ${latest.number}, can be edited.`
+              : "That version does not exist.",
           );
         }
         latest.program = program;
@@ -156,7 +185,8 @@ export function createArmoury(storage: RobotStorage, { now = () => new Date(), n
     evolve: (id: string, fromVersionId?: string) =>
       changeRobot(id, (robot, at) => {
         const latest = latestVersion(robot);
-        const from = fromVersionId === undefined ? latest : robot.versions.find((version) => version.id === fromVersionId);
+        const from =
+          fromVersionId === undefined ? latest : robot.versions.find((version) => version.id === fromVersionId);
         if (!from) throw new ArmouryRefusal("That version does not exist.");
         robot.versions.push({ id: newId(), number: latest.number + 1, program: from.program, created: at, edited: at });
       }),

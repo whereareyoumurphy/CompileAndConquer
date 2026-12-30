@@ -57,7 +57,10 @@ export function resultHeadline(recording: Recording): string {
   const { ended, ticks, ranking } = recording.result;
   const first = ranking.filter(({ place }) => place === 1).map(({ robot }) => recording.header.robots[robot]!.name);
   const after = `after ${battleTime(ticks)}`;
-  if (ended === "last-robot-standing") return first.length === 1 ? `${first[0]} is the last robot standing ${after}` : `No robot was left standing ${after}`;
+  if (ended === "last-robot-standing")
+    return first.length === 1
+      ? `${first[0]} is the last robot standing ${after}`
+      : `No robot was left standing ${after}`;
   const shared = `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
   return `Time ran out ${after}: ${first.length === 1 ? `${first[0]} wins` : shared}`;
 }

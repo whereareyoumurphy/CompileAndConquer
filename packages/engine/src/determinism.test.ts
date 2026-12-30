@@ -41,7 +41,9 @@ describe("determinism", () => {
     const start = first.frames[0]!.robots;
     const end = first.frames[last]!.robots;
     expect(end.every((r, i) => r.x !== start[i]!.x && r.y !== start[i]!.y)).toBe(true);
-    const touched = first.frames.some((f) => f.robots.some((r) => r.x === 20 || r.x === 980 || r.y === 20 || r.y === 980));
+    const touched = first.frames.some((f) =>
+      f.robots.some((r) => r.x === 20 || r.x === 980 || r.y === 20 || r.y === 980),
+    );
     expect(touched).toBe(true);
     // Radars found robots and turrets followed, so radar error is part of what was compared.
     expect(first.frames[1]!.happened.filter((h) => h.type === "scan")).toHaveLength(8);

@@ -51,7 +51,9 @@ describe("readings", () => {
   it("give the robot's name and position, and the arena's size", () => {
     const { header } = battle([""], 0);
     const { x, y, heading } = header.robots[0]!;
-    expect(inTick(`robot.name === "Robot 1" && robot.x === ${x} && robot.y === ${y} && robot.heading === ${heading}`)).toBe(true);
+    expect(
+      inTick(`robot.name === "Robot 1" && robot.x === ${x} && robot.y === ${y} && robot.heading === ${heading}`),
+    ).toBe(true);
     expect(inTick(`battle.arenaWidth === 1000 && battle.arenaHeight === 1000`)).toBe(true);
   });
 
@@ -64,7 +66,9 @@ describe("readings", () => {
     expect(inTick(`(() => { try { robot.x = -1; } catch {} return robot.x !== -1; })()`)).toBe(true);
     expect(inTick(`(() => { try { battle.tick = 99; } catch {} return battle.tick === 1; })()`)).toBe(true);
     // Asking for a turn does not move the heading a program reads later in the same tick.
-    expect(inTick(`(() => { const before = robot.heading; turnTo(before + 90); return robot.heading === before; })()`)).toBe(true);
+    expect(
+      inTick(`(() => { const before = robot.heading; turnTo(before + 90); return robot.heading === before; })()`),
+    ).toBe(true);
   });
 
   it("include the ruleset's numbers", () => {
@@ -74,7 +78,9 @@ describe("readings", () => {
         rules.turretTurnRate === 12 && rules.radarRange === 600 && rules.radarArcMin === 1 && rules.radarArcMax === 45 &&
         rules.radarDistanceError === 0.05 && rules.radarBearingError === 0.25`),
     ).toBe(true);
-    expect(inTick(`(() => { try { rules.topSpeedForward = 60; } catch {} return rules.topSpeedForward === 6; })()`)).toBe(true);
+    expect(
+      inTick(`(() => { try { rules.topSpeedForward = 60; } catch {} return rules.topSpeedForward === 6; })()`),
+    ).toBe(true);
   });
 });
 
@@ -145,12 +151,20 @@ describe("the sandbox", () => {
     // Nothing hangs off the API functions, and the reply is a plain record.
     expect(inTick(`Object.getOwnPropertyNames(setSpeed).sort().join() === "length,name"`)).toBe(true);
     expect(inTick(`Object.keys(setSpeed(1)).sort().join() === "clamped,ok,reason"`)).toBe(true);
-    expect(inTick(`(() => { try { return typeof Function("return this")().process === "undefined"; } catch { return true; } })()`)).toBe(true);
-    expect(inTick(`typeof require === "undefined" && typeof process === "undefined" && typeof fetch === "undefined"`)).toBe(true);
+    expect(
+      inTick(
+        `(() => { try { return typeof Function("return this")().process === "undefined"; } catch { return true; } })()`,
+      ),
+    ).toBe(true);
+    expect(
+      inTick(`typeof require === "undefined" && typeof process === "undefined" && typeof fetch === "undefined"`),
+    ).toBe(true);
   });
 
   it("gives each robot seeded random numbers of its own", () => {
-    expect(inTick(`(() => { const a = random(), b = random(); return a >= 0 && a < 1 && b >= 0 && b < 1 && a !== b; })()`)).toBe(true);
+    expect(
+      inTick(`(() => { const a = random(), b = random(); return a >= 0 && a < 1 && b >= 0 && b < 1 && a !== b; })()`),
+    ).toBe(true);
     // Two copies turn by their first random number: each gets a different one, the same on every run.
     const turner = `onTick(() => { if (battle.tick === 1) turnBy(random() * 6); });`;
     const turns = (seed: number) => {
@@ -181,23 +195,35 @@ describe("the budget", () => {
 
   it("runs down as the program works", () => {
     // Thousands of loop turns cost at least a unit; the program is still running, so some is left.
-    expect(inTick(`(() => { for (let i = 0; i < 20000; i++) {} const left = budgetLeft(); return left < 5 && left >= 0 && Number.isInteger(left); })()`)).toBe(true);
+    expect(
+      inTick(
+        `(() => { for (let i = 0; i < 20000; i++) {} const left = budgetLeft(); return left < 5 && left >= 0 && Number.isInteger(left); })()`,
+      ),
+    ).toBe(true);
   });
 
   it("cuts an infinite loop off, keeps the actions already requested, and runs the program again next tick", () => {
-    const states = drive(4, `let ticks = 0; onTick(() => { ticks++; if (ticks >= 3) setSpeed(6); while (true) {} setSpeed(0); });`);
+    const states = drive(
+      4,
+      `let ticks = 0; onTick(() => { ticks++; if (ticks >= 3) setSpeed(6); while (true) {} setSpeed(0); });`,
+    );
     // The counter survived each overrun, and the speed set before the loop counted.
     expect(speeds(states)).toEqual([0, 0, 0, 0.5, 1]);
   });
 
   it("cannot be dodged by catching the overrun", () => {
-    const states = drive(3, `onTick(() => { setSpeed(6); try { while (true) {} } catch { setSpeed(0); } finally { setSpeed(0); } });`);
+    const states = drive(
+      3,
+      `onTick(() => { setSpeed(6); try { while (true) {} } catch { setSpeed(0); } finally { setSpeed(0); } });`,
+    );
     expect(speeds(states)).toEqual([0, 0.5, 1, 1.5]);
   });
 
   it("allows about 5 units of work in a tick and no more", () => {
     // Each pass of the outer loop is a few units of work; the handler records how far it got by turning.
-    const passes = numberInTick(`(() => { let passes = 0; turnBy(0); for (;;) { for (let i = 0; i < 2500; i++) {} passes++; turnBy(passes / 10); } })()`);
+    const passes = numberInTick(
+      `(() => { let passes = 0; turnBy(0); for (;;) { for (let i = 0; i < 2500; i++) {} passes++; turnBy(passes / 10); } })()`,
+    );
     expect(passes).toBeGreaterThan(0.2);
     expect(passes).toBeLessThan(3);
   });
@@ -214,7 +240,10 @@ describe("the budget", () => {
 
 describe("a program that goes wrong", () => {
   it("loses the rest of its turn to a thrown error, and runs again next tick", () => {
-    const states = drive(4, `let ticks = 0; onTick(() => { ticks++; if (ticks >= 3) setSpeed(6); null.oops; setSpeed(0); });`);
+    const states = drive(
+      4,
+      `let ticks = 0; onTick(() => { ticks++; if (ticks >= 3) setSpeed(6); null.oops; setSpeed(0); });`,
+    );
     expect(speeds(states)).toEqual([0, 0, 0, 0.5, 1]);
   });
 
@@ -248,7 +277,10 @@ describe("a program that goes wrong", () => {
   });
 
   it("is stopped by the memory cap in setup too", () => {
-    const states = drive(3, `onTick(() => { setSpeed(6); }); const hoard = []; for (;;) hoard.push(new Array(1000).fill(1));`);
+    const states = drive(
+      3,
+      `onTick(() => { setSpeed(6); }); const hoard = []; for (;;) hoard.push(new Array(1000).fill(1));`,
+    );
     expect(states[3]).toEqual(states[0]);
   });
 
@@ -273,7 +305,10 @@ describe("a program that goes wrong", () => {
 
   it("is left alone while it stays under the memory cap", () => {
     // About 4 MB held for the whole battle.
-    const states = drive(90, `const kept = new Float64Array(500000); onTick(() => { kept[battle.tick] = 1; turnBy(5); });`);
+    const states = drive(
+      90,
+      `const kept = new Float64Array(500000); onTick(() => { kept[battle.tick] = 1; turnBy(5); });`,
+    );
     expect(angleBetween(states[89]!.heading, states[90]!.heading)).toBeCloseTo(5, 9);
   });
 

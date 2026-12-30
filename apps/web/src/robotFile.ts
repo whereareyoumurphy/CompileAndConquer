@@ -9,13 +9,18 @@ export type RobotsRead = { ok: true; robots: Robot[] } | { ok: false; problem: s
 
 /** Robots as the text of a file: one robot with all its versions, or a backup of everything. */
 export function writeRobots(robots: readonly Robot[], exported: Date): string {
-  return JSON.stringify({ robotsFormatVersion: ROBOTS_FORMAT_VERSION, exported: exported.toISOString(), robots }, null, 2);
+  return JSON.stringify(
+    { robotsFormatVersion: ROBOTS_FORMAT_VERSION, exported: exported.toISOString(), robots },
+    null,
+    2,
+  );
 }
 
 const DAMAGED = "This robot file is damaged or incomplete, and cannot be imported.";
 
 type Fields = Record<string, unknown>;
-const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 /**
@@ -34,18 +39,33 @@ export function readRobots(text: string): RobotsRead {
   }
   if (!isObject(file) || !("robotsFormatVersion" in file)) return refuse("This file is not a robot file.");
   if (file.robotsFormatVersion !== ROBOTS_FORMAT_VERSION) {
-    return refuse(`This robot file is in format version ${String(file.robotsFormatVersion)}. This game reads version ${ROBOTS_FORMAT_VERSION}.`);
+    return refuse(
+      `This robot file is in format version ${String(file.robotsFormatVersion)}. This game reads version ${ROBOTS_FORMAT_VERSION}.`,
+    );
   }
   if (!Array.isArray(file.robots)) return refuse(DAMAGED);
   if (file.robots.length === 0) return refuse("This robot file has no robots in it.");
 
   const robots: Robot[] = [];
   for (const robot of file.robots as unknown[]) {
-    if (!isObject(robot) || typeof robot.name !== "string" || robot.name.trim() === "" || !isTime(robot.created) || !isTime(robot.edited)) return refuse(DAMAGED);
+    if (
+      !isObject(robot) ||
+      typeof robot.name !== "string" ||
+      robot.name.trim() === "" ||
+      !isTime(robot.created) ||
+      !isTime(robot.edited)
+    )
+      return refuse(DAMAGED);
     if (!Array.isArray(robot.versions) || robot.versions.length === 0) return refuse(DAMAGED);
     const versions = [];
     for (const version of robot.versions as unknown[]) {
-      if (!isObject(version) || typeof version.program !== "string" || !isTime(version.created) || !isTime(version.edited)) return refuse(DAMAGED);
+      if (
+        !isObject(version) ||
+        typeof version.program !== "string" ||
+        !isTime(version.created) ||
+        !isTime(version.edited)
+      )
+        return refuse(DAMAGED);
       versions.push({
         id: typeof version.id === "string" ? version.id : "",
         number: versions.length + 1,
@@ -54,7 +74,13 @@ export function readRobots(text: string): RobotsRead {
         edited: version.edited,
       });
     }
-    robots.push({ id: typeof robot.id === "string" ? robot.id : "", name: robot.name.trim(), created: robot.created, edited: robot.edited, versions });
+    robots.push({
+      id: typeof robot.id === "string" ? robot.id : "",
+      name: robot.name.trim(),
+      created: robot.created,
+      edited: robot.edited,
+      versions,
+    });
   }
   return { ok: true, robots };
 }

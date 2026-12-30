@@ -1,7 +1,7 @@
 {
   "name": "@compile-and-conquer/engine",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -10,12 +10,12 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "devDependencies": {
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
-  },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "quickjs-emscripten-core": "0.32.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -70,7 +70,10 @@
   padding: 1px 4px;
   border-radius: 4px;
   background: #1d2433;
-  font: 12px ui-monospace, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
 }
 
 .contents {
@@ -96,7 +99,10 @@
   border: 1px solid #263041;
   border-radius: 6px;
   background: #0a0e13;
-  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
 }
 
 .numbers,
@@ -125,7 +131,10 @@
 }
 
 .members td.value {
-  font: 12px ui-monospace, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
   text-align: right;
   white-space: nowrap;
 }

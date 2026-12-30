@@ -35,7 +35,9 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
   const reloadTicks = (weapon: Weapon, reload: number) => {
     // The tick a weapon fires in is the first of its reload.
     for (let since = 0; since < reload - 1 && since <= tick; since++) {
-      const fired = recording.frames[tick - since]!.happened.some((h) => h.type === "shot" && h.robot === robot && h.weapon === weapon);
+      const fired = recording.frames[tick - since]!.happened.some(
+        (h) => h.type === "shot" && h.robot === robot && h.weapon === weapon,
+      );
       if (fired) return reload - 1 - since;
     }
     return 0;
@@ -52,6 +54,11 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
     gun: { ammo: gunAmmo, reloadTicks: reloadTicks("gun", ruleset.gunReload) },
     missile: { ammo: missileAmmo, reloadTicks: reloadTicks("missile", ruleset.missileReload) },
     // A recording's first figure is what setup used; every one after it is a tick's.
-    budget: used === undefined ? null : tick === 0 ? { used, allowed: ruleset.setupBudget, of: "setup" } : { used, allowed: ruleset.tickBudget, of: "tick" },
+    budget:
+      used === undefined
+        ? null
+        : tick === 0
+          ? { used, allowed: ruleset.setupBudget, of: "setup" }
+          : { used, allowed: ruleset.tickBudget, of: "tick" },
   };
 }

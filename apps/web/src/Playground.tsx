@@ -1,9 +1,25 @@
-import { readRecording, systemArenas, writeRecording, type ConvertedProgram, type Recording, type RobotEntry } from "@compile-and-conquer/engine";
+import {
+  readRecording,
+  systemArenas,
+  writeRecording,
+  type ConvertedProgram,
+  type Recording,
+  type RobotEntry,
+} from "@compile-and-conquer/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./BattleScreen.module.css";
-import { firstSetup, lineUp, setupRefusal, setupSummary, tidySetup, type Entrant, type Known, type Setup } from "./battleSetup.ts";
+import {
+  firstSetup,
+  lineUp,
+  setupRefusal,
+  setupSummary,
+  tidySetup,
+  type Entrant,
+  type Known,
+  type Setup,
+} from "./battleSetup.ts";
 import { computeBattle, type BattleComputation } from "./computeBattle.ts";
 import { download } from "./download.ts";
 import { TICKS_PER_SECOND } from "./playback.ts";
@@ -29,7 +45,12 @@ interface Props {
   remembered: Pick<RobotStorage, "readSetup" | "writeSetup">;
 }
 
-const known = (robots: readonly Robot[], edited: boolean): Known => ({ arenas: systemArenas.map((arena) => arena.name), samples: sampleRobots.map((sample) => sample.name), robots, edited });
+const known = (robots: readonly Robot[], edited: boolean): Known => ({
+  arenas: systemArenas.map((arena) => arena.name),
+  samples: sampleRobots.map((sample) => sample.name),
+  robots,
+  edited,
+});
 
 /** A seed no battle has had: starting positions are new every battle unless the same start is asked for. */
 const newSeed = () => Math.floor(Math.random() * 0x1_0000_0000);
@@ -116,7 +137,8 @@ export function Playground({ armoury, remembered }: Props) {
 
       // The program in the editor is taken from the editor itself, as it stands this moment.
       const examined = inEditor && program.current ? await program.current.examine() : null;
-      if (examined && !examined.converted) return setRefusal(runRefusal(examined.problems) ?? "The program in the editor cannot be run.");
+      if (examined && !examined.converted)
+        return setRefusal(runRefusal(examined.problems) ?? "The program in the editor cannot be run.");
 
       const entered = lineUp(chosen, inEditor, all, sampleRobots);
       // No program of the player's enters a battle with a syntax error, whether or not it is
@@ -135,7 +157,9 @@ export function Playground({ armoury, remembered }: Props) {
             const other = await (await import("./programLanguage.ts")).examineSource(written);
             if (!other.converted) {
               const broken = other.problems.find((problem) => problem.kind === "syntax");
-              return setRefusal(`${name} cannot enter the battle: its program has a syntax error${broken ? ` on line ${broken.line}` : ""}.`);
+              return setRefusal(
+                `${name} cannot enter the battle: its program has a syntax error${broken ? ` on line ${broken.line}` : ""}.`,
+              );
             }
             conversions.set(key, other.converted);
           }
@@ -161,7 +185,11 @@ export function Playground({ armoury, remembered }: Props) {
         (error: Error) => computation.current === battle && setPhase({ is: "failed", message: error.message }),
       );
     } catch (error) {
-      setRefusal(error instanceof Error ? `The battle could not be started: ${error.message}` : "The battle could not be started.");
+      setRefusal(
+        error instanceof Error
+          ? `The battle could not be started: ${error.message}`
+          : "The battle could not be started.",
+      );
     } finally {
       starting.current = false;
     }
@@ -193,7 +221,11 @@ export function Playground({ armoury, remembered }: Props) {
   const showLine = (robot: number, line: number) => {
     if (phase.is !== "watching") return;
     const source = phase.sources[robot];
-    if (!source || !robots.some((mine) => mine.id === source.robot && mine.versions.some((version) => version.id === source.version))) return;
+    if (
+      !source ||
+      !robots.some((mine) => mine.id === source.robot && mine.versions.some((version) => version.id === source.version))
+    )
+      return;
     setSelection({ robot: source.robot, version: source.version });
     setHighlight({ line });
     // The line is shown in the editor, so the editor must be in sight.
@@ -206,7 +238,11 @@ export function Playground({ armoury, remembered }: Props) {
     </button>
   );
   const downloadRecording = phase.is === "watching" && (
-    <button type="button" className={styles.button} onClick={() => download(recordingFileName(phase.recording), writeRecording(phase.recording), "application/json")}>
+    <button
+      type="button"
+      className={styles.button}
+      onClick={() => download(recordingFileName(phase.recording), writeRecording(phase.recording), "application/json")}
+    >
       Download recording
     </button>
   );
@@ -235,10 +271,21 @@ export function Playground({ armoury, remembered }: Props) {
       )}
       <section className={styles.battle} aria-label="Battle">
         <div className={styles.strip}>
-          <button type="button" className={styles.button} aria-expanded={setupOpen} disabled={!ready} onClick={() => setSetupOpen(!setupOpen)}>
+          <button
+            type="button"
+            className={styles.button}
+            aria-expanded={setupOpen}
+            disabled={!ready}
+            onClick={() => setSetupOpen(!setupOpen)}
+          >
             {tidy ? setupSummary(tidy, editedName !== null) : "Reading your setup…"} {setupOpen ? "▴" : "▾"}
           </button>
-          <button type="button" className={styles.run} disabled={!ready || computing || editorRefusal !== null} onClick={() => void run(newSeed())}>
+          <button
+            type="button"
+            className={styles.run}
+            disabled={!ready || computing || editorRefusal !== null}
+            onClick={() => void run(newSeed())}
+          >
             ▶ Run
           </button>
           {editorRefusal && (
@@ -270,7 +317,16 @@ export function Playground({ armoury, remembered }: Props) {
             {expanded ? "⤡ Shrink" : "⤢ Expand"}
           </button>
         </div>
-        {setupOpen && tidy && <SetupPanel setup={tidy} onChange={change} arenas={systemArenas} samples={sampleRobots} robots={robots} edited={editedName} />}
+        {setupOpen && tidy && (
+          <SetupPanel
+            setup={tidy}
+            onChange={change}
+            arenas={systemArenas}
+            samples={sampleRobots}
+            robots={robots}
+            edited={editedName}
+          />
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -286,59 +342,74 @@ export function Playground({ armoury, remembered }: Props) {
         />
 
         <div className={styles.under}>
-        {referenceOpen && <ReferencePanel onClose={() => setReferenceOpen(false)} />}
-        {phase.is === "watching" ? (
-          <BattlePlayer
-            recording={phase.recording}
-            onLogLine={showLine}
-            resultChoices={
-              <>
-                {/* The same start is the battle on screen's seed with the setup as it stands: a recording from a file was no battle of this setup's. */}
-                {!phase.fromFile && (
-                  <button type="button" className={styles.button} disabled={computing} onClick={() => void run(phase.recording.header.seed)}>
-                    ▶ Run again, same start
+          {referenceOpen && <ReferencePanel onClose={() => setReferenceOpen(false)} />}
+          {phase.is === "watching" ? (
+            <BattlePlayer
+              recording={phase.recording}
+              onLogLine={showLine}
+              resultChoices={
+                <>
+                  {/* The same start is the battle on screen's seed with the setup as it stands: a recording from a file was no battle of this setup's. */}
+                  {!phase.fromFile && (
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={computing}
+                      onClick={() => void run(phase.recording.header.seed)}
+                    >
+                      ▶ Run again, same start
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.button}
+                    disabled={computing}
+                    onClick={() => void run(newSeed())}
+                  >
+                    ▶ Run again, new start
                   </button>
-                )}
-                <button type="button" className={styles.button} disabled={computing} onClick={() => void run(newSeed())}>
-                  ▶ Run again, new start
-                </button>
-                {downloadRecording}
-                {loadRecording}
-              </>
-            }
-          >
-            {downloadRecording}
-            {loadRecording}
-            <span className={styles.seed}>
-              {phase.fromFile ? `${phase.fromFile} · ` : ""}
-              {phase.recording.header.arena.name} · seed {phase.recording.header.seed}
-            </span>
-          </BattlePlayer>
-        ) : (
-          <div className={styles.waiting}>
-            {phase.is === "idle" && (
-              <>
-                <p>{phase.note ?? "Run a battle and it plays here, beside your code."}</p>
-                <div className={styles.choices}>{loadRecording}</div>
-              </>
-            )}
-            {phase.is === "computing" && (
-              <>
-                <p>Computing the battle…</p>
-                <progress className={styles.progress} max={phase.timeLimit} value={phase.tick} aria-label="Battle computed" />
-                <button type="button" className={styles.button} onClick={cancel}>
-                  Cancel
-                </button>
-              </>
-            )}
-            {phase.is === "failed" && (
-              <>
-                <p role="alert">The battle could not be computed: {phase.message}</p>
-                <div className={styles.choices}>{loadRecording}</div>
-              </>
-            )}
-          </div>
-        )}
+                  {downloadRecording}
+                  {loadRecording}
+                </>
+              }
+            >
+              {downloadRecording}
+              {loadRecording}
+              <span className={styles.seed}>
+                {phase.fromFile ? `${phase.fromFile} · ` : ""}
+                {phase.recording.header.arena.name} · seed {phase.recording.header.seed}
+              </span>
+            </BattlePlayer>
+          ) : (
+            <div className={styles.waiting}>
+              {phase.is === "idle" && (
+                <>
+                  <p>{phase.note ?? "Run a battle and it plays here, beside your code."}</p>
+                  <div className={styles.choices}>{loadRecording}</div>
+                </>
+              )}
+              {phase.is === "computing" && (
+                <>
+                  <p>Computing the battle…</p>
+                  <progress
+                    className={styles.progress}
+                    max={phase.timeLimit}
+                    value={phase.tick}
+                    aria-label="Battle computed"
+                  />
+                  <button type="button" className={styles.button} onClick={cancel}>
+                    Cancel
+                  </button>
+                </>
+              )}
+              {phase.is === "failed" && (
+                <>
+                  <p role="alert">The battle could not be computed: {phase.message}</p>
+                  <div className={styles.choices}>{loadRecording}</div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </main>

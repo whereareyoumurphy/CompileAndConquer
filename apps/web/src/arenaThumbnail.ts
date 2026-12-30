@@ -23,6 +23,11 @@ export function arenaThumbnail(arena: Arena): ArenaThumbnail {
   return {
     width: arena.width,
     height: arena.height,
-    walls: arena.walls.map((wall) => ({ x: wall.x, y: arena.height - wall.y - wall.height, width: wall.width, height: wall.height })),
+    walls: arena.walls.map((wall) => ({
+      x: wall.x,
+      y: arena.height - wall.y - wall.height,
+      width: wall.width,
+      height: wall.height,
+    })),
   };
 }

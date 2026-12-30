@@ -13,7 +13,18 @@ onTick(() => {
   if (battle.tick >= 3) fire("missile");
 });
 `;
-const recording = runBattle({ arena: openField, robots: [{ name: "Reader", program }, { name: "Other", program: "" }], seed: 5, timeLimit: 130 }, await loadSandbox());
+const recording = runBattle(
+  {
+    arena: openField,
+    robots: [
+      { name: "Reader", program },
+      { name: "Other", program: "" },
+    ],
+    seed: 5,
+    timeLimit: 130,
+  },
+  await loadSandbox(),
+);
 
 describe("a robot's readings at a tick of a recording", () => {
   it("are what its program read of itself in the tick that followed", () => {
@@ -21,7 +32,8 @@ describe("a robot's readings at a tick of a recording", () => {
     expect(log).toHaveLength(130);
     for (const entry of log) {
       if ("note" in entry) throw new Error(entry.message);
-      const [x, y, heading, turretHeading, speed, health, gunAmmo, gunReload, missileAmmo, missileReload] = entry.values;
+      const [x, y, heading, turretHeading, speed, health, gunAmmo, gunReload, missileAmmo, missileReload] =
+        entry.values;
       expect(readingsAt(recording, 0, entry.tick - 1), `tick ${entry.tick}`).toMatchObject({
         x,
         y,
@@ -37,7 +49,10 @@ describe("a robot's readings at a tick of a recording", () => {
 
   it("count a weapon's reload down from the tick it fired: 10 ticks for the gun, 60 for the missile", () => {
     // The gun first fires in tick 1 and the missile in tick 3.
-    expect(readingsAt(recording, 0, 0)).toMatchObject({ gun: { ammo: 100, reloadTicks: 0 }, missile: { ammo: 8, reloadTicks: 0 } });
+    expect(readingsAt(recording, 0, 0)).toMatchObject({
+      gun: { ammo: 100, reloadTicks: 0 },
+      missile: { ammo: 8, reloadTicks: 0 },
+    });
     expect(readingsAt(recording, 0, 1).gun).toEqual({ ammo: 99, reloadTicks: 9 });
     expect(readingsAt(recording, 0, 10).gun).toEqual({ ammo: 99, reloadTicks: 0 });
     expect(readingsAt(recording, 0, 11).gun).toEqual({ ammo: 98, reloadTicks: 9 });
@@ -47,14 +62,21 @@ describe("a robot's readings at a tick of a recording", () => {
   });
 
   it("give the budget the program used in that tick out of what a tick allows, in whole units", () => {
-    expect(readingsAt(recording, 0, 50).budget).toEqual({ used: recording.private[0]!.budgetUsed[50], allowed: 5, of: "tick" });
+    expect(readingsAt(recording, 0, 50).budget).toEqual({
+      used: recording.private[0]!.budgetUsed[50],
+      allowed: 5,
+      of: "tick",
+    });
     expect(readingsAt(recording, 0, 50).budget!.used).toBeLessThanOrEqual(5);
   });
 
   it("give, before the first tick, what setup used out of what setup allows", async () => {
     // Setup that does far more work than a tick may: it is measured against setup's own budget of 50.
     const busy = `let sum = 0; for (let i = 0; i < 30000; i++) sum += i; onTick(() => {});`;
-    const slow = runBattle({ arena: openField, robots: [{ name: "Busy", program: busy }], seed: 1, timeLimit: 2 }, await loadSandbox());
+    const slow = runBattle(
+      { arena: openField, robots: [{ name: "Busy", program: busy }], seed: 1, timeLimit: 2 },
+      await loadSandbox(),
+    );
     const { budget } = readingsAt(slow, 0, 0);
     expect(budget).toEqual({ used: slow.private[0]!.budgetUsed[0], allowed: 50, of: "setup" });
     expect(budget!.used).toBeGreaterThan(5);

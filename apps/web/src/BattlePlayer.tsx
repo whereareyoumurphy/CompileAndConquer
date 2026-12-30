@@ -18,7 +18,8 @@ function clockText(time: number, lastTick: number): string {
 
 const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
 const robotColour = (robot: number) => ({ "--robot": colourOf(robot) }) as React.CSSProperties;
-const weaponText = ({ ammo, reloadTicks }: WeaponReadings) => `${ammo} ammo, ${reloadTicks > 0 ? `reload ${reloadTicks}` : ammo > 0 ? "ready" : "empty"}`;
+const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
+  `${ammo} ammo, ${reloadTicks > 0 ? `reload ${reloadTicks}` : ammo > 0 ? "ready" : "empty"}`;
 
 /**
  * Keeps a list of timed rows in step with playback: rows not yet reached are dimmed and the
@@ -102,8 +103,14 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     playback.setSpeed(speed);
     playback.play();
     setResultShown(false);
-    const markLog = createMarker(() => logRef.current, () => showing.current.log);
-    const markFeed = createMarker(() => feedRef.current, () => showing.current.feed);
+    const markLog = createMarker(
+      () => logRef.current,
+      () => showing.current.log,
+    );
+    const markFeed = createMarker(
+      () => feedRef.current,
+      () => showing.current.feed,
+    );
     let previous = performance.now();
     let request = requestAnimationFrame(function loop(now) {
       // A tab left in the background must not leap ahead when it comes back. And the first
@@ -142,7 +149,10 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
       // A fresh list for each robot, so marks made on one log never carry over to another.
       <ol key={selected} ref={logRef} className={styles.log}>
         {log.map((entry, i) => (
-          <li key={i} className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`} onClick={() => {
+          <li
+            key={i}
+            className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`}
+            onClick={() => {
               playback.seek(entry.tick);
               if (entry.line !== null) showing.current.onLogLine?.(selected, entry.line);
             }}
@@ -163,7 +173,12 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     () => (
       <ol ref={feedRef} className={styles.feed}>
         {feed.map((comment, i) => (
-          <li key={i} className={`${styles.comment} ${styles.future}`} style={comment.robot === null ? undefined : robotColour(comment.robot)} onClick={() => playback.seek(comment.tick)}>
+          <li
+            key={i}
+            className={`${styles.comment} ${styles.future}`}
+            style={comment.robot === null ? undefined : robotColour(comment.robot)}
+            onClick={() => playback.seek(comment.tick)}
+          >
             <span className={styles.entryTick}>{comment.tick}</span>
             <span className={styles.entryText}>{comment.text}</span>
           </li>
@@ -175,13 +190,22 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
 
   const option = (name: "grid" | "trails" | "allScans", label: string) => (
     <label className={styles.option}>
-      <input type="checkbox" checked={options[name] ?? false} onChange={(event) => setOptions({ ...options, [name]: event.target.checked })} />
+      <input
+        type="checkbox"
+        checked={options[name] ?? false}
+        onChange={(event) => setOptions({ ...options, [name]: event.target.checked })}
+      />
       {label}
     </label>
   );
 
   // Why the selected robot has no log to show or to download, or null when it has one.
-  const noLog = log.length > 0 ? null : privatePart ? "Nothing was logged in this battle." : "This recording does not include this robot's log.";
+  const noLog =
+    log.length > 0
+      ? null
+      : privatePart
+        ? "Nothing was logged in this battle."
+        : "This recording does not include this robot's log.";
   // An empty log would download as an empty file, which looks like something gone wrong: the button is not offered.
   const downloadLog = (label: string, className: string | undefined) => (
     <button
@@ -230,7 +254,11 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
                 </thead>
                 <tbody>
                   {resultRows(recording).map((row) => (
-                    <tr key={row.robot} className={row.robot === selected ? styles.resultSelected : undefined} onClick={() => setSelected(row.robot)}>
+                    <tr
+                      key={row.robot}
+                      className={row.robot === selected ? styles.resultSelected : undefined}
+                      onClick={() => setSelected(row.robot)}
+                    >
                       <td>{row.place}</td>
                       <td>
                         <i className={styles.dot} style={robotColour(row.robot)} />
@@ -306,7 +334,16 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
               <>
                 <span className={styles.pips} aria-hidden="true">
                   {Array.from({ length: budget.allowed }, (_, unit) => (
-                    <i key={unit} className={unit < budget.used ? (budget.used === budget.allowed ? styles.pipSpent : styles.pipUsed) : undefined} />
+                    <i
+                      key={unit}
+                      className={
+                        unit < budget.used
+                          ? budget.used === budget.allowed
+                            ? styles.pipSpent
+                            : styles.pipUsed
+                          : undefined
+                      }
+                    />
                   ))}
                 </span>
                 {budget.used} of {budget.allowed} used
@@ -318,11 +355,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
           <span>Log · click an entry to jump to its tick and its line</span>
           {downloadLog("Download log", styles.smallButton)}
         </div>
-        {noLog !== null ? (
-          <p className={styles.logEmpty}>{noLog}</p>
-        ) : (
-          logList
-        )}
+        {noLog !== null ? <p className={styles.logEmpty}>{noLog}</p> : logList}
       </aside>
       <div className={styles.controls}>
         <div className={styles.transport}>
@@ -334,10 +367,22 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
           >
             {playing ? "❚❚" : "▶"}
           </button>
-          <button type="button" className={styles.play} aria-label="Back one tick" title="Back one tick" onClick={() => playback.step(-1)}>
+          <button
+            type="button"
+            className={styles.play}
+            aria-label="Back one tick"
+            title="Back one tick"
+            onClick={() => playback.step(-1)}
+          >
             ◂
           </button>
-          <button type="button" className={styles.play} aria-label="On one tick" title="On one tick" onClick={() => playback.step(1)}>
+          <button
+            type="button"
+            className={styles.play}
+            aria-label="On one tick"
+            title="On one tick"
+            onClick={() => playback.step(1)}
+          >
             ▸
           </button>
           <span role="group" aria-label="Speed">
@@ -362,7 +407,10 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
                 key={robot}
                 className={styles.mark}
                 title={`${robots[robot]!.name} destroyed at tick ${at}`}
-                style={{ ...robotColour(robot), left: `calc(8px + (100% - 16px) * ${lastTick === 0 ? 0 : at / lastTick})` }}
+                style={{
+                  ...robotColour(robot),
+                  left: `calc(8px + (100% - 16px) * ${lastTick === 0 ? 0 : at / lastTick})`,
+                }}
                 onClick={() => playback.seek(at)}
               />
             ))}

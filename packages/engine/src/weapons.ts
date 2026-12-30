@@ -84,7 +84,14 @@ export function flyProjectiles(
       // A gun shot stopped by a wall or the boundary does nothing more.
       if (struck !== undefined) {
         const bearing = normaliseHeading(projectile.heading + 180);
-        hits.push({ ...spent(projectile), robot: struck, damage: rules.gunDamage, bearing, x: projectile.x + dx * reach, y: projectile.y + dy * reach });
+        hits.push({
+          ...spent(projectile),
+          robot: struck,
+          damage: rules.gunDamage,
+          bearing,
+          x: projectile.x + dx * reach,
+          y: projectile.y + dy * reach,
+        });
       }
     } else {
       // A missile explodes on whatever it meets, and its blast catches every robot in reach: walls do not shield them.

@@ -26,14 +26,30 @@ describe("a robot's log", () => {
   });
 
   it("keeps the values as data: numbers, text, true and false, lists and records, nested as deep as they go", () => {
-    const [entry] = logOf(`onTick(() => { log(1.5, "two", true, null, [1, [2, 3]], { at: { x: 4, y: 5 }, names: ["a", "b"] }); });`);
-    expect(entry).toMatchObject({ values: [1.5, "two", true, null, [1, [2, 3]], { at: { x: 4, y: 5 }, names: ["a", "b"] }] });
+    const [entry] = logOf(
+      `onTick(() => { log(1.5, "two", true, null, [1, [2, 3]], { at: { x: 4, y: 5 }, names: ["a", "b"] }); });`,
+    );
+    expect(entry).toMatchObject({
+      values: [1.5, "two", true, null, [1, [2, 3]], { at: { x: 4, y: 5 }, names: ["a", "b"] }],
+    });
   });
 
   it("keeps a logged scan result or reply as a structured record", () => {
     const [entry] = logOf(`onTick(() => { log("scan", scan(0, 10), setSpeed(99)); });`);
     expect(entry).toMatchObject({
-      values: ["scan", { ok: true, reason: "", clamped: false, wallSeen: expect.any(Boolean), wallDistance: expect.any(Number), robots: [], missiles: [] }, { ok: true, reason: "", clamped: true }],
+      values: [
+        "scan",
+        {
+          ok: true,
+          reason: "",
+          clamped: false,
+          wallSeen: expect.any(Boolean),
+          wallDistance: expect.any(Number),
+          robots: [],
+          missiles: [],
+        },
+        { ok: true, reason: "", clamped: true },
+      ],
     });
   });
 
@@ -44,10 +60,21 @@ describe("a robot's log", () => {
   it("turns what cannot be kept as data into text saying what it was", () => {
     const values = (expression: string) => valuesOf(logOf(`onTick(() => { log(${expression}); });`)[0]);
     expect(values(`undefined, NaN, Infinity, -Infinity`)).toEqual(["undefined", "NaN", "Infinity", "-Infinity"]);
-    expect(values(`() => 1, function named() {}, Symbol("s"), 10n`)).toEqual(["[function]", "[function]", "Symbol(s)", "10n"]);
-    expect(values(`{ a: undefined, b: NaN, c: () => 1 }, [undefined, 2]`)).toEqual([{ a: "undefined", b: "NaN", c: "[function]" }, ["undefined", 2]]);
+    expect(values(`() => 1, function named() {}, Symbol("s"), 10n`)).toEqual([
+      "[function]",
+      "[function]",
+      "Symbol(s)",
+      "10n",
+    ]);
+    expect(values(`{ a: undefined, b: NaN, c: () => 1 }, [undefined, 2]`)).toEqual([
+      { a: "undefined", b: "NaN", c: "[function]" },
+      ["undefined", 2],
+    ]);
     // A record that contains itself cannot be written out.
-    expect(values(`(() => { const loop = { name: "loop" }; loop.self = loop; return loop; })(), "after"`)).toEqual(["[cannot be logged]", "after"]);
+    expect(values(`(() => { const loop = { name: "loop" }; loop.self = loop; return loop; })(), "after"`)).toEqual([
+      "[cannot be logged]",
+      "after",
+    ]);
     expect(values(`new Map([[1, 2]]), new Error("oops")`)).toEqual([{}, {}]);
   });
 
@@ -84,7 +111,9 @@ describe("a robot's log", () => {
   });
 
   it("is not something a program can read back or reach the game through", () => {
-    const [entry] = logOf(`onTick(() => { log(typeof log("a"), Object.getOwnPropertyNames(log).sort().join()); });`).slice(-1);
+    const [entry] = logOf(
+      `onTick(() => { log(typeof log("a"), Object.getOwnPropertyNames(log).sort().join()); });`,
+    ).slice(-1);
     expect(valuesOf(entry)).toEqual(["undefined", "length,name"]);
   });
 });
@@ -114,12 +143,20 @@ describe("the game's notes in a robot's log", () => {
     expect(mistake).toMatchObject({ tick: 1, line: 3, note: "error" });
     expect((mistake as { message: string }).message).toMatch(/^TypeError: .*bearing/);
     const [unknown] = logOf(`onTick(() => {\n\n  fireEverything();\n});`);
-    expect(unknown).toMatchObject({ line: 3, note: "error", message: expect.stringMatching(/^ReferenceError: .*fireEverything/) });
+    expect(unknown).toMatchObject({
+      line: 3,
+      note: "error",
+      message: expect.stringMatching(/^ReferenceError: .*fireEverything/),
+    });
   });
 
   it("record an error thrown in an event handler, and anything thrown that is not an error", () => {
-    expect(logOf(`onTick(() => {\n  throw "just text";\n});`)).toEqual([{ tick: 1, line: null, note: "error", message: "Thrown: just text" }]);
-    expect(logOf(`onTick(() => { throw { code: 7 }; });`)).toEqual([{ tick: 1, line: null, note: "error", message: 'Thrown: {"code":7}' }]);
+    expect(logOf(`onTick(() => {\n  throw "just text";\n});`)).toEqual([
+      { tick: 1, line: null, note: "error", message: "Thrown: just text" },
+    ]);
+    expect(logOf(`onTick(() => { throw { code: 7 }; });`)).toEqual([
+      { tick: 1, line: null, note: "error", message: 'Thrown: {"code":7}' },
+    ]);
     // Rammed into the boundary, the collide handler throws.
     const log = logOf(`onCollide(() => {\n  throw new RangeError("ouch");\n});\nonTick(() => { setSpeed(6); });`, 400);
     expect(log.length).toBeGreaterThan(0);
@@ -152,14 +189,37 @@ describe("the game's notes in a robot's log", () => {
   it("record a setup that failed, and why: an error, a program that will not parse, or an overrun", () => {
     expect(logOf(`log("starting");\nthrow new Error("no plan");\nonTick(() => { log("never"); });`, 3)).toEqual([
       { tick: 0, line: 1, values: ["starting"] },
-      { tick: 0, line: 2, note: "setup-failed", message: "Setup failed with Error: no plan. The robot sits idle for the rest of the battle." },
+      {
+        tick: 0,
+        line: 2,
+        note: "setup-failed",
+        message: "Setup failed with Error: no plan. The robot sits idle for the rest of the battle.",
+      },
     ]);
     const [syntax] = logOf(`onTick(() => {});\nlet x = ;\n`, 3);
-    expect(syntax).toMatchObject({ tick: 0, line: 2, note: "setup-failed", message: expect.stringMatching(/^Setup failed with SyntaxError: .*\. The robot sits idle for the rest of the battle\.$/) });
+    expect(syntax).toMatchObject({
+      tick: 0,
+      line: 2,
+      note: "setup-failed",
+      message: expect.stringMatching(
+        /^Setup failed with SyntaxError: .*\. The robot sits idle for the rest of the battle\.$/,
+      ),
+    });
     const [notAFunction] = logOf(`onTick("soon");`);
-    expect(notAFunction).toMatchObject({ tick: 0, line: 1, note: "setup-failed", message: "Setup failed with TypeError: onTick needs a function. The robot sits idle for the rest of the battle." });
+    expect(notAFunction).toMatchObject({
+      tick: 0,
+      line: 1,
+      note: "setup-failed",
+      message: "Setup failed with TypeError: onTick needs a function. The robot sits idle for the rest of the battle.",
+    });
     const overrun = logOf(`onTick(() => { log("never"); });\nwhile (true) {}`, 3);
-    expect(overrun).toMatchObject([{ tick: 0, note: "setup-failed", message: "Setup used up its budget of 50 units. The robot sits idle for the rest of the battle." }]);
+    expect(overrun).toMatchObject([
+      {
+        tick: 0,
+        note: "setup-failed",
+        message: "Setup used up its budget of 50 units. The robot sits idle for the rest of the battle.",
+      },
+    ]);
     expect(overrun).toHaveLength(1);
   });
 
@@ -168,11 +228,21 @@ describe("the game's notes in a robot's log", () => {
     expect(inTick).toEqual([
       { tick: 1, line: 1, values: ["tick"] },
       { tick: 2, line: 1, values: ["tick"] },
-      { tick: 2, line: null, note: "memory-cap", message: "The program went over the memory cap of 16 MB. The robot sits idle for the rest of the battle." },
+      {
+        tick: 2,
+        line: null,
+        note: "memory-cap",
+        message: "The program went over the memory cap of 16 MB. The robot sits idle for the rest of the battle.",
+      },
     ]);
     const inSetup = logOf(`const big = new Float64Array(4000000);`, 2);
     expect(inSetup).toEqual([
-      { tick: 0, line: null, note: "memory-cap", message: "The program went over the memory cap of 16 MB. The robot sits idle for the rest of the battle." },
+      {
+        tick: 0,
+        line: null,
+        note: "memory-cap",
+        message: "The program went over the memory cap of 16 MB. The robot sits idle for the rest of the battle.",
+      },
     ]);
     const hoarding = logOf(`const hoard = []; onTick(() => { for (;;) hoard.push(new Array(1000).fill(1)); });`, 3);
     // Allocating without end, it overruns first; the memory check that follows shuts it down.
@@ -180,7 +250,10 @@ describe("the game's notes in a robot's log", () => {
   });
 
   it("do not record refused actions: a program can log the reply itself", () => {
-    const log = logOf(`setSpeed(1); onTick(() => { setSpeed(NaN); turnTo("north"); fire("laser"); fire("gun"); fire("gun"); scan(0, 10); scan(0, 10); log(scan(0, 10).reason); });`, 2);
+    const log = logOf(
+      `setSpeed(1); onTick(() => { setSpeed(NaN); turnTo("north"); fire("laser"); fire("gun"); fire("gun"); scan(0, 10); scan(0, 10); log(scan(0, 10).reason); });`,
+      2,
+    );
     expect(log).toEqual([
       { tick: 1, line: 1, values: ["already-scanned"] },
       { tick: 2, line: 1, values: ["already-scanned"] },
@@ -194,17 +267,27 @@ describe("the game's notes in a robot's log", () => {
 
 describe("the limits on a log", () => {
   const notes = (log: LogEntry[]) => log.filter((entry) => "note" in entry);
-  const written = (log: LogEntry[], tick: number) => log.filter((entry) => entry.tick === tick && "values" in entry).map(valuesOf);
+  const written = (log: LogEntry[], tick: number) =>
+    log.filter((entry) => entry.tick === tick && "values" in entry).map(valuesOf);
 
   it("are in the ruleset", () => {
-    expect(logOf(`onTick(() => { log(rules.logEntriesPerTick, rules.logEntryCharacters, rules.logEntriesPerBattle); });`).map(valuesOf)).toEqual([[20, 2000, 20000]]);
+    expect(
+      logOf(
+        `onTick(() => { log(rules.logEntriesPerTick, rules.logEntryCharacters, rules.logEntriesPerBattle); });`,
+      ).map(valuesOf),
+    ).toEqual([[20, 2000, 20000]]);
   });
 
   it("keep 20 entries a tick and drop the rest, with one note from the game", () => {
     const log = logOf(`onTick(() => { for (let i = 1; i <= 25; i++) log(i); });`, 2);
     expect(written(log, 1)).toEqual(Array.from({ length: 20 }, (_, i) => [i + 1]));
     expect(notes(log).filter((n) => n.tick === 1)).toEqual([
-      { tick: 1, line: null, note: "log-limit", message: "More than 20 entries were logged this tick. The rest were dropped." },
+      {
+        tick: 1,
+        line: null,
+        note: "log-limit",
+        message: "More than 20 entries were logged this tick. The rest were dropped.",
+      },
     ]);
     // The note stands where the dropped entries would have been, and the next tick starts afresh.
     expect(log[20]).toMatchObject({ note: "log-limit" });
@@ -216,15 +299,34 @@ describe("the limits on a log", () => {
     expect(notes(logOf(`onTick(() => { for (let i = 0; i < 20; i++) log(i); });`, 3))).toEqual([]);
     const setup = logOf(`for (let i = 0; i < 30; i++) log(i);`, 0);
     expect(written(setup, 0)).toHaveLength(20);
-    expect(notes(setup)).toEqual([{ tick: 0, line: null, note: "log-limit", message: "More than 20 entries were logged this tick. The rest were dropped." }]);
+    expect(notes(setup)).toEqual([
+      {
+        tick: 0,
+        line: null,
+        note: "log-limit",
+        message: "More than 20 entries were logged this tick. The rest were dropped.",
+      },
+    ]);
   });
 
   it("drop an entry longer than 2,000 characters, with one note a tick however many there were", () => {
     // Written out as data, a text of n letters takes n + 4 characters: ["..."].
-    const log = logOf(`onTick(() => { log("a".repeat(1996)); log("b".repeat(1997)); log("short"); log("c".repeat(5000), [1, 2, 3]); });`, 2);
+    const log = logOf(
+      `onTick(() => { log("a".repeat(1996)); log("b".repeat(1997)); log("short"); log("c".repeat(5000), [1, 2, 3]); });`,
+      2,
+    );
     expect(written(log, 1)).toEqual([["a".repeat(1996)], ["short"]]);
-    expect(log.filter((entry) => entry.tick === 1).map((entry) => ("note" in entry ? entry.note : "written"))).toEqual(["written", "log-limit", "written"]);
-    expect(notes(log)[0]).toEqual({ tick: 1, line: 1, note: "log-limit", message: "An entry longer than 2,000 characters was dropped, as any other this tick will be." });
+    expect(log.filter((entry) => entry.tick === 1).map((entry) => ("note" in entry ? entry.note : "written"))).toEqual([
+      "written",
+      "log-limit",
+      "written",
+    ]);
+    expect(notes(log)[0]).toEqual({
+      tick: 1,
+      line: 1,
+      note: "log-limit",
+      message: "An entry longer than 2,000 characters was dropped, as any other this tick will be.",
+    });
     expect(notes(log)).toHaveLength(2);
   });
 
@@ -239,7 +341,12 @@ describe("the limits on a log", () => {
     const log = logOf(`onTick(() => { for (let i = 0; i < 20; i++) log(battle.tick); });`, 1100);
     expect(log.filter((entry) => "values" in entry)).toHaveLength(20000);
     expect(notes(log)).toEqual([
-      { tick: 1001, line: null, note: "log-limit", message: "The log is full at 20,000 entries. Nothing more the program logs in this battle is kept." },
+      {
+        tick: 1001,
+        line: null,
+        note: "log-limit",
+        message: "The log is full at 20,000 entries. Nothing more the program logs in this battle is kept.",
+      },
     ]);
     expect(log.at(-1)).toMatchObject({ tick: 1001 });
   });
@@ -263,7 +370,10 @@ describe("the budget a program used", () => {
   });
 
   it("counts the work done: more for a longer loop, and no more than the budget for an overrun", () => {
-    const busy = used(`onTick(() => { if (battle.tick === 2) for (let i = 0; i < 8000; i++) {} if (battle.tick === 4) while (true) {} });`, 5);
+    const busy = used(
+      `onTick(() => { if (battle.tick === 2) for (let i = 0; i < 8000; i++) {} if (battle.tick === 4) while (true) {} });`,
+      5,
+    );
     expect(busy[1]).toBe(0);
     expect(busy[2]).toBeGreaterThanOrEqual(1);
     expect(busy[2]).toBeLessThan(5);
