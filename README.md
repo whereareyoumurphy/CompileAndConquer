@@ -73,9 +73,22 @@ All from the repo root.
 | `pnpm typecheck` | Type-checks both packages. |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
-`pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can: run it before merging.
+`pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can.
 
 To drive Chrome in place of Edge for the browser tests, change `channel` in [apps/web/vitest.browser.config.ts](apps/web/vitest.browser.config.ts).
+
+## Checks on every pull request
+
+GitHub runs these on every pull request, and again when it is merged to `main`. All of them must pass before a merge. To run one by hand, use its command from the repo root:
+
+| Check | Command |
+|---|---|
+| Types | `pnpm typecheck` |
+| Unit tests | `pnpm test` |
+| Browser tests | `pnpm test:browser` |
+| Build | `pnpm build` |
+
+They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml).
 
 ## Using the game
 
