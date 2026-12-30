@@ -1,4 +1,4 @@
-import { loadSandbox, openField, readRecording, runBattle, writeRecording, type Recording } from "@battle-arena/engine";
+import { loadSandbox, openField, readRecording, runBattle, writeRecording, type Recording } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { logFileName, logText, recordingFileName } from "./recordingFile.ts";
 import { sceneAt } from "./scene.ts";

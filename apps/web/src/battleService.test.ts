@@ -1,4 +1,4 @@
-import { loadSandbox, openField, type BattleSetup } from "@battle-arena/engine";
+import { loadSandbox, openField, type BattleSetup } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { createBattleService, type BattleReply } from "./battleService.ts";
 

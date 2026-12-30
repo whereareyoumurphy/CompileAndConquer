@@ -1,5 +1,5 @@
 {
-  "name": "@battle-arena/web",
+  "name": "@compile-and-conquer/web",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@battle-arena/engine": "workspace:*",
+    "@compile-and-conquer/engine": "workspace:*",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "monaco-editor": "0.58.0",
     "react": "^19.3.1",

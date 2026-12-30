@@ -1,4 +1,4 @@
-import type { ConvertedProgram } from "@battle-arena/engine";
+import type { ConvertedProgram } from "@compile-and-conquer/engine";
 import type { Robot } from "./robotStorage.ts";
 
 /** One of the player's robots chosen for a battle, at one of its versions: null is its latest. */

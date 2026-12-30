@@ -1,4 +1,4 @@
-import { openField } from "@battle-arena/engine";
+import { openField } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { computeBattle } from "./computeBattle.ts";
 import { convertProgram, examineProgram, examineSource, openProgram } from "./programLanguage.ts";

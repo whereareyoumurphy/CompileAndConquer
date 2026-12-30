@@ -1,4 +1,4 @@
-import type { LogEntry, Recording } from "@battle-arena/engine";
+import type { LogEntry, Recording } from "@compile-and-conquer/engine";
 import { entryText } from "./logView.ts";
 
 /**

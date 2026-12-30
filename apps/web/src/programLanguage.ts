@@ -1,4 +1,4 @@
-import { findSyntaxError, type ConvertedProgram, type Sandbox } from "@battle-arena/engine";
+import { findSyntaxError, type ConvertedProgram, type Sandbox } from "@compile-and-conquer/engine";
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import TypeScriptWorker from "monaco-editor/language/typescript/ts.worker.js?worker";

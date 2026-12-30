@@ -1,4 +1,4 @@
-import { defaultRuleset, openField, type Recording, type RobotStatistics } from "@battle-arena/engine";
+import { defaultRuleset, openField, type Recording, type RobotStatistics } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { resultHeadline, resultRows } from "./battleResult.ts";
 

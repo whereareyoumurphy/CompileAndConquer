@@ -1,4 +1,4 @@
-import type { LogEntry } from "@battle-arena/engine";
+import type { LogEntry } from "@compile-and-conquer/engine";
 
 /**
  * How many of a log's entries (or of the commentary's lines) had been written by the moment playback is showing:

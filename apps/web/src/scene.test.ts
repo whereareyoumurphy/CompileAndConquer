@@ -1,5 +1,5 @@
-import type { Recording } from "@battle-arena/engine";
-import { defaultRuleset, divide, openField, pillars } from "@battle-arena/engine";
+import type { Recording } from "@compile-and-conquer/engine";
+import { defaultRuleset, divide, openField, pillars } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { robotAt, sceneAt } from "./scene.ts";
 

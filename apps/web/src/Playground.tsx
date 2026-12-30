@@ -1,4 +1,4 @@
-import { readRecording, systemArenas, writeRecording, type ConvertedProgram, type Recording, type RobotEntry } from "@battle-arena/engine";
+import { readRecording, systemArenas, writeRecording, type ConvertedProgram, type Recording, type RobotEntry } from "@compile-and-conquer/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { BattlePlayer } from "./BattlePlayer.tsx";

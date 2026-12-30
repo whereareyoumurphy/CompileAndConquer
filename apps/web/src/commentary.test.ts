@@ -1,4 +1,4 @@
-import { defaultRuleset, openField, type Frame, type Happening, type Recording } from "@battle-arena/engine";
+import { defaultRuleset, openField, type Frame, type Happening, type Recording } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { commentary, destructions } from "./commentary.ts";
 

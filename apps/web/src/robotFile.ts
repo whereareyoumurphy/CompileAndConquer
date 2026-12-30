@@ -63,4 +63,4 @@ export function readRobots(text: string): RobotsRead {
 export const robotFileName = (robot: Robot) => `robot-${slug(robot.name)}.json`;
 
 /** The name a backup of every robot is downloaded under: it carries the day it was made. */
-export const backupFileName = (made: Date) => `battle-arena-robots-${made.toISOString().slice(0, 10)}.json`;
+export const backupFileName = (made: Date) => `compile-and-conquer-robots-${made.toISOString().slice(0, 10)}.json`;

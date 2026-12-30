@@ -1,4 +1,4 @@
-import { loadSandbox, openField, runBattle, systemArenas } from "@battle-arena/engine";
+import { loadSandbox, openField, runBattle, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { sampleRobots } from "./sampleRobots.ts";
 

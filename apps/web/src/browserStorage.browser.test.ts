@@ -6,7 +6,7 @@ let stores = 0;
 
 // The real thing: the browser's IndexedDB, a database of its own for every test.
 describeRobotStorage("the browser's IndexedDB", () => {
-  const name = `battle-arena-test-${Date.now()}-${++stores}`;
+  const name = `compile-and-conquer-test-${Date.now()}-${++stores}`;
   return () => openBrowserStorage(name);
 });
 
@@ -20,7 +20,7 @@ describe("the browser's IndexedDB, when the robots are cleared away under the ga
     });
 
   it("does not stand in the way, and goes on working afterwards with nothing kept", async () => {
-    const name = `battle-arena-test-cleared-${Date.now()}`;
+    const name = `compile-and-conquer-test-cleared-${Date.now()}`;
     const storage = openBrowserStorage(name);
     await storage.update(() => ({ put: [robot], result: null }));
     await clear(name);
@@ -30,7 +30,7 @@ describe("the browser's IndexedDB, when the robots are cleared away under the ga
   });
 
   it("tries again after the browser has refused to open its storage", async () => {
-    const name = `battle-arena-test-refused-${Date.now()}`;
+    const name = `compile-and-conquer-test-refused-${Date.now()}`;
     const open = indexedDB.open.bind(indexedDB);
     let refusing = true;
     indexedDB.open = (...args) => {
