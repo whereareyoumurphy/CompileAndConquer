@@ -15,9 +15,14 @@ interface Summary {
 async function coverageOf(name: string, path: string): Promise<string[]> {
   const directory = mkdtempSync(join(tmpdir(), "coverage-"));
   try {
-    const options = ["--coverage", "--coverage.include=src/**", "--coverage.reporter=json-summary"];
-    const always = ["--coverage.reportOnFailure", `--coverage.reportsDirectory=${directory}`];
-    const tests = spawn(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...options, ...always], {
+    const options = [
+      "--coverage",
+      "--coverage.include=src/**",
+      "--coverage.reporter=json-summary",
+      "--coverage.reportOnFailure",
+      `--coverage.reportsDirectory=${directory}`,
+    ];
+    const tests = spawn(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...options], {
       cwd: fileURLToPath(new URL(path, import.meta.url)),
       stdio: ["ignore", "inherit", "inherit"],
     });

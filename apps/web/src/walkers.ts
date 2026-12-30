@@ -3,7 +3,8 @@ import type { RobotEntry } from "@compile-and-conquer/engine";
 /**
  * Stand-in robots, each a small program run in the sandbox like any player's. The battles on
  * screen are between the sample robots now; these remain for the tests that want eight robots
- * which between them log, make a mistake and overrun.
+ * which between them log, make a mistake and overrun. The battles whose fingerprints are kept are
+ * fought by these too, so a change to one changes those: see scripts/fingerprintedBattles.ts.
  */
 
 /** Drives flat out and, when the boundary stops it, turns away by a fixed angle and sets off again. */

@@ -1,7 +1,7 @@
 /** A battle fails the check when it takes over this many times its baseline. The machines vary too much for less. */
-const TOO_SLOW = 3;
+export const TOO_SLOW = 3;
 
-type Times = Record<string, number | undefined>;
+type Baseline = Record<string, number | undefined>;
 
 const LEAST_RUNS = 3;
 /** Short battles are run again until this many milliseconds have gone by. */
@@ -22,14 +22,20 @@ export function fastest(run: () => void, now: () => number = () => performance.n
   return best;
 }
 
-/** Judges how long battles took to compute, in milliseconds, against the baseline kept for each. */
-export function judgeSpeed(times: Record<string, number>, baseline: Times): { failures: string[]; rows: string[][] } {
+/**
+ * Judges how long battles took to compute, in milliseconds, against the baseline kept for each.
+ * One without a baseline is only reported: the unit tests see to it that each has one.
+ */
+export function judgeSpeed(
+  times: Record<string, number>,
+  baseline: Baseline,
+): { failures: string[]; rows: string[][] } {
   const failures: string[] = [];
   const rows: string[][] = [];
   for (const [battle, time] of Object.entries(times)) {
     const usual = baseline[battle];
     if (usual === undefined) {
-      failures.push(`The battle "${battle}" has no baseline in scripts/speedBaseline.json.`);
+      rows.push([battle, `${Math.round(time)} ms`, "none", "not known"]);
       continue;
     }
     rows.push([battle, `${Math.round(time)} ms`, `${usual} ms`, `${(time / usual).toFixed(1)} times`]);

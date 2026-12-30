@@ -1,7 +1,7 @@
 import { loadSandbox, runBattle } from "@compile-and-conquer/engine";
 import { fingerprintedBattles } from "./fingerprintedBattles.ts";
 import { report } from "./report.ts";
-import { fastest, judgeSpeed } from "./speed.ts";
+import { fastest, judgeSpeed, TOO_SLOW } from "./speed.ts";
 import baseline from "./speedBaseline.json" with { type: "json" };
 
 // Times how long the fingerprinted battles take to compute: `pnpm check:speed`.
@@ -15,7 +15,7 @@ report(
   "Time to compute a battle",
   ["Battle", "Time", "Baseline", "Against the baseline"],
   rows,
-  "Fails only at over 3 times the baseline, which is for GitHub's machines.",
+  `Fails only at over ${TOO_SLOW} times the baseline, which is for GitHub's machines.`,
 );
 const measured = Object.fromEntries(Object.entries(times).map(([name, time]) => [name, Math.round(time)]));
 console.log(`As a baseline, for scripts/speedBaseline.json:\n${JSON.stringify(measured, null, 2)}\n`);

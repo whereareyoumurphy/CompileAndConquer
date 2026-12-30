@@ -10,5 +10,5 @@ export function fingerprintProblem(battle: string, kept: string | undefined, now
   if (kept === now) return null;
   const update = "run `pnpm update:fingerprints` and commit scripts/fingerprints.json in the same pull request";
   if (kept === undefined) return `The battle "${battle}" has no fingerprint kept. To keep one, ${update}.`;
-  return `The battle "${battle}" no longer comes out as it did. If a rule was meant to change, ${update}. If not, this change altered a rule by accident.`;
+  return `The battle "${battle}" no longer comes out as it did. If a rule, a recording or a robot in it was meant to change, ${update}. If not, a rule changed by accident: fix that instead.`;
 }

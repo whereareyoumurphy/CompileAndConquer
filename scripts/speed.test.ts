@@ -5,23 +5,32 @@ import baseline from "./speedBaseline.json" with { type: "json" };
 
 describe("judging how long battles took to compute", () => {
   it("reports each battle's time against its baseline", () => {
-    const { failures, rows } = judgeSpeed({ Duel: 150, Melee: 900 }, { Duel: 100, Melee: 1000 });
+    const { failures, rows } = judgeSpeed(
+      { "One-on-one": 150, "Free-for-all": 900 },
+      { "One-on-one": 100, "Free-for-all": 1000 },
+    );
     expect(failures).toEqual([]);
     expect(rows).toEqual([
-      ["Duel", "150 ms", "100 ms", "1.5 times"],
-      ["Melee", "900 ms", "1000 ms", "0.9 times"],
+      ["One-on-one", "150 ms", "100 ms", "1.5 times"],
+      ["Free-for-all", "900 ms", "1000 ms", "0.9 times"],
     ]);
   });
 
   it("fails only at over 3 times the baseline, naming the battle", () => {
-    expect(judgeSpeed({ Duel: 300 }, { Duel: 100 }).failures).toEqual([]);
-    const { failures } = judgeSpeed({ Duel: 301, Melee: 100 }, { Duel: 100, Melee: 100 });
+    expect(judgeSpeed({ "One-on-one": 300 }, { "One-on-one": 100 }).failures).toEqual([]);
+    const { failures } = judgeSpeed(
+      { "One-on-one": 301, "Free-for-all": 100 },
+      { "One-on-one": 100, "Free-for-all": 100 },
+    );
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain('"Duel"');
+    expect(failures[0]).toContain('"One-on-one"');
   });
 
-  it("fails on a battle that has no baseline, since it could never be too slow", () => {
-    expect(judgeSpeed({ Duel: 100 }, {}).failures.join()).toContain('"Duel"');
+  it("reports a battle that has no baseline, without failing", () => {
+    expect(judgeSpeed({ "One-on-one": 100 }, {})).toEqual({
+      failures: [],
+      rows: [["One-on-one", "100 ms", "none", "not known"]],
+    });
   });
 });
 

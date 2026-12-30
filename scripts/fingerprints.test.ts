@@ -22,7 +22,7 @@ describe("the fingerprinted battles", () => {
   });
 
   // A battle in which nobody meets would keep its fingerprint whatever became of the rules of fighting.
-  it.each(recordings)("are fights, with both weapons and to the death: %s", (_, recording) => {
+  it.each(recordings)("have hits with both weapons, a collision and a robot destroyed: %s", (_, recording) => {
     const happened = recording.frames.flatMap((frame) => frame.happened);
     const hitWith = happened.flatMap((happening) => (happening.type === "hit" ? [happening.weapon] : []));
     expect(hitWith).toEqual(expect.arrayContaining(["gun", "missile"]));
@@ -37,7 +37,7 @@ describe("the fingerprinted battles", () => {
 describe("a fingerprint", () => {
   const { setup } = fingerprintedBattles[0]!;
 
-  it("differs when anything about the battle does", () => {
+  it("differs when the battle does", () => {
     const short = { ...setup, timeLimit: 30 };
     const other = { ...short, seed: short.seed + 1 };
     expect(fingerprint(runBattle(other, sandbox))).not.toBe(fingerprint(runBattle(short, sandbox)));

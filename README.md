@@ -106,7 +106,7 @@ They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml)
 
 The unit tests compute six battles and compare the fingerprint of each with the one kept in [scripts/fingerprints.json](scripts/fingerprints.json). One that differs means that a battle no longer comes out as it did.
 
-- **If a rule was meant to change**, or what a recording holds, run `pnpm update:fingerprints` and commit the file in the same pull request.
+- **If a rule was meant to change**, or what a recording holds, or one of the robots in these battles, run `pnpm update:fingerprints` and commit the file in the same pull request.
 - **If not**, the change altered a rule by accident. Fix the change, and leave the fingerprints alone.
 
 ### When the Speed check fails
