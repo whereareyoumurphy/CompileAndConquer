@@ -1,0 +1,93 @@
+import type { Recording } from "@compile-and-conquer/engine";
+
+/** What the closer view looks at: a square of the floor, by its middle and the length of its sides, in arena units. */
+export interface Focus {
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** How much floor is in view round a robot that is followed. */
+const ROBOT_SIZE = 430;
+/** The least floor in view round a fight, and how much there is beyond the two robots in it. */
+const FIGHT_SIZE = 340;
+const FIGHT_ROOM = 160;
+/** How many ticks either way are averaged, to smooth a robot's path. */
+const ROBOT_TICKS = 10;
+/** The same for the action, which leaps from one fight to another: averaging twice also makes it start and stop gently. */
+const FIGHT_TICKS = [36, 24];
+
+const combine = (a: Focus, b: Focus, sum: (a: number, b: number) => number): Focus => ({
+  x: sum(a.x, b.x),
+  y: sum(a.y, b.y),
+  size: sum(a.size, b.size),
+});
+
+/** Every tick's focus averaged with those up to `ticks` before and after it. */
+function smoothed(path: readonly Focus[], ticks: number): Focus[] {
+  // Past either end the path goes on as its mirror image, turned about that end. With fewer to average there, the camera would hitch.
+  const last = path.length - 1;
+  const beyond = (end: number, inwards: number) => combine(path[end]!, path[inwards]!, (a, b) => 2 * a - b);
+  const at = (tick: number) =>
+    tick < 0
+      ? beyond(0, Math.min(last, -tick))
+      : tick > last
+        ? beyond(last, Math.max(0, 2 * last - tick))
+        : path[tick]!;
+
+  // Running totals, so that a wide average costs no more than a narrow one.
+  const count = 2 * ticks + 1;
+  const totals: Focus[] = [{ x: 0, y: 0, size: 0 }];
+  for (let tick = -ticks; tick <= last + ticks; tick++)
+    totals.push(combine(totals.at(-1)!, at(tick), (total, value) => total + value));
+  return path.map((_, tick) =>
+    combine(totals[tick + count]!, totals[tick]!, (after, before) => (after - before) / count),
+  );
+}
+
+const robotPath = ({ frames }: Recording, robot: number) =>
+  smoothed(
+    frames.map(({ robots }) => ({ x: robots[robot]!.x, y: robots[robot]!.y, size: ROBOT_SIZE })),
+    ROBOT_TICKS,
+  );
+
+/** The action: the two robots of the latest hit, or of the first one until there has been any. */
+function actionPath({ header: { arena }, frames }: Recording): Focus[] {
+  const fights = frames.map(({ happened }) =>
+    happened
+      .filter((happening) => happening.type === "hit")
+      .filter((hit) => hit.by !== hit.robot && hit.damage > 0)
+      .at(-1),
+  );
+  let fight = fights.find((hit) => hit !== undefined);
+  const path = frames.map(({ robots }, tick): Focus => {
+    fight = fights[tick] ?? fight;
+    if (!fight) return { x: arena.width / 2, y: arena.height / 2, size: Math.max(arena.width, arena.height) };
+    const [a, b] = [robots[fight.robot]!, robots[fight.by]!];
+    const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.max(FIGHT_SIZE, apart + FIGHT_ROOM) };
+  });
+  return FIGHT_TICKS.reduce(smoothed, path);
+}
+
+/**
+ * What to look at, at any moment of a recording, to follow a robot, or the action when `robot` is null.
+ * It is worked out from the whole recording and not from what was last looked at, so jumping to a
+ * moment gives the same picture as playing to it. Each path is worked out once, when first asked for.
+ */
+export function followIn(recording: Recording): (time: number, robot: number | null) => Focus {
+  const paths = new Map<number | null, Focus[]>();
+  const last = recording.frames.length - 1;
+  return (time, robot) => {
+    let path = paths.get(robot);
+    if (!path) {
+      path = robot === null ? actionPath(recording) : robotPath(recording, robot);
+      paths.set(robot, path);
+    }
+    const at = Math.min(last, Math.max(0, time));
+    const tick = Math.floor(at);
+    const part = at - tick;
+    const [from, to] = [path[tick]!, path[Math.min(last, tick + 1)]!];
+    return combine(from, to, (a, b) => a + (b - a) * part);
+  };
+}

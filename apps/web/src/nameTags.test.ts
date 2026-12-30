@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { battleCamera } from "./battleCamera.ts";
+import { battleCamera, closeCamera } from "./battleCamera.ts";
 import { ROBOT_HEIGHT } from "./look/theme.ts";
 import { nameTags, type NameTag } from "./nameTags.ts";
 import type { Scene, SceneRobot } from "./scene.ts";
@@ -57,6 +57,23 @@ describe("the name tags over a battle", () => {
   it("are not there for a destroyed robot", () => {
     const tags = tagsOf(sceneOf(robot("Hunter", 200, 200, { destroyed: true, health: 0 }), robot("Spinner", 700, 600)));
     expect(tags.map((tag) => tag.name)).toEqual(["Spinner"]);
+  });
+
+  it("are not there for a robot out of view, before, beside or behind the camera", () => {
+    const seen = closeCamera({ x: 500, y: 700, size: 420 }, view);
+    const names = tagsOf(
+      sceneOf(
+        robot("Seen", 560, 720),
+        robot("Left", 50, 700),
+        robot("Right", 960, 700),
+        robot("Beyond", 500, 1200),
+        robot("Near", 500, 380),
+        robot("Behind", 500, 40),
+      ),
+      view,
+      seen,
+    ).map((tag) => tag.name);
+    expect(names).toEqual(["Seen"]);
   });
 
   it("never cover each other, and stay in view, however the robots crowd", () => {

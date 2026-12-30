@@ -278,6 +278,7 @@
 
 .options {
   display: flex;
+  align-items: center;
   gap: 12px;
   margin-left: auto;
 }
@@ -303,6 +304,12 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+.pressed {
+  border-color: #b9e6ff;
+  color: #b9e6ff;
+  background: #1a2230;
 }
 
 .play {

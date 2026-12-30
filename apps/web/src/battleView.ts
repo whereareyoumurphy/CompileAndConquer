@@ -1,23 +1,27 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { WebGLRenderer } from "three";
-import { battleCamera, robotAt, type BattleCamera } from "./battleCamera.ts";
+import { battleCamera, closeCamera, robotAt, type BattleCamera, type ViewSize } from "./battleCamera.ts";
 import { drawOverlay } from "./battleOverlay.ts";
 import { createBattleStage, type BattleStage } from "./battleStage.ts";
+import { followIn } from "./follow.ts";
 import { FONT } from "./look/theme.ts";
 import { sceneAt, type SceneOptions } from "./scene.ts";
+import { onMap, robotOnMap, smallMap } from "./smallMap.ts";
 
 /** What the viewer has chosen to see. */
 export interface ViewOptions extends SceneOptions {
   /** Draw a coordinate grid on the floor, numbered every 200 units. */
   grid?: boolean;
+  /** Follow the robot being watched from nearby, or the action when there is none, with a small map of the whole arena. */
+  closer?: boolean;
 }
 
 /** Draws a battle. The picture is a function of the recording, a moment in time and what the viewer chose to see, nothing else. */
 export interface BattleView {
   /** Draw this moment of the recording. `time` is in ticks and may fall between two. */
   draw(recording: Recording, time: number, options?: ViewOptions): void;
-  /** The robot drawn at a point of the page at that moment, if there is one: for selecting a robot with a click. */
-  robotAt(recording: Recording, time: number, clientX: number, clientY: number): number | null;
+  /** The robot at a point of the page in that picture, in the arena or on the small map, if there is one: for selecting a robot with a click. */
+  robotAt(recording: Recording, time: number, options: ViewOptions, clientX: number, clientY: number): number | null;
   /** Takes the picture off the page and gives back what it held of the graphics chip. */
   dispose(): void;
 }
@@ -42,6 +46,8 @@ export function createBattleView(element: HTMLElement): BattleView {
   // Made once for each recording, and once for each size and shape of the view. Neither changes what is drawn, only how fast.
   let stage: { recording: Recording; made: BattleStage } | null = null;
   let camera: { key: string; made: BattleCamera } | null = null;
+  // Where the closer view looks throughout a recording, also made once for each.
+  let follow: { recording: Recording; made: ReturnType<typeof followIn> } | null = null;
 
   const stageFor = (recording: Recording) => {
     if (stage?.recording !== recording) {
@@ -52,21 +58,34 @@ export function createBattleView(element: HTMLElement): BattleView {
     return stage.made;
   };
   const viewSize = () => ({ width: element.clientWidth, height: element.clientHeight });
-  const cameraFor = ({ header: { arena } }: Recording) => {
-    const view = viewSize();
+  const wholeCamera = ({ header: { arena } }: Recording, view: ViewSize) => {
     const key = [arena.width, arena.height, view.width, view.height].join();
     if (camera?.key !== key) camera = { key, made: battleCamera(arena, view) };
     return camera.made;
+  };
+  const closerCamera = (recording: Recording, time: number, robot: number | null, view: ViewSize) => {
+    if (follow?.recording !== recording) follow = { recording, made: followIn(recording) };
+    return closeCamera(follow.made(time, robot), view);
+  };
+  /** What there is to draw, where it is seen from and, in the closer view, the map in its corner. */
+  const picture = (recording: Recording, time: number, options: ViewOptions) => {
+    const view = viewSize();
+    const scene = sceneAt(recording, time, options);
+    const from = options.closer
+      ? closerCamera(recording, time, options.selected ?? null, view)
+      : wholeCamera(recording, view);
+    return { scene, from, map: options.closer ? smallMap(scene, from, view) : null };
   };
   /** Out of sight, or squeezed to nothing: there is no picture to draw, and no camera could take it in. */
   const hidden = () => element.clientWidth === 0 || element.clientHeight === 0;
 
   return {
-    robotAt(recording, time, clientX, clientY) {
+    robotAt(recording, time, options, clientX, clientY) {
       if (hidden()) return null;
       const box = element.getBoundingClientRect();
       const point = { x: clientX - box.left - element.clientLeft, y: clientY - box.top - element.clientTop };
-      return robotAt(sceneAt(recording, time), cameraFor(recording), point);
+      const { scene, from, map } = picture(recording, time, options);
+      return map && onMap(map, point) ? robotOnMap(map, point) : robotAt(scene, from, point);
     },
 
     draw(recording, time, options = {}) {
@@ -83,12 +102,11 @@ export function createBattleView(element: HTMLElement): BattleView {
       }
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      const scene = sceneAt(recording, time, options);
-      const from = cameraFor(recording);
+      const { scene, from, map } = picture(recording, time, options);
       const battle = stageFor(recording);
       battle.set(scene, time, options.grid ?? false, from.camera);
       renderer.render(battle.world, from.camera);
-      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view);
+      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view, map);
     },
 
     dispose() {

@@ -2,10 +2,13 @@ import type { BattleCamera, ViewSize } from "./battleCamera.ts";
 import { COLOURS, colourOf, FONT, ROBOT_HEIGHT } from "./look/theme.ts";
 import { nameTags, TAG, type NameTag } from "./nameTags.ts";
 import type { Scene } from "./scene.ts";
+import type { SmallMap } from "./smallMap.ts";
 
 /** How far a damage number floats up before it has faded, in CSS pixels. */
 const DAMAGE_RISE = 26;
 const BAR = { segments: 10, height: 5, inset: 4, below: 18 };
+/** How large a robot's mark is on the small map, and the ring round the robot being watched. */
+const MAP_MARK = { radius: 4, ring: 6.5 };
 const NAME_FONT = `600 12px ${FONT}`;
 
 /** Whether dark lettering reads better on a colour than white does. */
@@ -14,13 +17,14 @@ const isLight = (colour: string) => {
   return 0.3 * r! + 0.59 * g! + 0.11 * b! > 120;
 };
 
-/** Draws what is written over a battle: the name tags and the damage numbers. The context measures in CSS pixels. */
+/** Draws what goes over a battle: the name tags, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
 export function drawOverlay(
   c: CanvasRenderingContext2D,
   scene: Scene,
   startHealth: number,
   camera: BattleCamera,
   view: ViewSize,
+  map: SmallMap | null,
 ) {
   c.clearRect(0, 0, view.width, view.height);
   c.textBaseline = "middle";
@@ -31,6 +35,7 @@ export function drawOverlay(
   c.strokeStyle = COLOURS.ink;
   c.lineWidth = 3.5;
   for (const { x, y, amount, weapon, age } of scene.damages) {
+    if (!camera.faces({ x, y }, ROBOT_HEIGHT / 2)) continue;
     const at = camera.project({ x, y }, ROBOT_HEIGHT / 2);
     const text = `-${Math.round(amount * 10) / 10}`;
     const missile = weapon === "missile";
@@ -46,6 +51,64 @@ export function drawOverlay(
   // The tags go over the numbers, which soon float out from behind them.
   c.font = NAME_FONT;
   for (const tag of nameTags(scene, startHealth, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
+
+  if (map) drawMap(c, map);
+}
+
+/** The whole arena from above: its walls, what the camera shows, and every robot. */
+function drawMap(c: CanvasRenderingContext2D, { x, y, width, height, walls, robots, seen }: SmallMap) {
+  c.fillStyle = COLOURS.map;
+  c.fillRect(x, y, width, height);
+  c.fillStyle = COLOURS.wall;
+  for (const wall of walls) c.fillRect(wall.x, wall.y, wall.width, wall.height);
+
+  // The camera can show floor beyond the boundary, which is not on the map.
+  c.save();
+  c.beginPath();
+  c.rect(x, y, width, height);
+  c.clip();
+  c.beginPath();
+  for (const corner of seen) c.lineTo(corner.x, corner.y);
+  c.closePath();
+  c.fillStyle = COLOURS.mapSeen;
+  c.globalAlpha = 0.12;
+  c.fill();
+  c.globalAlpha = 1;
+  c.strokeStyle = COLOURS.mapSeen;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.restore();
+
+  c.strokeStyle = COLOURS.boundaryLine;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, width, height);
+
+  const circle = (robot: { x: number; y: number }, radius: number) => {
+    c.beginPath();
+    c.arc(robot.x, robot.y, radius, 0, 2 * Math.PI);
+  };
+  // A destroyed robot is only an outline, and lies under those still fighting.
+  robots.forEach((robot, i) => {
+    if (!robot.destroyed) return;
+    circle(robot, MAP_MARK.radius - 1);
+    c.strokeStyle = colourOf(i);
+    c.stroke();
+  });
+  robots.forEach((robot, i) => {
+    if (robot.destroyed) return;
+    circle(robot, MAP_MARK.radius);
+    c.fillStyle = colourOf(i);
+    c.fill();
+    c.strokeStyle = COLOURS.ink;
+    c.stroke();
+  });
+  const watched = robots.find((robot) => robot.selected);
+  if (watched) {
+    circle(watched, MAP_MARK.ring);
+    c.strokeStyle = COLOURS.selected;
+    c.lineWidth = 1.5;
+    c.stroke();
+  }
 }
 
 /** A tag with two corners cut off: a number on its robot's colour, the name, and under them a bar of its health. */

@@ -1,7 +1,7 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { defaultRuleset, openField, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { battleCamera, robotAt } from "./battleCamera.ts";
+import { battleCamera, closeCamera, robotAt } from "./battleCamera.ts";
 import { ROBOT_HEIGHT } from "./look/theme.ts";
 import { sceneAt } from "./scene.ts";
 
@@ -54,6 +54,76 @@ describe("the battle's camera", () => {
     expect(nearRight.x - nearLeft.x).toBeGreaterThan(farRight.x - farLeft.x);
     // What stands on the floor rises up the view.
     expect(project({ x: 500, y: 500 }, ROBOT_HEIGHT).y).toBeLessThan(project({ x: 500, y: 500 }).y);
+  });
+});
+
+describe("the closer camera", () => {
+  const focus = { x: 300, y: 600, size: 420 };
+
+  it("looks at the middle of what it follows, square-on", () => {
+    for (const view of VIEWS) {
+      const { project } = closeCamera(focus, view);
+      const middle = project(focus);
+      expect(middle.x).toBeCloseTo(view.width / 2, 6);
+      expect(middle.y).toBeCloseTo(view.height / 2, 6);
+      expect(project({ x: 200, y: 600 }).y).toBeCloseTo(project({ x: 400, y: 600 }).y, 6);
+    }
+  });
+
+  it("holds both robots of a fight, whichever way they are apart and whatever shape the view is", () => {
+    for (const view of VIEWS) {
+      for (const [dx, dy] of [
+        [80, 0],
+        [0, 80],
+        [80, 80],
+        [250, 0],
+        [0, 250],
+        [250, 250],
+        [500, 0],
+        [0, 500],
+      ] as const) {
+        // As much floor as is kept in view round robots that far apart.
+        const { project } = closeCamera({ x: 500, y: 500, size: Math.max(340, 2 * Math.max(dx, dy) + 160) }, view);
+        for (const side of [-1, 1])
+          for (const height of [0, ROBOT_HEIGHT]) {
+            const at = project({ x: 500 + side * dx, y: 500 + side * dy }, height);
+            const where = `${dx},${dy} at ${view.width}x${view.height}`;
+            expect(at.x, where).toBeGreaterThan(0);
+            expect(at.x, where).toBeLessThan(view.width);
+            expect(at.y, where).toBeGreaterThan(0);
+            expect(at.y, where).toBeLessThan(view.height);
+          }
+      }
+    }
+  });
+
+  it("draws a followed robot larger than the camera on the whole arena does", () => {
+    for (const view of VIEWS) {
+      const across = ({ project }: ReturnType<typeof closeCamera>) =>
+        project({ x: 320, y: 600 }).x - project({ x: 280, y: 600 }).x;
+      const closer = across(closeCamera({ ...focus, size: 430 }, view));
+      expect(closer, `${view.width}x${view.height}`).toBeGreaterThan(1.4 * across(battleCamera(openField, view)));
+    }
+  });
+});
+
+describe("the floor at a point of the view", () => {
+  it("is the place seen there, from either camera", () => {
+    const view = { width: 900, height: 700 };
+    for (const camera of [battleCamera(openField, view), closeCamera({ x: 300, y: 600, size: 420 }, view)]) {
+      for (const point of [
+        { x: 0, y: 0 },
+        { x: 900, y: 700 },
+        { x: 200, y: 500 },
+      ]) {
+        const seen = camera.project(camera.floorAt(point));
+        expect(seen.x).toBeCloseTo(point.x, 4);
+        expect(seen.y).toBeCloseTo(point.y, 4);
+      }
+      const place = camera.floorAt(camera.project({ x: 350, y: 620 }));
+      expect(place.x).toBeCloseTo(350, 4);
+      expect(place.y).toBeCloseTo(620, 4);
+    }
   });
 });
 
@@ -136,5 +206,19 @@ describe("the robot at a point of the view", () => {
       true,
     );
     expect(pick(scene, 600, 300)).toBe(1);
+  });
+
+  it("is found in the closer view too, and never one behind the camera", () => {
+    const view = { width: 1000, height: 800 };
+    const closer = closeCamera({ x: 500, y: 900, size: 420 }, view);
+    const scene = standing([
+      { x: 560, y: 880 },
+      { x: 500, y: 100 },
+      { x: 500, y: 330 },
+      { x: 480, y: 250 },
+    ]);
+    expect(robotAt(scene, closer, closer.project({ x: 560, y: 880 }, 25))).toBe(0);
+    for (let x = 0; x <= view.width; x += 20)
+      for (let y = 0; y <= view.height; y += 20) expect(robotAt(scene, closer, { x, y }) ?? 0, `at ${x},${y}`).toBe(0);
   });
 });
