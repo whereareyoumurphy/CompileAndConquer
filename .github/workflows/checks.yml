@@ -27,6 +27,8 @@ jobs:
         include:
           - name: Formatting and linting
             command: pnpm check
+          - name: Dependencies
+            command: pnpm check:dependencies
           - name: Types
             command: pnpm typecheck
           - name: Unit tests

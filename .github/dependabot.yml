@@ -1,0 +1,25 @@
+# Pull requests that bring packages, and the actions the checks use, up to date.
+version: 2
+updates:
+  # Every package in the workspace: pnpm keeps one lockfile for them all.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # A release has a few days for a fault or a theft to come to light before it is offered here.
+    cooldown:
+      default-days: 7
+    # Small updates come together. Each major one comes alone, since it may need work.
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

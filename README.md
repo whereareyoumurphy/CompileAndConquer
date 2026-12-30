@@ -68,11 +68,12 @@ All from the repo root.
 
 | Command | What it does |
 |---|---|
-| `pnpm test` | Runs the tests of the engine and the web app in Node. The sample-robot ladder makes this take a little while. |
+| `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, the editor's language, determinism, and that the app mounts. |
-| `pnpm typecheck` | Type-checks both packages. |
+| `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
+| `pnpm check:dependencies` | Checks the packages the project uses for known vulnerabilities. |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
 `pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can.
@@ -86,12 +87,21 @@ GitHub runs these on every pull request, and again when it is merged to `main`. 
 | Check | Command |
 |---|---|
 | Formatting and linting | `pnpm check` |
+| Dependencies | `pnpm check:dependencies` |
 | Types | `pnpm typecheck` |
 | Unit tests | `pnpm test` |
 | Browser tests | `pnpm test:browser` |
 | Build | `pnpm build` |
 
 They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml).
+
+### When the Dependencies check fails
+
+It fails on a high or critical vulnerability, or one whose severity is unknown, in any package the project uses. A new one can be made public at any time, so it can fail on a change that did not touch the packages. Update the package if a fixed version is out: `pnpm why -r <package>` says what brings it in.
+
+If there is no fix to be had and it does no harm here, except it in [scripts/auditExceptions.json](scripts/auditExceptions.json), with GitHub's name for the vulnerability, the ways it comes in as the check prints them, the reason it does no harm, and the last day the exception holds. After that day the check fails until the package is updated or someone has looked at the reason again. Do not use `pnpm audit --ignore`, which has no reasons or dates: the check fails if it finds anything ignored that way.
+
+Dependabot opens pull requests every week that bring the packages, and the actions the checks use, up to date. Its settings are in [.github/dependabot.yml](.github/dependabot.yml).
 
 ## Using the game
 
@@ -110,6 +120,7 @@ Your robots are kept only in the browser you made them in. Use **Back up** in th
 ```text
 packages/engine/   the battle engine: rules, arenas, the sandbox programs run in, recordings
 apps/web/          the game in the browser: React, the Monaco editor, the battle view
+scripts/           the dependency check and its exceptions
 docs/adr/          decisions that are expensive to change, and why they were made
 docs/agents/       how coding agents work in this repo: issue tracker, labels, domain docs
 GLOSSARY.md        the project's vocabulary

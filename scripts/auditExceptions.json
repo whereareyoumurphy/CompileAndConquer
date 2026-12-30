@@ -1,0 +1,14 @@
+[
+  {
+    "advisory": "GHSA-hrxw-jjj6-2g2j",
+    "comesInBy": ["apps__web>monaco-editor>dompurify"],
+    "reason": "The hole is in DOMPurify's SAFE_FOR_TEMPLATES option, which Monaco never turns on, and the game puts no template engine over what Monaco draws. Forcing a newer dompurify would only quieten the audit: Monaco runs a copy of 3.4.17 of its own, so the fix has to come in a release of Monaco, and 0.58.0 is the latest.",
+    "expires": "2027-03-31"
+  },
+  {
+    "advisory": "GHSA-qm7q-q8h9-jg8q",
+    "comesInBy": ["apps__web>monaco-editor>dompurify"],
+    "reason": "The hole is in DOMPurify's SAFE_FOR_TEMPLATES option, which Monaco never turns on, and the game puts no template engine over what Monaco draws. Forcing a newer dompurify would only quieten the audit: Monaco runs a copy of 3.4.17 of its own, so the fix has to come in a release of Monaco, and 0.58.0 is the latest.",
+    "expires": "2027-03-31"
+  }
+]
