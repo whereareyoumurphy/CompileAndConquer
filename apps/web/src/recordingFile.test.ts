@@ -1,4 +1,11 @@
-import { loadSandbox, openField, readRecording, runBattle, writeRecording, type Recording } from "@compile-and-conquer/engine";
+import {
+  loadSandbox,
+  openField,
+  readRecording,
+  runBattle,
+  writeRecording,
+  type Recording,
+} from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { logFileName, logText, recordingFileName } from "./recordingFile.ts";
 import { sceneAt } from "./scene.ts";
@@ -21,7 +28,11 @@ describe("a downloaded recording, loaded back in", () => {
     }
     // The fight is in it: by the end robots have been hurt.
     expect(sceneAt(loaded, last).robots.some((robot) => robot.health < 100)).toBe(true);
-    expect(loaded.private[1]!.log[0]).toEqual({ tick: 0, line: 2, values: ["Circler ready in an arena", 1000, "by", 1000] });
+    expect(loaded.private[1]!.log[0]).toEqual({
+      tick: 0,
+      line: 2,
+      values: ["Circler ready in an arena", 1000, "by", 1000],
+    });
   });
 });
 
@@ -32,7 +43,12 @@ describe("a robot's log as plain text", () => {
         { tick: 0, line: 2, values: ["ready", { x: 100, y: 250 }] },
         { tick: 12, line: 8, values: ["seen", "Hunter", 120.5] },
         { tick: 12, line: 9, note: "error", message: "TypeError: cannot read property 'x' of undefined" },
-        { tick: 13, line: null, note: "log-limit", message: "More than 20 entries were logged this tick. The rest were dropped." },
+        {
+          tick: 13,
+          line: null,
+          note: "log-limit",
+          message: "More than 20 entries were logged this tick. The rest were dropped.",
+        },
         { tick: 5400, line: 3, values: [] },
       ]),
     ).toBe(
@@ -48,7 +64,9 @@ describe("a robot's log as plain text", () => {
   });
 
   it("keeps an entry on its one line even when the program logged text with line breaks", () => {
-    expect(logText([{ tick: 3, line: 1, values: ["first\nsecond\r\nthird", "x"] }])).toBe("3 first\\nsecond\\r\\nthird x\n");
+    expect(logText([{ tick: 3, line: 1, values: ["first\nsecond\r\nthird", "x"] }])).toBe(
+      "3 first\\nsecond\\r\\nthird x\n",
+    );
   });
 
   it("is empty for an empty log", () => {
@@ -63,7 +81,10 @@ describe("the names of downloaded files", () => {
 
   it("name a log after its robot too", () => {
     expect(logFileName(original, 6)).toBe("battle-open-field-seed-4-lookout-log.txt");
-    const odd = { ...original, header: { ...original.header, robots: [{ ...original.header.robots[0]!, name: "Señor <Crash> / v2!" }] } };
+    const odd = {
+      ...original,
+      header: { ...original.header, robots: [{ ...original.header.robots[0]!, name: "Señor <Crash> / v2!" }] },
+    };
     expect(logFileName(odd, 0)).toBe("battle-open-field-seed-4-se-or-crash-v2-log.txt");
   });
 });

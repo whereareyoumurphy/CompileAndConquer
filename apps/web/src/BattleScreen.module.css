@@ -7,7 +7,10 @@
   grid-template-rows: minmax(0, 1fr);
   background: #0d1117;
   color: #dbe2ea;
-  font: 13px system-ui, "Segoe UI", sans-serif;
+  font:
+    13px system-ui,
+    "Segoe UI",
+    sans-serif;
 }
 
 /* Expanded, the battle fills the window. The list and the editor are only out of sight: nothing in them is lost. */
@@ -260,6 +263,8 @@
   width: 3px;
   height: 9px;
   margin-left: -1.5px;
+  padding: 0;
+  border: 0;
   border-radius: 2px;
   background: var(--robot);
   cursor: pointer;
@@ -417,7 +422,10 @@ select.button {
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 2px 14px;
   margin: 8px 12px;
-  font: 12px ui-monospace, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
 }
 
 .readings div {
@@ -491,7 +499,10 @@ select.button {
   margin: 0;
   padding: 0 0 24px;
   list-style: none;
-  font: 12px ui-monospace, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
 }
 
 .entry,
@@ -524,9 +535,18 @@ select.button {
   background: #2b2610;
 }
 
+/* The tick is a button, but looks and copies like the text beside it, and stays level with its first line. */
 .entryTick {
   flex: none;
+  align-self: flex-start;
   width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  user-select: text;
+  cursor: pointer;
   color: #6b7a8d;
 }
 

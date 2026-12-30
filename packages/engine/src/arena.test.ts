@@ -83,22 +83,78 @@ describe("an arena is refused when", () => {
   });
 
   it("a gap between two walls is open but less than 60 wide", () => {
-    expect(broken(arena([[200, 400, 100, 100], [360, 400, 100, 100]]))).toEqual([]);
-    expect(broken(arena([[200, 400, 100, 100], [359, 400, 100, 100]]))).toEqual(["gap-too-narrow"]);
-    expect(broken(arena([[400, 200, 100, 100], [400, 340, 100, 100]]))).toEqual(["gap-too-narrow"]);
+    expect(
+      broken(
+        arena([
+          [200, 400, 100, 100],
+          [360, 400, 100, 100],
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      broken(
+        arena([
+          [200, 400, 100, 100],
+          [359, 400, 100, 100],
+        ]),
+      ),
+    ).toEqual(["gap-too-narrow"]);
+    expect(
+      broken(
+        arena([
+          [400, 200, 100, 100],
+          [400, 340, 100, 100],
+        ]),
+      ),
+    ).toEqual(["gap-too-narrow"]);
     // Corner to corner: 40 across and 40 up is a gap of about 57.
-    expect(broken(arena([[200, 200, 100, 100], [340, 340, 100, 100]]))).toEqual(["gap-too-narrow"]);
-    expect(broken(arena([[200, 200, 100, 100], [345, 345, 100, 100]]))).toEqual([]);
+    expect(
+      broken(
+        arena([
+          [200, 200, 100, 100],
+          [340, 340, 100, 100],
+        ]),
+      ),
+    ).toEqual(["gap-too-narrow"]);
+    expect(
+      broken(
+        arena([
+          [200, 200, 100, 100],
+          [345, 345, 100, 100],
+        ]),
+      ),
+    ).toEqual([]);
     // Walls that touch or overlap leave no gap at all.
-    expect(broken(arena([[200, 400, 100, 100], [300, 400, 100, 100]]))).toEqual([]);
-    expect(broken(arena([[200, 400, 100, 100], [250, 450, 100, 100]]))).toEqual([]);
+    expect(
+      broken(
+        arena([
+          [200, 400, 100, 100],
+          [300, 400, 100, 100],
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      broken(
+        arena([
+          [200, 400, 100, 100],
+          [250, 450, 100, 100],
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("a wall cuts the floor in two", () => {
     expect(broken(arena([[0, 490, 1000, 20]]))).toEqual(["floor-divided"]);
     expect(broken(arena([[490, 0, 20, 1000]]))).toEqual(["floor-divided"]);
     // The same wall with a doorway in it is fine.
-    expect(broken(arena([[0, 490, 400, 20], [500, 490, 500, 20]]))).toEqual([]);
+    expect(
+      broken(
+        arena([
+          [0, 490, 400, 20],
+          [500, 490, 500, 20],
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("walls seal off a room", () => {
@@ -114,7 +170,14 @@ describe("an arena is refused when", () => {
 
   it("two parts of the floor meet only at a point", () => {
     // Two blocks touching corner to corner leave no way through between the other two quarters.
-    expect(broken(arena([[0, 0, 500, 500], [500, 500, 500, 500]]))).toEqual(["floor-divided"]);
+    expect(
+      broken(
+        arena([
+          [0, 0, 500, 500],
+          [500, 500, 500, 500],
+        ]),
+      ),
+    ).toEqual(["floor-divided"]);
   });
 
   it("there is not room for eight starting positions", () => {
@@ -127,7 +190,16 @@ describe("an arena is refused when", () => {
   });
 
   it("names every rule broken, each with a message in plain words", () => {
-    const problems = validateArena(arena([[-10, 100, 10, 300], [500, 500, 100, 100]], 700, 1000));
+    const problems = validateArena(
+      arena(
+        [
+          [-10, 100, 10, 300],
+          [500, 500, 100, 100],
+        ],
+        700,
+        1000,
+      ),
+    );
     expect(problems.map((p) => p.rule)).toEqual(["size", "wall-outside", "wall-too-thin"]);
     for (const problem of problems) expect(problem.message.length).toBeGreaterThan(10);
   });

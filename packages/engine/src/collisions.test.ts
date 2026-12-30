@@ -19,7 +19,8 @@ const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math
 const headingFrom = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI;
 
-const fullSpeedOn = (heading: number) => `onTick(() => { turnTo(${heading}); if (battle.tick > ${SETTLED}) setSpeed(6); });`;
+const fullSpeedOn = (heading: number) =>
+  `onTick(() => { turnTo(${heading}); if (battle.tick > ${SETTLED}) setSpeed(6); });`;
 /** Program text: drive to a point and stop there. */
 const goTo = (x: number, y: number) => `
   const dx = ${x} - robot.x, dy = ${y} - robot.y, left = Math.hypot(dx, dy);

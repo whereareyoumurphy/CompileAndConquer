@@ -109,7 +109,8 @@ onTick(() => {
   if (wasHit || bumped) side = -side;
   wasHit = false;
   bumped = false;
-  const nearEdge = robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
+  const nearEdge =
+    robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
   if (nearEdge) turnTo(middle);
   else if (target.distance > CIRCLE_AT + 40) turnTo(target.bearing + side * 40);
   else if (target.distance < CIRCLE_AT - 40) turnTo(target.bearing + side * 130);

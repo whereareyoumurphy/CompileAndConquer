@@ -11,7 +11,9 @@ describe("the helpers a program is given", () => {
   it("angleBetween gives the turn from one heading to another, clockwise positive, the shortest way", () => {
     expect(inTick(`angleBetween(10, 50) === 40 && angleBetween(50, 10) === -40`)).toBe(true);
     expect(inTick(`angleBetween(350, 20) === 30 && angleBetween(20, 350) === -30`)).toBe(true);
-    expect(inTick(`angleBetween(0, 180) === 180 && angleBetween(90, 90) === 0 && angleBetween(-90, 450) === 180`)).toBe(true);
+    expect(inTick(`angleBetween(0, 180) === 180 && angleBetween(90, 90) === 0 && angleBetween(-90, 450) === 180`)).toBe(
+      true,
+    );
   });
 
   it("headingTo gives the compass heading from the robot to a point", () => {
@@ -21,7 +23,7 @@ describe("the helpers a program is given", () => {
     expect(inTick(near(`headingTo(robot.x - 100, robot.y)`, 270))).toBe(true);
     expect(inTick(near(`headingTo(robot.x - 100, robot.y + 100)`, 315))).toBe(true);
     // To a fixed point, from wherever this robot started.
-    const expected = (((Math.atan2(500 - x, 500 - y) * 180) / Math.PI) + 360) % 360;
+    const expected = ((Math.atan2(500 - x, 500 - y) * 180) / Math.PI + 360) % 360;
     expect(inTick(near(`headingTo(500, 500)`, expected))).toBe(true);
   });
 
@@ -34,12 +36,20 @@ describe("the helpers a program is given", () => {
   it("aimedAt says whether the turret is within so many degrees of a heading", () => {
     // The turret starts aligned with the body.
     expect(inTick(`aimedAt(${heading}, 0)`)).toBe(true);
-    expect(inTick(`aimedAt(${heading} + 3, 3) && aimedAt(${heading} - 3, 3) && aimedAt(${heading} + 363, 3)`)).toBe(true);
-    expect(inTick(`!aimedAt(${heading} + 3.5, 3) && !aimedAt(${heading} - 3.5, 3) && !aimedAt(${heading} + 180, 90)`)).toBe(true);
+    expect(inTick(`aimedAt(${heading} + 3, 3) && aimedAt(${heading} - 3, 3) && aimedAt(${heading} + 363, 3)`)).toBe(
+      true,
+    );
+    expect(
+      inTick(`!aimedAt(${heading} + 3.5, 3) && !aimedAt(${heading} - 3.5, 3) && !aimedAt(${heading} + 180, 90)`),
+    ).toBe(true);
   });
 
   it("work during setup too", () => {
-    expect(inSetup(`angleBetween(350, 20) === 30 && distanceTo(robot.x, robot.y) === 0 && aimedAt(robot.turretHeading, 1) && headingTo(robot.x, robot.y + 1) === 0`)).toBe(true);
+    expect(
+      inSetup(
+        `angleBetween(350, 20) === 30 && distanceTo(robot.x, robot.y) === 0 && aimedAt(robot.turretHeading, 1) && headingTo(robot.x, robot.y + 1) === 0`,
+      ),
+    ).toBe(true);
   });
 
   it("measure from the robot's reading of the tick, not from where it started", () => {

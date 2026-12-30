@@ -16,7 +16,8 @@ const NOT_A_RECORDING = "This file is not a recording: it has no header with a f
 const DAMAGED = "This recording is damaged or incomplete, and cannot be played.";
 
 type Fields = Record<string, unknown>;
-const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 const isList = Array.isArray as (value: unknown) => value is unknown[];
 const areNumbers = (value: Fields, ...names: string[]) => names.every((name) => Number.isFinite(value[name]));
 
@@ -38,25 +39,50 @@ export function readRecording(text: string): RecordingRead {
   if (!isObject(file) || !isObject(file.header) || !("formatVersion" in file.header)) return refuse(NOT_A_RECORDING);
   const { header, frames, result } = file;
   if (header.formatVersion !== RECORDING_FORMAT_VERSION) {
-    return refuse(`This recording is in format version ${String(header.formatVersion)}. This game plays version ${RECORDING_FORMAT_VERSION}.`);
+    return refuse(
+      `This recording is in format version ${String(header.formatVersion)}. This game plays version ${RECORDING_FORMAT_VERSION}.`,
+    );
   }
 
   const { arena, robots } = header;
-  if (!isObject(arena) || typeof arena.name !== "string" || !areNumbers(arena, "width", "height") || !isList(arena.walls)) return refuse(DAMAGED);
-  if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height"))) return refuse(DAMAGED);
+  if (
+    !isObject(arena) ||
+    typeof arena.name !== "string" ||
+    !areNumbers(arena, "width", "height") ||
+    !isList(arena.walls)
+  )
+    return refuse(DAMAGED);
+  if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height")))
+    return refuse(DAMAGED);
   if (!isObject(header.ruleset) || !areNumbers(header, "seed", "timeLimit")) return refuse(DAMAGED);
   if (!isList(robots) || robots.length === 0) return refuse(DAMAGED);
-  if (!robots.every((robot) => isObject(robot) && typeof robot.name === "string" && areNumbers(robot, "x", "y", "heading"))) return refuse(DAMAGED);
+  if (
+    !robots.every(
+      (robot) => isObject(robot) && typeof robot.name === "string" && areNumbers(robot, "x", "y", "heading"),
+    )
+  )
+    return refuse(DAMAGED);
 
-  const isRobot = (index: unknown) => Number.isInteger(index) && (index as number) >= 0 && (index as number) < robots.length;
+  const isRobot = (index: unknown) =>
+    Number.isInteger(index) && (index as number) >= 0 && (index as number) < robots.length;
   const isFrame = (frame: unknown, tick: number) =>
     isObject(frame) &&
     frame.tick === tick &&
     isList(frame.robots) &&
     frame.robots.length === robots.length &&
-    frame.robots.every((robot) => isObject(robot) && areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health", "gunAmmo", "missileAmmo")) &&
+    frame.robots.every(
+      (robot) =>
+        isObject(robot) &&
+        areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health", "gunAmmo", "missileAmmo"),
+    ) &&
     isList(frame.projectiles) &&
-    frame.projectiles.every((shot) => isObject(shot) && typeof shot.weapon === "string" && isRobot(shot.owner) && areNumbers(shot, "id", "x", "y", "heading")) &&
+    frame.projectiles.every(
+      (shot) =>
+        isObject(shot) &&
+        typeof shot.weapon === "string" &&
+        isRobot(shot.owner) &&
+        areNumbers(shot, "id", "x", "y", "heading"),
+    ) &&
     isList(frame.happened) &&
     frame.happened.every(
       (happening) =>
@@ -68,15 +94,25 @@ export function readRecording(text: string): RecordingRead {
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED);
 
-  if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1) return refuse(DAMAGED);
+  if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1)
+    return refuse(DAMAGED);
   if (!isList(result.ranking) || result.ranking.length !== robots.length) return refuse(DAMAGED);
-  if (!result.ranking.every((entry) => isObject(entry) && isRobot(entry.robot) && Number.isInteger(entry.place))) return refuse(DAMAGED);
+  if (!result.ranking.every((entry) => isObject(entry) && isRobot(entry.robot) && Number.isInteger(entry.place)))
+    return refuse(DAMAGED);
   // The result names who came first, so some robot must have.
   if (!result.ranking.some((entry) => isObject(entry) && entry.place === 1)) return refuse(DAMAGED);
   const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit");
   const isStatistics = (statistics: unknown) =>
-    isObject(statistics) && areNumbers(statistics, "damageDealt", "damageTaken", "kills", "ticksSurvived") && isWeapon(statistics.gun) && isWeapon(statistics.missile);
-  if (!isList(result.statistics) || result.statistics.length !== robots.length || !result.statistics.every(isStatistics)) return refuse(DAMAGED);
+    isObject(statistics) &&
+    areNumbers(statistics, "damageDealt", "damageTaken", "kills", "ticksSurvived") &&
+    isWeapon(statistics.gun) &&
+    isWeapon(statistics.missile);
+  if (
+    !isList(result.statistics) ||
+    result.statistics.length !== robots.length ||
+    !result.statistics.every(isStatistics)
+  )
+    return refuse(DAMAGED);
 
   const parts = file.private ?? robots.map(() => null);
   const isPart = (part: unknown) =>
@@ -84,7 +120,12 @@ export function readRecording(text: string): RecordingRead {
     (isObject(part) &&
       typeof part.program === "string" &&
       isList(part.log) &&
-      part.log.every((entry) => isObject(entry) && Number.isInteger(entry.tick) && (typeof entry.message === "string" || isList(entry.values))) &&
+      part.log.every(
+        (entry) =>
+          isObject(entry) &&
+          Number.isInteger(entry.tick) &&
+          (typeof entry.message === "string" || isList(entry.values)),
+      ) &&
       isList(part.budgetUsed));
   if (!isList(parts) || parts.length !== robots.length || !parts.every(isPart)) return refuse(DAMAGED);
 

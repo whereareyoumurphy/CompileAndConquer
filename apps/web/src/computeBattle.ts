@@ -13,7 +13,10 @@ export interface BattleComputation {
  * Computes a battle in a Web Worker of its own, so the page stays responsive and
  * cancelling is simply ending the worker.
  */
-export function computeBattle(setup: BattleSetup, onProgress: (tick: number, timeLimit: number) => void): BattleComputation {
+export function computeBattle(
+  setup: BattleSetup,
+  onProgress: (tick: number, timeLimit: number) => void,
+): BattleComputation {
   const worker = new Worker(new URL("./battleWorker.ts", import.meta.url), { type: "module" });
 
   const recording = new Promise<Recording>((resolve, reject) => {

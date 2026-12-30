@@ -10,7 +10,9 @@ describe("the ranking of a battle", () => {
   });
 
   it("ranks destroyed robots below survivors, later deaths above earlier ones", () => {
-    expect(rankRobots([destroyed(10), destroyed(300), survivor(1), destroyed(299), survivor(100)])).toEqual([5, 3, 2, 4, 1]);
+    expect(rankRobots([destroyed(10), destroyed(300), survivor(1), destroyed(299), survivor(100)])).toEqual([
+      5, 3, 2, 4, 1,
+    ]);
     // However much damage a destroyed robot dealt, and however early another fell.
     expect(rankRobots([destroyed(10, 500), survivor(1, 0), destroyed(11, 0)])).toEqual([3, 1, 2]);
   });

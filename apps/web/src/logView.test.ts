@@ -2,7 +2,11 @@ import type { LogEntry } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { entriesReached, entryText } from "./logView.ts";
 
-const wrote = (tick: number, ...values: Extract<LogEntry, { values: unknown }>["values"]): LogEntry => ({ tick, line: 1, values });
+const wrote = (tick: number, ...values: Extract<LogEntry, { values: unknown }>["values"]): LogEntry => ({
+  tick,
+  line: 1,
+  values,
+});
 
 describe("how far playback has got through a log", () => {
   // Entries in ticks 0 (setup), 3, 3, 3, 7 and 12.
@@ -35,7 +39,9 @@ describe("how far playback has got through a log", () => {
 describe("a log entry as a line of text", () => {
   it("shows text as it is and other values written out, separated by spaces", () => {
     expect(entryText(wrote(1, "speed", 4.5, true, null))).toBe("speed 4.5 true null");
-    expect(entryText(wrote(1, "seen", [1, 2], { name: "Hunter", distance: 120 }))).toBe('seen [1,2] {"name":"Hunter","distance":120}');
+    expect(entryText(wrote(1, "seen", [1, 2], { name: "Hunter", distance: 120 }))).toBe(
+      'seen [1,2] {"name":"Hunter","distance":120}',
+    );
     expect(entryText(wrote(1))).toBe("");
     expect(entryText(wrote(1, "", "two  spaces"))).toBe(" two  spaces");
   });

@@ -16,7 +16,14 @@ describe("the problems listed under the editor", () => {
       [{ start: 4, length: 5, messageText: "Type 'string' is not assignable to type 'number'." }],
     );
     expect(problems).toEqual([
-      { kind: "type", line: 1, column: 5, endLine: 1, endColumn: 10, message: "Type 'string' is not assignable to type 'number'." },
+      {
+        kind: "type",
+        line: 1,
+        column: 5,
+        endLine: 1,
+        endColumn: 10,
+        message: "Type 'string' is not assignable to type 'number'.",
+      },
       { kind: "syntax", line: 3, column: 17, endLine: 3, endColumn: 18, message: "')' expected." },
     ]);
   });
@@ -26,13 +33,24 @@ describe("what only the sandbox can say of a program", () => {
   const source = `let look = 0;\n  let look = 1;\nonTick(() => {});`;
 
   it("is listed as a syntax error on the whole of its line, with what the sandbox said", () => {
-    expect(programProblems(source, [], [], { unreadable: { message: "SyntaxError: redeclaration of 'look'", line: 2 } })).toEqual([
-      { kind: "syntax", line: 2, column: 3, endLine: 2, endColumn: 16, message: "SyntaxError: redeclaration of 'look'" },
+    expect(
+      programProblems(source, [], [], { unreadable: { message: "SyntaxError: redeclaration of 'look'", line: 2 } }),
+    ).toEqual([
+      {
+        kind: "syntax",
+        line: 2,
+        column: 3,
+        endLine: 2,
+        endColumn: 16,
+        message: "SyntaxError: redeclaration of 'look'",
+      },
     ]);
   });
 
   it("is put on the first line when the sandbox could not say where", () => {
-    expect(programProblems(source, [], [], { unreadable: { message: "SyntaxError: no", line: null } })).toMatchObject([{ kind: "syntax", line: 1, column: 1, endColumn: 14 }]);
+    expect(programProblems(source, [], [], { unreadable: { message: "SyntaxError: no", line: null } })).toMatchObject([
+      { kind: "syntax", line: 1, column: 1, endColumn: 14 },
+    ]);
   });
 });
 
@@ -44,7 +62,14 @@ describe("using what a program does not have", () => {
       { start: 45, length: 4 },
       { start: 75, length: 4 },
     ];
-    expect(programProblems(source, [], [], { unavailable }).map(({ kind, line, column, message }) => ({ kind, line, column, message }))).toEqual([
+    expect(
+      programProblems(source, [], [], { unavailable }).map(({ kind, line, column, message }) => ({
+        kind,
+        line,
+        column,
+        message,
+      })),
+    ).toEqual([
       { kind: "type", line: 1, column: 19, message: "A program has no Math.random. Use random() instead." },
       { kind: "type", line: 2, column: 13, message: "A program has no Date. Use battle.tick to tell the time." },
       { kind: "type", line: 3, column: 19, message: "A program has no Date. Use battle.tick to tell the time." },
@@ -53,14 +78,23 @@ describe("using what a program does not have", () => {
 });
 
 describe("whether a program may be run", () => {
-  const at = (kind: Problem["kind"], line: number): Problem => ({ kind, line, column: 1, endLine: line, endColumn: 2, message: "…" });
+  const at = (kind: Problem["kind"], line: number): Problem => ({
+    kind,
+    line,
+    column: 1,
+    endLine: line,
+    endColumn: 2,
+    message: "…",
+  });
 
   it("is refused for a syntax error, saying which line to fix", () => {
     expect(runRefusal([at("syntax", 3)])).toBe("Fix the syntax error on line 3 before running.");
   });
 
   it("names the first line to fix when there are several syntax errors", () => {
-    expect(runRefusal([at("type", 1), at("syntax", 4), at("syntax", 9)])).toBe("Fix the syntax error on line 4 before running.");
+    expect(runRefusal([at("type", 1), at("syntax", 4), at("syntax", 9)])).toBe(
+      "Fix the syntax error on line 4 before running.",
+    );
   });
 
   it("is allowed with type problems, which are only warnings, and with no problems at all", () => {

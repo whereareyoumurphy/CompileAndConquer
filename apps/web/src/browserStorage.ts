@@ -82,7 +82,10 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
           }
         };
         transaction.oncomplete = () => resolve(result);
-        transaction.onabort = () => reject(thrown ? thrown.error : (transaction.error ?? new Error("The browser's storage could not be written to.")));
+        transaction.onabort = () =>
+          reject(
+            thrown ? thrown.error : (transaction.error ?? new Error("The browser's storage could not be written to.")),
+          );
       });
     },
 
@@ -100,7 +103,8 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
       transaction.objectStore(REMEMBERED).put(setup, SETUP);
       return new Promise<void>((resolve, reject) => {
         transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error ?? new Error("The browser's storage could not be written to."));
+        transaction.onabort = () =>
+          reject(transaction.error ?? new Error("The browser's storage could not be written to."));
       });
     },
   };

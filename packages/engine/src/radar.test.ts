@@ -25,20 +25,31 @@ describe("a scan", () => {
     const names = (others: ReturnType<typeof other>[]) => scanFor(look(0, 20), others).robots.map((r) => r.name);
     const at = (degrees: number, name: string) =>
       other(500 + 200 * Math.sin((degrees * Math.PI) / 180), 500 + 200 * Math.cos((degrees * Math.PI) / 180), name);
-    expect(names([at(9, "inside right"), at(11, "outside right"), at(-9, "inside left"), at(-11, "outside left"), at(180, "behind")]).sort()).toEqual([
-      "inside left",
-      "inside right",
-    ]);
+    expect(
+      names([
+        at(9, "inside right"),
+        at(11, "outside right"),
+        at(-9, "inside left"),
+        at(-11, "outside left"),
+        at(180, "behind"),
+      ]).sort(),
+    ).toEqual(["inside left", "inside right"]);
   });
 
   it("measures the arc across north without a seam", () => {
-    const names = scanFor(look(355, 20), [other(500 + 30, 500 + 400, "east of north"), other(500 - 100, 500 + 400, "west of north")]).robots.map((r) => r.name);
+    const names = scanFor(look(355, 20), [
+      other(500 + 30, 500 + 400, "east of north"),
+      other(500 - 100, 500 + 400, "west of north"),
+    ]).robots.map((r) => r.name);
     // 30 across at 400 up is 4.3° east of north: 9.3° from the centre line. 100 across is 14° west: 9° from it.
     expect(names.sort()).toEqual(["east of north", "west of north"]);
   });
 
   it("reaches 600 units and no further", () => {
-    const names = scanFor(look(90, 10, { x: 100, y: 500 }), [other(695, 500, "in range"), other(705, 500, "out of range")]).robots.map((r) => r.name);
+    const names = scanFor(look(90, 10, { x: 100, y: 500 }), [
+      other(695, 500, "in range"),
+      other(705, 500, "out of range"),
+    ]).robots.map((r) => r.name);
     expect(names).toEqual(["in range"]);
   });
 
@@ -73,7 +84,11 @@ describe("a scan", () => {
   });
 
   it("lists robots nearest first", () => {
-    const names = scanFor(look(90, 30, { x: 100, y: 500 }), [other(600, 520, "far"), other(250, 490, "near"), other(400, 500, "middle")]).robots.map((r) => r.name);
+    const names = scanFor(look(90, 30, { x: 100, y: 500 }), [
+      other(600, 520, "far"),
+      other(250, 490, "near"),
+      other(400, 500, "middle"),
+    ]).robots.map((r) => r.name);
     expect(names).toEqual(["near", "middle", "far"]);
   });
 });

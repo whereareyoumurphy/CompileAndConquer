@@ -8,7 +8,14 @@ import { moveRobots } from "./movement.ts";
 import { rankRobots } from "./ranking.ts";
 import { RECORDING_FORMAT_VERSION } from "./recordingFile.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
-import { refusedScan, startProgram, type ProgramEvent, type ProgramInstance, type Reply, type Sandbox } from "./sandbox.ts";
+import {
+  refusedScan,
+  startProgram,
+  type ProgramEvent,
+  type ProgramInstance,
+  type Reply,
+  type Sandbox,
+} from "./sandbox.ts";
 import { startPositions } from "./start.ts";
 import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
@@ -118,7 +125,13 @@ export interface DestroyedHappening {
 }
 
 /** One thing that happened in a tick. */
-export type Happening = ScanHappening | CollisionHappening | ShotHappening | BlastHappening | HitHappening | DestroyedHappening;
+export type Happening =
+  | ScanHappening
+  | CollisionHappening
+  | ShotHappening
+  | BlastHappening
+  | HitHappening
+  | DestroyedHappening;
 
 export interface Frame {
   tick: number;
@@ -253,7 +266,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   const starts = startPositions(setup.robots.length, arena, rules, random);
   const robots: Robot[] = starts.map((start, i) => {
     // The turret starts aligned with the body.
-    const state = { ...start, turretHeading: start.heading, speed: 0, health: rules.startHealth, gunAmmo: rules.gunAmmo, missileAmmo: rules.missileAmmo };
+    const state = {
+      ...start,
+      turretHeading: start.heading,
+      speed: 0,
+      health: rules.startHealth,
+      gunAmmo: rules.gunAmmo,
+      missileAmmo: rules.missileAmmo,
+    };
     return {
       name: setup.robots[i]!.name,
       state,
@@ -266,7 +286,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       gun: { ammo: rules.gunAmmo, reload: 0, firing: false },
       missile: { ammo: rules.missileAmmo, reload: 0, firing: false },
       destroyedAt: null,
-      statistics: { damageDealt: 0, damageTaken: 0, kills: 0, gun: { fired: 0, hit: 0 }, missile: { fired: 0, hit: 0 }, ticksSurvived: 0 },
+      statistics: {
+        damageDealt: 0,
+        damageTaken: 0,
+        kills: 0,
+        gun: { fired: 0, hit: 0 },
+        missile: { fired: 0, hit: 0 },
+        ticksSurvived: 0,
+      },
       events: [],
     };
   });
@@ -276,58 +303,77 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   let nextProjectile = 1;
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
-  const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings, gunReload: robot.gun.reload, missileReload: robot.missile.reload });
+  const readingsOf = (robot: Robot, tick: number) => ({
+    tick,
+    ...robot.readings,
+    gunReload: robot.gun.reload,
+    missileReload: robot.missile.reload,
+  });
 
   try {
     robots.forEach((robot, i) => {
       programs.push(
-        startProgram(sandbox, setup.robots[i]!.converted?.javascript ?? setup.robots[i]!.program, {
-          name: robot.name,
-          arenaWidth: arena.width,
-          arenaHeight: arena.height,
-          rules,
-          // Each robot draws from its own stream, so one program's use of random never shifts another's.
-          random: seededRandom(Math.floor(random() * 2 ** 32)),
-          start: readingsOf(robot, 0),
-          act(action, value) {
-            if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
-            if (action === "setSpeed") {
-              robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, value));
-              return robot.targetSpeed === value ? ACCEPTED : CLAMPED;
-            }
-            if (!Number.isFinite(value)) return BAD_VALUE;
-            // A turn-by or aim-by becomes a fixed target heading when it is requested.
-            if (action === "turnTo") robot.targetHeading = normaliseHeading(value);
-            else if (action === "turnBy") robot.targetHeading = normaliseHeading(robot.readings.heading + value);
-            else if (action === "aimTo") robot.targetTurretHeading = normaliseHeading(value);
-            else robot.targetTurretHeading = normaliseHeading(robot.readings.turretHeading + value);
-            return ACCEPTED;
+        startProgram(
+          sandbox,
+          setup.robots[i]!.converted?.javascript ?? setup.robots[i]!.program,
+          {
+            name: robot.name,
+            arenaWidth: arena.width,
+            arenaHeight: arena.height,
+            rules,
+            // Each robot draws from its own stream, so one program's use of random never shifts another's.
+            random: seededRandom(Math.floor(random() * 2 ** 32)),
+            start: readingsOf(robot, 0),
+            act(action, value) {
+              if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
+              if (action === "setSpeed") {
+                robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, value));
+                return robot.targetSpeed === value ? ACCEPTED : CLAMPED;
+              }
+              if (!Number.isFinite(value)) return BAD_VALUE;
+              // A turn-by or aim-by becomes a fixed target heading when it is requested.
+              if (action === "turnTo") robot.targetHeading = normaliseHeading(value);
+              else if (action === "turnBy") robot.targetHeading = normaliseHeading(robot.readings.heading + value);
+              else if (action === "aimTo") robot.targetTurretHeading = normaliseHeading(value);
+              else robot.targetTurretHeading = normaliseHeading(robot.readings.turretHeading + value);
+              return ACCEPTED;
+            },
+            fire(name) {
+              if (name !== "gun" && name !== "missile") return BAD_VALUE;
+              const weapon = robot[name];
+              if (weapon.ammo === 0) return refused("no-ammo");
+              if (weapon.reload > 0 || weapon.firing) return refused("reloading");
+              // The shot leaves later in the tick, once the turret has turned and the robot has moved.
+              weapon.firing = true;
+              return ACCEPTED;
+            },
+            scan(heading, width) {
+              if (heading === undefined || !Number.isFinite(heading) || width === undefined || Number.isNaN(width)) {
+                return refusedScan("bad-value");
+              }
+              if (robot.scanned) return refusedScan("already-scanned");
+              robot.scanned = true;
+              const arc = Math.min(rules.radarArcMax, Math.max(rules.radarArcMin, width));
+              // A scan is answered at once, from the snapshot every program sees this tick.
+              const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
+              const others = standing()
+                .filter((other) => other !== robot)
+                .map((other) => ({ name: other.name, ...other.readings }));
+              // Gun shots are invisible to radar, and a robot's radar ignores its own missiles.
+              const missiles = projectiles.filter(
+                (projectile) => projectile.weapon === "missile" && projectile.owner !== i,
+              );
+              happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
+              return {
+                ok: true,
+                reason: "",
+                clamped: arc !== width,
+                ...scan(look, others, missiles, arena, rules, robot.radarRandom),
+              };
+            },
           },
-          fire(name) {
-            if (name !== "gun" && name !== "missile") return BAD_VALUE;
-            const weapon = robot[name];
-            if (weapon.ammo === 0) return refused("no-ammo");
-            if (weapon.reload > 0 || weapon.firing) return refused("reloading");
-            // The shot leaves later in the tick, once the turret has turned and the robot has moved.
-            weapon.firing = true;
-            return ACCEPTED;
-          },
-          scan(heading, width) {
-            if (heading === undefined || !Number.isFinite(heading) || width === undefined || Number.isNaN(width)) {
-              return refusedScan("bad-value");
-            }
-            if (robot.scanned) return refusedScan("already-scanned");
-            robot.scanned = true;
-            const arc = Math.min(rules.radarArcMax, Math.max(rules.radarArcMin, width));
-            // A scan is answered at once, from the snapshot every program sees this tick.
-            const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
-            const others = standing().filter((other) => other !== robot).map((other) => ({ name: other.name, ...other.readings }));
-            // Gun shots are invisible to radar, and a robot's radar ignores its own missiles.
-            const missiles = projectiles.filter((projectile) => projectile.weapon === "missile" && projectile.owner !== i);
-            happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
-            return { ok: true, reason: "", clamped: arc !== width, ...scan(look, others, missiles, arena, rules, robot.radarRandom) };
-          },
-        }, setup.robots[i]!.converted?.lines),
+          setup.robots[i]!.converted?.lines,
+        ),
       );
     });
     const snapshot = (tick: number): Frame => ({
@@ -370,7 +416,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
 
       // 3. Speeds change, robots move, collisions are resolved.
       for (const { robot } of inPlay) robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
-      for (const collision of moveRobots(inPlay.map(({ robot }) => robot.state), arena, rules)) {
+      for (const collision of moveRobots(
+        inPlay.map(({ robot }) => robot.state),
+        arena,
+        rules,
+      )) {
         const { other, bearing } = collision;
         const robot = inPlay[collision.robot]!.i;
         if (other === undefined) happened.push({ type: "collision", robot, with: collision.with, bearing });
@@ -388,7 +438,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           // The tick it fires in is the first of its reload.
           weapon.reload = (name === "gun" ? rules.gunReload : rules.missileReload) - 1;
           robot.statistics[name].fired++;
-          const projectile = { id: nextProjectile++, weapon: name, owner: i, x: robot.state.x, y: robot.state.y, heading: robot.state.turretHeading };
+          const projectile = {
+            id: nextProjectile++,
+            weapon: name,
+            owner: i,
+            x: robot.state.x,
+            y: robot.state.y,
+            heading: robot.state.turretHeading,
+          };
           projectiles.push(projectile);
           happened.push({ type: "shot", robot: i, weapon: name, projectile: projectile.id });
         }
@@ -397,7 +454,12 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       }
 
       // 5. Projectiles move; hits and blasts apply damage. A destroyed robot's shots fly on.
-      const flight = flyProjectiles(projectiles, robots.map((robot) => robot.state), arena, rules);
+      const flight = flyProjectiles(
+        projectiles,
+        robots.map((robot) => robot.state),
+        arena,
+        rules,
+      );
       projectiles = flight.flying;
       /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
       const landed = new Set<number>();
@@ -406,7 +468,17 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         const owner = robots[hit.owner]!;
         const damage = Math.min(hit.damage, target.state.health);
         target.state.health -= damage;
-        happened.push({ type: "hit", robot: hit.robot, by: hit.owner, weapon: hit.weapon, projectile: hit.projectile, damage, bearing: hit.bearing, x: hit.x, y: hit.y });
+        happened.push({
+          type: "hit",
+          robot: hit.robot,
+          by: hit.owner,
+          weapon: hit.weapon,
+          projectile: hit.projectile,
+          damage,
+          bearing: hit.bearing,
+          x: hit.x,
+          y: hit.y,
+        });
         if (damage === 0) return;
         target.statistics.damageTaken += damage;
         // What a robot does to itself is damage taken, and nothing else.
@@ -421,13 +493,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       let last: number | undefined;
       for (const hit of flight.hits) {
         const blast = blasts.get(hit.projectile);
-        if (blast && hit.projectile !== last) happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
+        if (blast && hit.projectile !== last)
+          happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
         blasts.delete(hit.projectile);
         last = hit.projectile;
         applyHit(hit);
       }
       // Blasts that caught nothing.
-      for (const blast of blasts.values()) happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
+      for (const blast of blasts.values())
+        happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
 
       // 6. Robots at zero health are destroyed, all at once. Their programs stop there.
       const fallen = inPlay.filter(({ robot }) => robot.state.health === 0);
@@ -449,7 +523,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           const { weapon, damage, bearing } = happening;
           tell(happening.robot, { type: "hit", event: { weapon, damage, bearing } });
           // A shot lands when it damages another robot: being caught in its own blast is only a hit.
-          if (happening.by !== happening.robot) tell(happening.by, { type: "shotLanded", event: { weapon, target: robots[happening.robot]!.name, damage } });
+          if (happening.by !== happening.robot)
+            tell(happening.by, {
+              type: "shotLanded",
+              event: { weapon, target: robots[happening.robot]!.name, damage },
+            });
         } else if (happening.type === "destroyed") {
           robots.forEach((_, i) => tell(i, { type: "robotDestroyed", event: { name: robots[happening.robot]!.name } }));
         }
@@ -468,7 +546,13 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
 
     const ticks = frames.length - 1;
     for (const robot of robots) robot.statistics.ticksSurvived = robot.destroyedAt ?? ticks;
-    const places = rankRobots(robots.map((robot) => ({ destroyedAt: robot.destroyedAt, health: robot.state.health, damageDealt: robot.statistics.damageDealt })));
+    const places = rankRobots(
+      robots.map((robot) => ({
+        destroyedAt: robot.destroyedAt,
+        health: robot.state.health,
+        damageDealt: robot.statistics.damageDealt,
+      })),
+    );
     return {
       header: {
         formatVersion: RECORDING_FORMAT_VERSION,
@@ -483,10 +567,16 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       result: {
         ended,
         ticks,
-        ranking: places.map((place, robot) => ({ robot, place })).sort((a, b) => a.place - b.place || a.robot - b.robot),
+        ranking: places
+          .map((place, robot) => ({ robot, place }))
+          .sort((a, b) => a.place - b.place || a.robot - b.robot),
         statistics: robots.map((robot) => robot.statistics),
       },
-      private: robots.map((_, i) => ({ program: setup.robots[i]!.program, log: programs[i]!.log, budgetUsed: budgetUsed[i]! })),
+      private: robots.map((_, i) => ({
+        program: setup.robots[i]!.program,
+        log: programs[i]!.log,
+        budgetUsed: budgetUsed[i]!,
+      })),
     };
   } finally {
     for (const program of programs) program.dispose();

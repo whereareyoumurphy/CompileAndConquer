@@ -26,8 +26,10 @@ function cosineSeries(x: number): number {
 }
 
 /** Sine and cosine of an angle from 0° to 90°, each from whichever series is working nearer to zero. */
-const sineInQuarter = (degrees: number) => (degrees <= 45 ? sineSeries(degrees * RADIANS_PER_DEGREE) : cosineSeries((90 - degrees) * RADIANS_PER_DEGREE));
-const cosineInQuarter = (degrees: number) => (degrees <= 45 ? cosineSeries(degrees * RADIANS_PER_DEGREE) : sineSeries((90 - degrees) * RADIANS_PER_DEGREE));
+const sineInQuarter = (degrees: number) =>
+  degrees <= 45 ? sineSeries(degrees * RADIANS_PER_DEGREE) : cosineSeries((90 - degrees) * RADIANS_PER_DEGREE);
+const cosineInQuarter = (degrees: number) =>
+  degrees <= 45 ? cosineSeries(degrees * RADIANS_PER_DEGREE) : sineSeries((90 - degrees) * RADIANS_PER_DEGREE);
 
 /** Splits an angle into the quarter turn it lies in (0 to 3) and how far into that quarter it is. */
 function quarterOf(degrees: number): [quarter: number, within: number] {

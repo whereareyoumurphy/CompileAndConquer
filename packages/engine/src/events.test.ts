@@ -5,20 +5,31 @@ import type { Happening, Recording } from "./battle.ts";
 import { battle } from "./testing.ts";
 
 const field = (count: number, seed: number, arena: Arena = openField) => {
-  const starts = battle(Array.from({ length: count }, () => ""), 0, seed, arena).header.robots;
+  const starts = battle(
+    Array.from({ length: count }, () => ""),
+    0,
+    seed,
+    arena,
+  ).header.robots;
   return {
     starts,
-    bearing: (from: number, to: number) => normaliseHeading((Math.atan2(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y) * 180) / Math.PI),
+    bearing: (from: number, to: number) =>
+      normaliseHeading((Math.atan2(starts[to]!.x - starts[from]!.x, starts[to]!.y - starts[from]!.y) * 180) / Math.PI),
   };
 };
-const shooter = (heading: number, weapon: "gun" | "missile") => `onTick(() => { aimTo(${heading}); if (aimedAt(${heading}, 0.001)) fire("${weapon}"); });`;
+const shooter = (heading: number, weapon: "gun" | "missile") =>
+  `onTick(() => { aimTo(${heading}); if (aimedAt(${heading}, 0.001)) fire("${weapon}"); });`;
 const ticksOf = (recording: Recording, type: Happening["type"]) =>
   recording.frames.filter((f) => f.happened.some((h) => h.type === type)).map((f) => f.tick);
 /** The ticks in which a robot's turret moved: how a program under test says "now". */
 const swungOn = (recording: Recording, robot: number) =>
-  recording.frames.filter((f, i) => i > 0 && f.robots[robot]!.turretHeading !== recording.frames[i - 1]!.robots[robot]!.turretHeading).map((f) => f.tick);
+  recording.frames
+    .filter((f, i) => i > 0 && f.robots[robot]!.turretHeading !== recording.frames[i - 1]!.robots[robot]!.turretHeading)
+    .map((f) => f.tick);
 const turnedOn = (recording: Recording, robot: number) =>
-  recording.frames.filter((f, i) => i > 0 && f.robots[robot]!.heading !== recording.frames[i - 1]!.robots[robot]!.heading).map((f) => f.tick);
+  recording.frames
+    .filter((f, i) => i > 0 && f.robots[robot]!.heading !== recording.frames[i - 1]!.robots[robot]!.heading)
+    .map((f) => f.tick);
 
 // With seed 3 two robots start 240 apart; a third stands 400 from the first.
 const SEED = 3;
@@ -80,7 +91,11 @@ describe("the robot-destroyed event", () => {
 
   it("gives every robot still standing the name of the robot destroyed", () => {
     const listener = `onRobotDestroyed((gone) => { if (gone.name === "Robot 2" && Object.keys(gone).join() === "name") aimBy(5); });`;
-    const recording = battle([shooter(three.bearing(0, 1), "gun") + listener.replace("aimBy(5)", "turnBy(5)"), "", listener], 300, SEED);
+    const recording = battle(
+      [shooter(three.bearing(0, 1), "gun") + listener.replace("aimBy(5)", "turnBy(5)"), "", listener],
+      300,
+      SEED,
+    );
     const [end] = ticksOf(recording, "destroyed");
     expect(swungOn(recording, 2)).toEqual([end! + 1]);
     expect(turnedOn(recording, 0)).toEqual([end! + 1]);
@@ -97,16 +112,31 @@ describe("the collided event", () => {
     for (const heading of [0, 90, 180, 270]) {
       const recording = battle([runInto(heading, "boundary")], 250);
       const [first] = ticksOf(recording, "collision");
-      expect(recording.frames[first!]!.happened).toContainEqual({ type: "collision", robot: 0, with: "boundary", bearing: heading });
+      expect(recording.frames[first!]!.happened).toContainEqual({
+        type: "collision",
+        robot: 0,
+        with: "boundary",
+        bearing: heading,
+      });
       expect(recording.frames[250]!.robots[0]!.turretHeading, `heading ${heading}`).toBe(heading);
     }
   });
 
   it("tells a robot it ran into a wall, and the bearing of the wall from where it stopped", () => {
-    const arena: Arena = { name: "Side wall", width: 1000, height: 1000, walls: [{ x: 700, y: 0, width: 300, height: 1000 }] };
+    const arena: Arena = {
+      name: "Side wall",
+      width: 1000,
+      height: 1000,
+      walls: [{ x: 700, y: 0, width: 300, height: 1000 }],
+    };
     const recording = battle([runInto(90, "wall")], 250, 1, arena);
     const [first] = ticksOf(recording, "collision");
-    expect(recording.frames[first!]!.happened).toContainEqual({ type: "collision", robot: 0, with: "wall", bearing: 90 });
+    expect(recording.frames[first!]!.happened).toContainEqual({
+      type: "collision",
+      robot: 0,
+      with: "wall",
+      bearing: 90,
+    });
     expect(recording.frames[250]!.robots[0]!.turretHeading).toBe(90);
   });
 
@@ -165,9 +195,13 @@ describe("events", () => {
     // The third fires every 11 ticks against the first's 10, so their shots drift into step.
     const offbeat = `onTick(() => { aimTo(${b2}); if (aimedAt(${b2}, 0.001) && battle.tick % 11 === 0) fire("gun"); });`;
     const recording = battle([shooter(three.bearing(0, 1), "gun"), counter, offbeat], 200, SEED);
-    const doubles = recording.frames.filter((f) => f.happened.filter((h) => h.type === "hit").length === 2).map((f) => f.tick);
+    const doubles = recording.frames
+      .filter((f) => f.happened.filter((h) => h.type === "hit").length === 2)
+      .map((f) => f.tick);
     expect(doubles.length).toBeGreaterThan(0);
-    expect(swungOn(recording, 1)).toEqual(doubles.map((tick) => tick + 1).filter((tick) => tick <= recording.result.ticks));
+    expect(swungOn(recording, 1)).toEqual(
+      doubles.map((tick) => tick + 1).filter((tick) => tick <= recording.result.ticks),
+    );
   });
 
   it("share the tick's budget: an overrun in an event handler ends the turn before the tick handler", () => {

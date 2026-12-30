@@ -1,4 +1,11 @@
-import { angleBetween, distanceToObstacle, normaliseHeading, type Recording, type Wall, type Weapon } from "@compile-and-conquer/engine";
+import {
+  angleBetween,
+  distanceToObstacle,
+  normaliseHeading,
+  type Recording,
+  type Wall,
+  type Weapon,
+} from "@compile-and-conquer/engine";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -142,7 +149,9 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     // A shot that ends this tick flies until it reaches whatever it strikes: a robot, a blast point, a wall or the boundary.
     for (const { id, weapon, x, y, heading } of from.projectiles) {
       if (to.projectiles.some((other) => other.id === id)) continue;
-      const end = to.happened.find((h) => (h.type === "hit" || h.type === "blast") && h.projectile === id) as { x: number; y: number } | undefined;
+      const end = to.happened.find((h) => (h.type === "hit" || h.type === "blast") && h.projectile === id) as
+        | { x: number; y: number }
+        | undefined;
       const reach = end ? Math.hypot(end.x - x, end.y - y) : distanceToObstacle(header.arena, { x, y }, heading);
       if (flown(weapon) >= reach) continue;
       const on = along(heading, flown(weapon));
@@ -165,7 +174,13 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     for (const happening of frame.happened) {
       if (happening.type !== "hit" || happening.damage === 0) continue;
       const { x, y } = frame.robots[happening.robot]!;
-      const sum = lost.get(happening.robot) ?? { x, y, amount: 0, weapon: happening.weapon, age: (t - frame.tick) / DAMAGE_TICKS };
+      const sum = lost.get(happening.robot) ?? {
+        x,
+        y,
+        amount: 0,
+        weapon: happening.weapon,
+        age: (t - frame.tick) / DAMAGE_TICKS,
+      };
       sum.amount += happening.damage;
       if (happening.weapon === "missile") sum.weapon = "missile";
       lost.set(happening.robot, sum);
@@ -174,30 +189,34 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   }
   /** How long ago, in ticks, a robot was last hurt; undefined if not lately. */
   const sinceHurt = (robot: number) => {
-    const frame = recent(FLASH_TICKS).find((f) => f.happened.some((h) => h.type === "hit" && h.robot === robot && h.damage > 0));
+    const frame = recent(FLASH_TICKS).find((f) =>
+      f.happened.some((h) => h.type === "hit" && h.robot === robot && h.damage > 0),
+    );
     return frame && t - frame.tick;
   };
 
   const robots = header.robots.map(({ name }, i): SceneRobot => {
-      const a = from.robots[i]!;
-      const b = to.robots[i]!;
-      return {
-        name,
-        x: a.x + (b.x - a.x) * part,
-        y: a.y + (b.y - a.y) * part,
-        heading: normaliseHeading(a.heading + angleBetween(a.heading, b.heading) * part),
-        turretHeading: normaliseHeading(a.turretHeading + angleBetween(a.turretHeading, b.turretHeading) * part),
-        health: a.health,
-        destroyed: a.health === 0,
-        flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
-        selected: i === selected,
-      };
+    const a = from.robots[i]!;
+    const b = to.robots[i]!;
+    return {
+      name,
+      x: a.x + (b.x - a.x) * part,
+      y: a.y + (b.y - a.y) * part,
+      heading: normaliseHeading(a.heading + angleBetween(a.heading, b.heading) * part),
+      turretHeading: normaliseHeading(a.turretHeading + angleBetween(a.turretHeading, b.turretHeading) * part),
+      health: a.health,
+      destroyed: a.health === 0,
+      flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
+      selected: i === selected,
+    };
   });
   const trails: SceneTrail[] = [];
   if (options.trails) {
     robots.forEach((robot, i) => {
       if (robot.destroyed) return;
-      const points = frames.slice(Math.max(0, tick - TRAIL_TICKS + (part > 0 ? 1 : 0)), tick + 1).map((frame) => ({ x: frame.robots[i]!.x, y: frame.robots[i]!.y }));
+      const points = frames
+        .slice(Math.max(0, tick - TRAIL_TICKS + (part > 0 ? 1 : 0)), tick + 1)
+        .map((frame) => ({ x: frame.robots[i]!.x, y: frame.robots[i]!.y }));
       if (part > 0) points.push({ x: robot.x, y: robot.y });
       trails.push({ robot: i, points });
     });
@@ -219,7 +238,10 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         for (let step = 0; step <= steps; step++) {
           const ray = heading - width / 2 + (width * step) / steps;
           const reach = Math.min(header.ruleset.radarRange, distanceToObstacle(header.arena, { x, y }, ray));
-          outline.push({ x: x + Math.sin((ray * Math.PI) / 180) * reach, y: y + Math.cos((ray * Math.PI) / 180) * reach });
+          outline.push({
+            x: x + Math.sin((ray * Math.PI) / 180) * reach,
+            y: y + Math.cos((ray * Math.PI) / 180) * reach,
+          });
         }
         return { robot, x, y, heading, width, outline };
       }),

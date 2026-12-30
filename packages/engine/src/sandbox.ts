@@ -133,11 +133,13 @@ const lineIn = (stack: unknown): number | null => {
 /** What a program let escape, in words, and the line it came from. */
 function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: string; line: number | null } {
   try {
-    const text = (key: string) => ctx.getProp(error, key).consume((h) => (ctx.typeof(h) === "string" ? ctx.getString(h) : undefined));
+    const text = (key: string) =>
+      ctx.getProp(error, key).consume((h) => (ctx.typeof(h) === "string" ? ctx.getString(h) : undefined));
     if (ctx.typeof(error) === "object") {
       const name = text("name");
       const message = text("message");
-      if (name !== undefined && message !== undefined) return { message: `${name}: ${message}`, line: lineIn(text("stack")) };
+      if (name !== undefined && message !== undefined)
+        return { message: `${name}: ${message}`, line: lineIn(text("stack")) };
     }
     const thrown: unknown = ctx.dump(error);
     return { message: `Thrown: ${typeof thrown === "string" ? thrown : JSON.stringify(thrown)}`, line: null };
@@ -156,7 +158,8 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
   try {
     const context = runtime.newContext();
     try {
-      const compile = (type: "global" | "module") => context.evalCode(source, "program.js", { compileOnly: true, type });
+      const compile = (type: "global" | "module") =>
+        context.evalCode(source, "program.js", { compileOnly: true, type });
       const compiled = compile("global");
       if (!compiled.error) {
         compiled.value.dispose();
@@ -289,7 +292,12 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
  * Starts one robot's program. `source` is the JavaScript to run; `lines`, for a program that
  * was converted to it, gives the line of the program as written for each line of `source`.
  */
-export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost, lines?: readonly (number | null)[]): ProgramInstance {
+export function startProgram(
+  sandbox: Sandbox,
+  source: string,
+  host: ProgramHost,
+  lines?: readonly (number | null)[],
+): ProgramInstance {
   const { rules } = host;
   let phase: "setup" | "tick" | "idle" = "setup";
   // The budget is a count of work, never time: QuickJS calls the interrupt handler once per
@@ -306,7 +314,19 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
   let tick: QuickJSHandle | undefined;
 
   const giveReadings = (ctx: QuickJSContext, r: Readings) => {
-    const args = [r.tick, r.x, r.y, r.heading, r.speed, r.turretHeading, r.health, r.gunAmmo, r.gunReload, r.missileAmmo, r.missileReload].map((n) => ctx.newNumber(n));
+    const args = [
+      r.tick,
+      r.x,
+      r.y,
+      r.heading,
+      r.speed,
+      r.turretHeading,
+      r.health,
+      r.gunAmmo,
+      r.gunReload,
+      r.missileAmmo,
+      r.missileReload,
+    ].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();
     } finally {
@@ -342,7 +362,11 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
   };
 
   const noteMemoryCap = () =>
-    log.note(now, "memory-cap", `The program went over the memory cap of ${rules.memoryCapBytes / (1024 * 1024)} MB. ${IDLE}`);
+    log.note(
+      now,
+      "memory-cap",
+      `The program went over the memory cap of ${rules.memoryCapBytes / (1024 * 1024)} MB. ${IDLE}`,
+    );
 
   /** Runs a program's turn. Returns undefined if the sandbox itself failed and the robot must sit idle. */
   const attempt = <T>(run: (ctx: QuickJSContext) => T): T | undefined => {
@@ -373,7 +397,9 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
       return ctx.newNumber(codeFor(host.fire(ctx.typeof(weapon) === "string" ? ctx.getString(weapon) : undefined)));
     });
     const hostScan = ctx.newFunction("scan", (heading, width) =>
-      ctx.newString(JSON.stringify(phase === "setup" ? refusedScan("in-setup") : host.scan(numberIn(heading), numberIn(width)))),
+      ctx.newString(
+        JSON.stringify(phase === "setup" ? refusedScan("in-setup") : host.scan(numberIn(heading), numberIn(width))),
+      ),
     );
     const hostLog = ctx.newFunction("log", (line, values) => {
       const at = ctx.getNumber(line);
@@ -413,7 +439,8 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
       const { message, line } = describeThrown(ctx, setup.error);
       setup.error.dispose();
       if (refusedMemory) noteMemoryCap();
-      else if (used > allowance) log.note(0, "setup-failed", `Setup used up its budget of ${rules.setupBudget} units. ${IDLE}`, line);
+      else if (used > allowance)
+        log.note(0, "setup-failed", `Setup used up its budget of ${rules.setupBudget} units. ${IDLE}`, line);
       else log.note(0, "setup-failed", `Setup failed with ${message}. ${IDLE}`, line);
       retire();
     } else {
@@ -452,7 +479,13 @@ export function startProgram(sandbox: Sandbox, source: string, host: ProgramHost
         const { message, line } = describeThrown(ctx, turn.error);
         turn.error.dispose();
         if (refusedMemory) return "out-of-memory";
-        if (used > allowance) log.note(now, "overrun", `The program used up its budget of ${rules.tickBudget} units and its turn was cut short.`, line);
+        if (used > allowance)
+          log.note(
+            now,
+            "overrun",
+            `The program used up its budget of ${rules.tickBudget} units and its turn was cut short.`,
+            line,
+          );
         else log.note(now, "error", message, line);
         return "cut-short";
       });

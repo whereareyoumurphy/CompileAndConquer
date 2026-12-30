@@ -11,7 +11,13 @@ describeRobotStorage("the browser's IndexedDB", () => {
 });
 
 describe("the browser's IndexedDB, when the robots are cleared away under the game", () => {
-  const robot = { id: "a", name: "Hunter", created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z", versions: [] };
+  const robot = {
+    id: "a",
+    name: "Hunter",
+    created: "2026-12-23T10:00:00.000Z",
+    edited: "2026-12-23T10:00:00.000Z",
+    versions: [],
+  };
   const clear = (name: string) =>
     new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name);

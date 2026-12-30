@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
@@ -23,13 +23,13 @@ interface Props {
   /** The sample robots, in ladder order: each can be read, and copied as a robot of the player's. */
   samples: readonly SampleRobot[];
   selection: Selection;
-  onSelect(selection: Selection): void;
+  onSelect: (selection: Selection) => void;
   /** Told whenever the program in the editor is changed. */
-  onEdit?(): void;
+  onEdit?: () => void;
   /** Told the robots whenever they are read or change. */
-  onRobots?(robots: Robot[]): void;
+  onRobots?: (robots: Robot[]) => void;
   /** Told why the program in the editor may not be run, or null when it may or when no editor is open. */
-  onRefusal?(refusal: string | null): void;
+  onRefusal?: (refusal: string | null) => void;
   /** Held while an editor is open: the way to ask it for the program as it stands. */
   program?: { current: ProgramHandle | null };
   /** A line of the program on show to highlight. */
@@ -41,19 +41,34 @@ interface Props {
  * version, unless others are picked. None of the player's is on show while a sample robot is.
  */
 export function shown(robots: readonly Robot[], selection: Selection) {
-  const robot = selection.sample ? null : (robots.find((candidate) => candidate.id === selection.robot) ?? robots[0] ?? null);
+  const robot = selection.sample
+    ? null
+    : (robots.find((candidate) => candidate.id === selection.robot) ?? robots[0] ?? null);
   const latest = robot && latestVersion(robot);
   const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
   return { robot, latest, version };
 }
 
-const whenEdited = (edited: string) => new Date(edited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const fetchEditor = () => lazy(() => import("./ProgramEditor.tsx"));
+
+const whenEdited = (edited: string) =>
+  new Date(edited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * The player's robots, as two columns of the screen: the list, then the versions of the robot
  * picked with the code editor on the version picked. Every edit is saved as it is made; there is nothing to save by hand.
  */
-export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onRobots, onRefusal, program, highlight }: Props) {
+export function RobotsPanel({
+  armoury,
+  samples,
+  selection,
+  onSelect,
+  onEdit,
+  onRobots,
+  onRefusal,
+  program,
+  highlight,
+}: Props) {
   /** Null until the robots have been read. */
   const [robots, setRobots] = useState<Robot[] | null>(null);
   /** True while the robots could not be read at all: that is not the same as having none. */
@@ -69,8 +84,12 @@ export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onR
   const fileInput = useRef<HTMLInputElement>(null);
   // The code editor brings Monaco with it, so it is fetched only when a robot is first
   // shown. A fetch that failed is made again by counting up.
-  const [editorFetch, setEditorFetch] = useState(0);
-  const ProgramEditor = useMemo(() => lazy(() => import("./ProgramEditor.tsx")), [editorFetch]);
+  const [{ editorFetch, ProgramEditor }, setEditor] = useState(() => ({
+    editorFetch: 0,
+    ProgramEditor: fetchEditor(),
+  }));
+  const retryEditor = () =>
+    setEditor((failed) => ({ editorFetch: failed.editorFetch + 1, ProgramEditor: fetchEditor() }));
 
   const reload = useCallback(async () => {
     try {
@@ -83,12 +102,16 @@ export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onR
   }, [armoury]);
 
   const reported = useRef(onRobots);
-  reported.current = onRobots;
+  useLayoutEffect(() => {
+    reported.current = onRobots;
+  });
   useEffect(() => {
     if (robots) reported.current?.(robots);
   }, [robots]);
 
   useEffect(() => {
+    // Nothing is set until the armoury has answered, so this is not a second render on the heels of the first.
+    // oxlint-disable-next-line react/set-state-in-effect
     void reload();
     // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
     void navigator.storage
@@ -121,7 +144,9 @@ export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onR
     try {
       await work();
     } catch (error) {
-      setRefusal(error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.");
+      setRefusal(
+        error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.",
+      );
     }
     await reload();
     acting.current = false;
@@ -161,244 +186,289 @@ export function RobotsPanel({ armoury, samples, selection, onSelect, onEdit, onR
 
   return (
     <>
-    <section className={styles.panel} aria-label="Robots">
-      <div className={styles.panelHead}>My robots</div>
-      <div className={styles.notice}>
-        <span>
-          Your robots are kept only in this browser, on this computer.
-          {kept === false ? " The browser may clear them if it runs short of space." : ""} Clearing this site's data deletes them.
-        </span>
-        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => void act(async () => download(backupFileName(new Date()), await armoury.exportAll(), "application/json"))}>
-          Back up
-        </button>
-      </div>
-
-      <div className={styles.bar}>
-        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => void act(async () => select({ robot: (await armoury.create()).id, version: null }))}>
-          New robot
-        </button>
-        <button type="button" className={styles.button} disabled={busy || robots === null} onClick={() => fileInput.current!.click()}>
-          Import
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          aria-label="Robot file"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            // Cleared so that choosing the same file again is still a choice.
-            event.target.value = "";
-            if (file) void importFile(file);
-          }}
-        />
-      </div>
-
-      {unread && (
-        <div className={styles.confirm} role="alert">
-          <span>Your robots could not be read from this browser's storage. They have not been deleted.</span>
-          <button type="button" className={styles.button} onClick={() => void reload()}>
-            Try again
+      <section className={styles.panel} aria-label="Robots">
+        <div className={styles.panelHead}>My robots</div>
+        <div className={styles.notice}>
+          <span>
+            Your robots are kept only in this browser, on this computer.
+            {kept === false ? " The browser may clear them if it runs short of space." : ""} Clearing this site's data
+            deletes them.
+          </span>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={busy || robots === null}
+            onClick={() =>
+              void act(async () => download(backupFileName(new Date()), await armoury.exportAll(), "application/json"))
+            }
+          >
+            Back up
           </button>
         </div>
-      )}
-      {robots === null ? (
-        !unread && <p className={styles.empty}>Reading your robots…</p>
-      ) : robots.length === 0 ? (
-        <p className={styles.empty}>You have no robots yet. Make one with New robot, or import a robot file.</p>
-      ) : (
-        <ul className={styles.list} aria-label="Your robots">
-          {robots.map((listed) => (
-            <li key={listed.id}>
+
+        <div className={styles.bar}>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={busy || robots === null}
+            onClick={() => void act(async () => select({ robot: (await armoury.create()).id, version: null }))}
+          >
+            New robot
+          </button>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={busy || robots === null}
+            onClick={() => fileInput.current!.click()}
+          >
+            Import
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            aria-label="Robot file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // Cleared so that choosing the same file again is still a choice.
+              event.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
+        </div>
+
+        {unread && (
+          <div className={styles.confirm} role="alert">
+            <span>Your robots could not be read from this browser's storage. They have not been deleted.</span>
+            <button type="button" className={styles.button} onClick={() => void reload()}>
+              Try again
+            </button>
+          </div>
+        )}
+        {robots === null ? (
+          !unread && <p className={styles.empty}>Reading your robots…</p>
+        ) : robots.length === 0 ? (
+          <p className={styles.empty}>You have no robots yet. Make one with New robot, or import a robot file.</p>
+        ) : (
+          <ul className={styles.list} aria-label="Your robots">
+            {robots.map((listed) => (
+              <li key={listed.id}>
+                <button
+                  type="button"
+                  className={listed.id === robot?.id ? styles.picked : styles.row}
+                  aria-current={listed.id === robot?.id}
+                  onClick={() => select({ robot: listed.id, version: null })}
+                >
+                  <span className={styles.name}>{listed.name}</span>
+                  <span className={styles.version}>v{latestVersion(listed).number}</span>
+                  <span className={styles.edited}>{whenEdited(listed.edited)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className={styles.panelHead}>Sample robots</div>
+        <ul className={styles.samples} aria-label="Sample robots">
+          {samples.map((listed) => (
+            <li key={listed.name}>
               <button
                 type="button"
-                className={listed.id === robot?.id ? styles.picked : styles.row}
-                aria-current={listed.id === robot?.id}
-                onClick={() => select({ robot: listed.id, version: null })}
+                className={listed === sample ? styles.picked : styles.row}
+                aria-current={listed === sample}
+                title={listed.description}
+                onClick={() => select({ robot: null, version: null, sample: listed.name })}
               >
                 <span className={styles.name}>{listed.name}</span>
-                <span className={styles.version}>v{latestVersion(listed).number}</span>
-                <span className={styles.edited}>{whenEdited(listed.edited)}</span>
+                <span className={styles.version}>level {listed.level}</span>
               </button>
             </li>
           ))}
         </ul>
-      )}
-
-      <div className={styles.panelHead}>Sample robots</div>
-      <ul className={styles.samples} aria-label="Sample robots">
-        {samples.map((listed) => (
-          <li key={listed.name}>
-            <button
-              type="button"
-              className={listed === sample ? styles.picked : styles.row}
-              aria-current={listed === sample}
-              title={listed.description}
-              onClick={() => select({ robot: null, version: null, sample: listed.name })}
-            >
-              <span className={styles.name}>{listed.name}</span>
-              <span className={styles.version}>level {listed.level}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-    <section className={styles.editing} aria-label="Editor">
-      {refusal && (
-        <p role="alert" className={styles.refusal}>
-          {refusal}
-        </p>
-      )}
-
-      {robots !== null && !robot && !sample && <p className={styles.empty}>Make a robot and its program opens here.</p>}
-      {sample && (
-        <>
-          <div className={styles.bar}>
-            <span className={styles.sampleName}>
-              {sample.name} <span className={styles.version}>sample robot · level {sample.level}</span>
-            </span>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={busy || robots === null}
-              title={`Make a robot of your own that starts as a copy of ${sample.name}`}
-              onClick={() => void act(async () => select({ robot: (await armoury.createCopy(sample)).id, version: null }))}
-            >
-              Copy as a new robot
-            </button>
-          </div>
-          <p className={styles.frozen}>
-            {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of your own that starts from it.
+      </section>
+      <section className={styles.editing} aria-label="Editor">
+        {refusal && (
+          <p role="alert" className={styles.refusal}>
+            {refusal}
           </p>
-          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
-            <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
-              <ProgramEditor
-                // A fresh editor for each sample, as for each version.
-                key={`sample ${sample.name}`}
-                program={sample.program}
-                readOnly
-                onChange={() => {}}
-                highlight={highlight}
-              />
-            </Suspense>
-          </EditorBoundary>
-        </>
-      )}
-      {robot && version && latest && (
-        <>
-          <div className={styles.bar}>
-            <input
-              className={styles.nameInput}
-              aria-label="Robot name"
-              value={naming ?? robot.name}
-              onChange={(event) => setNaming(event.target.value)}
-              onBlur={rename}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-                if (event.key === "Escape") setNaming(null);
-              }}
-            />
-            <select
-              className={styles.button}
-              aria-label="Version"
-              value={version.id}
-              onChange={(event) => select({ robot: robot.id, version: event.target.value === latest.id ? null : event.target.value })}
-            >
-              {robot.versions.map((listed) => (
-                <option key={listed.id} value={listed.id}>
-                  v{listed.number}
-                  {listed === latest ? " (latest)" : " (frozen)"}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={busy}
-              title={frozen ? `Start version ${latest.number + 1} as a copy of version ${version.number}` : `Freeze version ${version.number} and start version ${latest.number + 1} as a copy`}
-              onClick={() =>
-                void act(async () => {
-                  await armoury.evolve(robot.id, version.id);
-                  select({ robot: robot.id, version: null });
-                })
-              }
-            >
-              {frozen ? `Evolve from v${version.number}` : "Evolve"}
-            </button>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => void act(async () => download(robotFileName(robot), await armoury.exportRobot(robot.id), "application/json"))}>
-              Export
-            </button>
-            <button type="button" className={styles.button} onClick={() => {
-                setRefusal(null);
-                setConfirmingDelete(true);
-              }}>
-              Delete
-            </button>
-          </div>
-          {confirmingDelete && (
-            <div className={styles.confirm} role="alertdialog" aria-label="Delete robot">
-              <span>
-                Delete {robot.name} and {robot.versions.length === 1 ? "its one version" : `all ${robot.versions.length} of its versions`}? This cannot be undone.
+        )}
+
+        {robots !== null && !robot && !sample && (
+          <p className={styles.empty}>Make a robot and its program opens here.</p>
+        )}
+        {sample && (
+          <>
+            <div className={styles.bar}>
+              <span className={styles.sampleName}>
+                {sample.name} <span className={styles.version}>sample robot · level {sample.level}</span>
               </span>
               <button
                 type="button"
-                className={styles.danger}
+                className={styles.button}
+                disabled={busy || robots === null}
+                title={`Make a robot of your own that starts as a copy of ${sample.name}`}
+                onClick={() =>
+                  void act(async () => select({ robot: (await armoury.createCopy(sample)).id, version: null }))
+                }
+              >
+                Copy as a new robot
+              </button>
+            </div>
+            <p className={styles.frozen}>
+              {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of
+              your own that starts from it.
+            </p>
+            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
+              <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
+                <ProgramEditor
+                  // A fresh editor for each sample, as for each version.
+                  key={`sample ${sample.name}`}
+                  program={sample.program}
+                  readOnly
+                  onChange={() => {}}
+                  highlight={highlight}
+                />
+              </Suspense>
+            </EditorBoundary>
+          </>
+        )}
+        {robot && version && latest && (
+          <>
+            <div className={styles.bar}>
+              <input
+                className={styles.nameInput}
+                aria-label="Robot name"
+                value={naming ?? robot.name}
+                onChange={(event) => setNaming(event.target.value)}
+                onBlur={rename}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                  if (event.key === "Escape") setNaming(null);
+                }}
+              />
+              <select
+                className={styles.button}
+                aria-label="Version"
+                value={version.id}
+                onChange={(event) =>
+                  select({ robot: robot.id, version: event.target.value === latest.id ? null : event.target.value })
+                }
+              >
+                {robot.versions.map((listed) => (
+                  <option key={listed.id} value={listed.id}>
+                    v{listed.number}
+                    {listed === latest ? " (latest)" : " (frozen)"}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={styles.button}
                 disabled={busy}
+                title={
+                  frozen
+                    ? `Start version ${latest.number + 1} as a copy of version ${version.number}`
+                    : `Freeze version ${version.number} and start version ${latest.number + 1} as a copy`
+                }
                 onClick={() =>
                   void act(async () => {
-                    await armoury.remove(robot.id);
-                    select({ robot: null, version: null });
+                    await armoury.evolve(robot.id, version.id);
+                    select({ robot: robot.id, version: null });
                   })
                 }
               >
-                Delete {robot.name}
+                {frozen ? `Evolve from v${version.number}` : "Evolve"}
               </button>
-              <button type="button" className={styles.button} onClick={() => setConfirmingDelete(false)}>
-                Keep it
+              <button
+                type="button"
+                className={styles.button}
+                disabled={busy}
+                onClick={() =>
+                  void act(async () =>
+                    download(robotFileName(robot), await armoury.exportRobot(robot.id), "application/json"),
+                  )
+                }
+              >
+                Export
+              </button>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => {
+                  setRefusal(null);
+                  setConfirmingDelete(true);
+                }}
+              >
+                Delete
               </button>
             </div>
-          )}
-          {frozen && (
-            <p className={styles.frozen}>
-              Version {version.number} is frozen: it can fight, but not be changed. Evolve from it to carry on from here.
-            </p>
-          )}
-          {!frozen && <p className={styles.saved}>Every change is saved as you type.</p>}
-          <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
-            <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
-              <ProgramEditor
-                // A fresh editor for each version, so one version's text and undo never reach another.
-                key={version.id}
-                program={version.program}
-                readOnly={frozen}
-                onChange={(program) => {
-                  onEdit?.();
-                  void armoury.edit(robot.id, version.id, program).then(
-                    // Saved: the list shows the new time without the robots being read again.
-                    (saved) => setRobots((had) => had && had.map((kept) => (kept.id === saved.id ? saved : kept))),
-                    (error: unknown) => {
-                      // The editor stays as it is, on this version, so that nothing typed is lost:
-                      // if the version has been frozen from another tab, it turns read-only here.
-                      onSelect({ robot: robot.id, version: version.id });
-                      setRefusal(
-                        error instanceof ArmouryRefusal
-                          ? `${error.message} What you typed since is not saved, but is still in the editor to copy.`
-                          : "Your last change could not be saved to this browser's storage.",
-                      );
-                      void reload();
-                    },
-                  );
-                }}
-                onRefusal={onRefusal}
-                handle={program}
-                highlight={highlight}
-              />
-            </Suspense>
-          </EditorBoundary>
-        </>
-      )}
-    </section>
+            {confirmingDelete && (
+              <div className={styles.confirm} role="alertdialog" aria-label="Delete robot">
+                <span>
+                  Delete {robot.name} and{" "}
+                  {robot.versions.length === 1 ? "its one version" : `all ${robot.versions.length} of its versions`}?
+                  This cannot be undone.
+                </span>
+                <button
+                  type="button"
+                  className={styles.danger}
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      await armoury.remove(robot.id);
+                      select({ robot: null, version: null });
+                    })
+                  }
+                >
+                  Delete {robot.name}
+                </button>
+                <button type="button" className={styles.button} onClick={() => setConfirmingDelete(false)}>
+                  Keep it
+                </button>
+              </div>
+            )}
+            {frozen && (
+              <p className={styles.frozen}>
+                Version {version.number} is frozen: it can fight, but not be changed. Evolve from it to carry on from
+                here.
+              </p>
+            )}
+            {!frozen && <p className={styles.saved}>Every change is saved as you type.</p>}
+            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
+              <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
+                <ProgramEditor
+                  // A fresh editor for each version, so one version's text and undo never reach another.
+                  key={version.id}
+                  program={version.program}
+                  readOnly={frozen}
+                  onChange={(program) => {
+                    onEdit?.();
+                    void armoury.edit(robot.id, version.id, program).then(
+                      // Saved: the list shows the new time without the robots being read again.
+                      (saved) => setRobots((had) => had && had.map((kept) => (kept.id === saved.id ? saved : kept))),
+                      (error: unknown) => {
+                        // The editor stays as it is, on this version, so that nothing typed is lost:
+                        // if the version has been frozen from another tab, it turns read-only here.
+                        onSelect({ robot: robot.id, version: version.id });
+                        setRefusal(
+                          error instanceof ArmouryRefusal
+                            ? `${error.message} What you typed since is not saved, but is still in the editor to copy.`
+                            : "Your last change could not be saved to this browser's storage.",
+                        );
+                        void reload();
+                      },
+                    );
+                  }}
+                  onRefusal={onRefusal}
+                  handle={program}
+                  highlight={highlight}
+                />
+              </Suspense>
+            </EditorBoundary>
+          </>
+        )}
+      </section>
     </>
   );
 }

@@ -71,6 +71,8 @@ All from the repo root.
 | `pnpm test` | Runs the tests of the engine and the web app in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, the editor's language, determinism, and that the app mounts. |
 | `pnpm typecheck` | Type-checks both packages. |
+| `pnpm format` | Formats the code. |
+| `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
 `pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can.
@@ -83,6 +85,7 @@ GitHub runs these on every pull request, and again when it is merged to `main`. 
 
 | Check | Command |
 |---|---|
+| Formatting and linting | `pnpm check` |
 | Types | `pnpm typecheck` |
 | Unit tests | `pnpm test` |
 | Browser tests | `pnpm test:browser` |

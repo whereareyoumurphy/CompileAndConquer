@@ -15,10 +15,10 @@ const duel = (seed = 2, arena: Arena = openField) => {
     me,
     them,
     /** The compass heading and distance from the first robot to the second, worked out the long way. */
-    bearing: (((Math.atan2(them.x - me.x, them.y - me.y) * 180) / Math.PI) + 360) % 360,
+    bearing: ((Math.atan2(them.x - me.x, them.y - me.y) * 180) / Math.PI + 360) % 360,
     distance: Math.hypot(them.x - me.x, them.y - me.y),
     /** Asks the first robot's program a question on tick 1; it answers yes by turning 5° clockwise. */
-    says(expression: string) {
+    says: (expression: string) => {
       const { frames } = battle([`onTick(() => { if (${expression}) turnBy(5); });`, ""], 1, seed, arena);
       return Math.round(angleBetween(frames[0]!.robots[0]!.heading, frames[1]!.robots[0]!.heading) * 1e6) / 1e6 === 5;
     },
@@ -30,9 +30,15 @@ const EMPTY = `r.wallSeen === false && r.wallDistance === 0 && r.robots.length =
 
 describe("a program's scan", () => {
   it("answers with a reply plus wallSeen, wallDistance, robots and missiles", () => {
-    expect(inTick(`Object.keys(scan(0, 10)).sort().join() === "clamped,missiles,ok,reason,robots,wallDistance,wallSeen"`)).toBe(true);
+    expect(
+      inTick(`Object.keys(scan(0, 10)).sort().join() === "clamped,missiles,ok,reason,robots,wallDistance,wallSeen"`),
+    ).toBe(true);
     expect(inTick(reply(`scan(0, 10)`, true, "", false))).toBe(true);
-    expect(inTick(`(() => { const r = scan(0, 10); return Array.isArray(r.robots) && Array.isArray(r.missiles) && r.missiles.length === 0; })()`)).toBe(true);
+    expect(
+      inTick(
+        `(() => { const r = scan(0, 10); return Array.isArray(r.robots) && Array.isArray(r.missiles) && r.missiles.length === 0; })()`,
+      ),
+    ).toBe(true);
   });
 
   it("finds a robot it is pointed at, giving its name, bearing and distance", () => {
@@ -71,34 +77,54 @@ describe("a program's scan", () => {
   it("reports the wall or boundary on its centre line", () => {
     const { x, y } = battle([""], 0).header.robots[0]!;
     // The one robot of a seed-1 battle starts 52 above the bottom boundary and 386 from the right.
-    expect(inTick(`(() => { const r = scan(180, 10); return r.wallSeen && Math.abs(r.wallDistance - ${y}) < 1e-9; })()`)).toBe(true);
-    expect(inTick(`(() => { const r = scan(90, 10); return r.wallSeen && Math.abs(r.wallDistance - ${1000 - x}) < 1e-9; })()`)).toBe(true);
+    expect(
+      inTick(`(() => { const r = scan(180, 10); return r.wallSeen && Math.abs(r.wallDistance - ${y}) < 1e-9; })()`),
+    ).toBe(true);
+    expect(
+      inTick(
+        `(() => { const r = scan(90, 10); return r.wallSeen && Math.abs(r.wallDistance - ${1000 - x}) < 1e-9; })()`,
+      ),
+    ).toBe(true);
     expect(inTick(`(() => { const r = scan(0, 10); return !r.wallSeen && r.wallDistance === 600; })()`)).toBe(true);
   });
 
   it("is aimed instantly, wherever the body and turret point", () => {
     const { bearing, says } = duel();
-    expect(says(`!aimedAt(${bearing}, 30) && Math.abs(angleBetween(robot.heading, ${bearing})) > 30 && scan(${bearing}, 20).robots.length === 1`)).toBe(true);
+    expect(
+      says(
+        `!aimedAt(${bearing}, 30) && Math.abs(angleBetween(robot.heading, ${bearing})) > 30 && scan(${bearing}, 20).robots.length === 1`,
+      ),
+    ).toBe(true);
   });
 });
 
 describe("the one scan a tick", () => {
   it("refuses a second scan in the same tick with already-scanned, and finds nothing", () => {
     const { bearing, says } = duel();
-    expect(says(`(() => { scan(0, 10); const r = scan(${bearing}, 20); return r.ok === false && r.reason === "already-scanned" && r.clamped === false && ${EMPTY}; })()`)).toBe(true);
+    expect(
+      says(
+        `(() => { scan(0, 10); const r = scan(${bearing}, 20); return r.ok === false && r.reason === "already-scanned" && r.clamped === false && ${EMPTY}; })()`,
+      ),
+    ).toBe(true);
   });
 
   it("allows one again on the next tick", () => {
-    const turn = firstTurn(`let seconds = 0; onTick(() => { scan(0, 10); if (battle.tick === 1 && scan(0, 10).ok) turnBy(3); });`);
+    const turn = firstTurn(
+      `let seconds = 0; onTick(() => { scan(0, 10); if (battle.tick === 1 && scan(0, 10).ok) turnBy(3); });`,
+    );
     expect(turn).toBe(0);
-    const later = battle([`onTick(() => { if (battle.tick === 3 && scan(0, 10).ok && !scan(0, 10).ok) aimBy(5); scan(0, 10); });`], 3).frames;
+    const later = battle(
+      [`onTick(() => { if (battle.tick === 3 && scan(0, 10).ok && !scan(0, 10).ok) aimBy(5); scan(0, 10); });`],
+      3,
+    ).frames;
     expect(angleBetween(later[2]!.robots[0]!.turretHeading, later[3]!.robots[0]!.turretHeading)).toBeCloseTo(5, 9);
   });
 
   it("is each robot's own", () => {
     const scanner = `onTick(() => { if (scan(0, 10).ok) aimBy(5); });`;
     const { frames } = battle([scanner, scanner, scanner], 1);
-    for (const i of [0, 1, 2]) expect(angleBetween(frames[0]!.robots[i]!.turretHeading, frames[1]!.robots[i]!.turretHeading)).toBeCloseTo(5, 9);
+    for (const i of [0, 1, 2])
+      expect(angleBetween(frames[0]!.robots[i]!.turretHeading, frames[1]!.robots[i]!.turretHeading)).toBeCloseTo(5, 9);
   });
 });
 
@@ -121,8 +147,23 @@ describe("a scan's arc", () => {
 
 describe("a scan that makes no sense", () => {
   it("is refused with bad-value and finds nothing", () => {
-    for (const call of [`scan()`, `scan(90)`, `scan(NaN, 10)`, `scan(90, NaN)`, `scan("north", 10)`, `scan(90, "wide")`, `scan(Infinity, 10)`, `scan(null, 10)`, `scan({}, [])`]) {
-      expect(inTick(`(() => { const r = ${call}; return r.ok === false && r.reason === "bad-value" && r.clamped === false && ${EMPTY}; })()`), call).toBe(true);
+    for (const call of [
+      `scan()`,
+      `scan(90)`,
+      `scan(NaN, 10)`,
+      `scan(90, NaN)`,
+      `scan("north", 10)`,
+      `scan(90, "wide")`,
+      `scan(Infinity, 10)`,
+      `scan(null, 10)`,
+      `scan({}, [])`,
+    ]) {
+      expect(
+        inTick(
+          `(() => { const r = ${call}; return r.ok === false && r.reason === "bad-value" && r.clamped === false && ${EMPTY}; })()`,
+        ),
+        call,
+      ).toBe(true);
     }
   });
 
@@ -131,7 +172,11 @@ describe("a scan that makes no sense", () => {
   });
 
   it("is refused during setup, like any action", () => {
-    expect(inSetup(`(() => { const r = scan(0, 10); return r.ok === false && r.reason === "in-setup" && r.clamped === false && ${EMPTY}; })()`)).toBe(true);
+    expect(
+      inSetup(
+        `(() => { const r = scan(0, 10); return r.ok === false && r.reason === "in-setup" && r.clamped === false && ${EMPTY}; })()`,
+      ),
+    ).toBe(true);
     // A scan refused in setup does not count against the first tick's.
     expect(firstTurn(`scan(0, 10); onTick(() => { if (scan(0, 10).ok) turnBy(5); });`)).toBe(5);
   });
@@ -139,7 +184,14 @@ describe("a scan that makes no sense", () => {
 
 describe("the recording of a battle", () => {
   it("lists each scan in its tick's account of what happened: who looked, along what heading, with what arc", () => {
-    const { frames } = battle([`onTick(() => { if (battle.tick !== 2) scan(battle.tick * 100, 10 * battle.tick); });`, ``, `onTick(() => { scan(-90, 30); });`], 3);
+    const { frames } = battle(
+      [
+        `onTick(() => { if (battle.tick !== 2) scan(battle.tick * 100, 10 * battle.tick); });`,
+        ``,
+        `onTick(() => { scan(-90, 30); });`,
+      ],
+      3,
+    );
     expect(frames.map((f) => f.happened)).toEqual([
       [],
       [
@@ -162,8 +214,10 @@ describe("the recording of a battle", () => {
 
 describe("radar error in a battle", () => {
   // Aims the turret along whatever bearing the radar reports, so the recording shows what the program was told.
-  const tracker = (bearing: number) => `onTick(() => { const seen = scan(${bearing}, 45).robots[0]; if (seen) aimTo(seen.bearing); });`;
-  const run = (seed: number) => battle([tracker(duel(seed).bearing), ""], 40, seed).frames.map((f) => f.robots[0]!.turretHeading);
+  const tracker = (bearing: number) =>
+    `onTick(() => { const seen = scan(${bearing}, 45).robots[0]; if (seen) aimTo(seen.bearing); });`;
+  const run = (seed: number) =>
+    battle([tracker(duel(seed).bearing), ""], 40, seed).frames.map((f) => f.robots[0]!.turretHeading);
 
   it("is identical when the battle is run again from the same seed", () => {
     const first = run(2);
@@ -184,7 +238,8 @@ describe("radar error in a battle", () => {
 
   it("is each robot's own: one robot's scanning does not change what another is told", () => {
     const { bearing } = duel();
-    const watched = (other: string) => battle([tracker(bearing), other], 20, 2).frames.map((f) => f.robots[0]!.turretHeading);
+    const watched = (other: string) =>
+      battle([tracker(bearing), other], 20, 2).frames.map((f) => f.robots[0]!.turretHeading);
     expect(watched(`onTick(() => { scan(${bearing} + 180, 45); });`)).toEqual(watched(``));
   });
 });

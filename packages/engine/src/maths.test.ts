@@ -22,7 +22,11 @@ describe("the engine's own trigonometry", () => {
       const degrees = i * 0.0371 + (i % 7) * 1e-9;
       // The usual functions are given the angle within one turn: converting a large angle to radians loses digits of its own.
       const radians = ((degrees % 360) * Math.PI) / 180;
-      worst = Math.max(worst, Math.abs(sinDegrees(degrees) - Math.sin(radians)), Math.abs(cosDegrees(degrees) - Math.cos(radians)));
+      worst = Math.max(
+        worst,
+        Math.abs(sinDegrees(degrees) - Math.sin(radians)),
+        Math.abs(cosDegrees(degrees) - Math.cos(radians)),
+      );
     }
     expect(worst).toBeLessThan(2e-15);
   });

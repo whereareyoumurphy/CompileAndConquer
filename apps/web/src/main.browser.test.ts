@@ -14,13 +14,18 @@ it("the app mounts: a new player sees their robots, the sample robots and Run", 
   const named = (element: string, name: string) => document.querySelector(`#root ${element}[aria-label="${name}"]`);
   await vi.waitFor(
     () => {
-      const run = [...document.querySelectorAll("#root button")].find((button) => button.textContent?.trim() === "▶ Run");
+      const run = [...document.querySelectorAll("#root button")].find(
+        (button) => button.textContent?.trim() === "▶ Run",
+      );
       expect(run, "the Run button").toBeDefined();
       expect(named("section", "Robots"), "the robot list").not.toBeNull();
       expect(named("ul", "Sample robots")?.querySelectorAll("li"), "the sample robots").toHaveLength(5);
       // A new player is given a robot to begin with, and it opens in the editor.
       expect(named("ul", "Your robots")?.textContent, "the player's robots").toContain("Robot 1");
-      expect(named("section", "Editor")?.querySelector('input[aria-label="Robot name"]'), "the robot in the editor").not.toBeNull();
+      expect(
+        named("section", "Editor")?.querySelector('input[aria-label="Robot name"]'),
+        "the robot in the editor",
+      ).not.toBeNull();
     },
     { timeout: 30_000, interval: 100 },
   );

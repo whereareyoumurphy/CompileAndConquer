@@ -25,6 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: Formatting and linting
+            command: pnpm check
           - name: Types
             command: pnpm typecheck
           - name: Unit tests

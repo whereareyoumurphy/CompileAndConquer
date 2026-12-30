@@ -39,7 +39,18 @@ describe("start positions", () => {
 
   it("are where the robots stand, at rest, unharmed, fully armed and with the turret aligned with the body, in the first frame", () => {
     const { header, frames } = battle(eight, 0, 3);
-    expect(frames[0]!.robots).toEqual(header.robots.map(({ x, y, heading }) => ({ x, y, heading, turretHeading: heading, speed: 0, health: 100, gunAmmo: 100, missileAmmo: 8 })));
+    expect(frames[0]!.robots).toEqual(
+      header.robots.map(({ x, y, heading }) => ({
+        x,
+        y,
+        heading,
+        turretHeading: heading,
+        speed: 0,
+        health: 100,
+        gunAmmo: 100,
+        missileAmmo: 8,
+      })),
+    );
   });
 
   it("change with the seed, positions and headings both", () => {
@@ -90,7 +101,12 @@ describe("start positions in an arena with walls", () => {
 
 describe("an invalid arena", () => {
   it("is refused, with the rules it breaks", () => {
-    const slit: Arena = { name: "Slit", width: 1000, height: 1000, walls: [{ x: 30, y: 400, width: 100, height: 100 }] };
+    const slit: Arena = {
+      name: "Slit",
+      width: 1000,
+      height: 1000,
+      walls: [{ x: 30, y: 400, width: 100, height: 100 }],
+    };
     expect(() => battle([idle], 10, 1, slit)).toThrow(/Slit.*gap between wall 1 and the boundary/s);
     const tiny: Arena = { name: "Tiny", width: 400, height: 400, walls: [] };
     expect(() => battle([idle], 10, 1, tiny)).toThrow(/Tiny.*800 to 1200/s);

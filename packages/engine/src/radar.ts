@@ -55,7 +55,8 @@ export function scan(
     // A robot is in the arc when its centre is.
     if (distance > rules.radarRange || Math.abs(angleBetween(look.heading, bearing)) > look.width / 2) return undefined;
     // Walls block the radar: a thing is hidden if one crosses the straight line to it.
-    if (distance > 0 && arena.walls.some((wall) => distanceToWall(look, dx / distance, dy / distance, wall) < distance)) return undefined;
+    if (distance > 0 && arena.walls.some((wall) => distanceToWall(look, dx / distance, dy / distance, wall) < distance))
+      return undefined;
     // The error is nothing at point-blank and grows steadily to its most at maximum range.
     const growth = distance / rules.radarRange;
     const distanceError = (random() * 2 - 1) * rules.radarDistanceError * growth;

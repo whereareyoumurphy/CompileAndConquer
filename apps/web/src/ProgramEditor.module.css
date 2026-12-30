@@ -49,7 +49,10 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font: 12px ui-monospace, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
   text-align: left;
   cursor: pointer;
 }

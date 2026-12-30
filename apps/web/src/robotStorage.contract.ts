@@ -6,7 +6,9 @@ const robot = (id: string, name: string, program = "// nothing yet"): Robot => (
   name,
   created: "2026-12-23T10:00:00.000Z",
   edited: "2026-12-23T10:00:00.000Z",
-  versions: [{ id: `${id}-v1`, number: 1, program, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" }],
+  versions: [
+    { id: `${id}-v1`, number: 1, program, created: "2026-12-23T10:00:00.000Z", edited: "2026-12-23T10:00:00.000Z" },
+  ],
 });
 const byId = (robots: Robot[]) => robots.sort((a, b) => a.id.localeCompare(b.id));
 
@@ -22,7 +24,10 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
 
     it("keeps the robots it is handed, and still has them when connected to afresh", async () => {
       const connect = newStore();
-      const answer = await connect().update(() => ({ put: [robot("a", "Hunter"), robot("b", "Dodger")], result: "kept" }));
+      const answer = await connect().update(() => ({
+        put: [robot("a", "Hunter"), robot("b", "Dodger")],
+        result: "kept",
+      }));
       expect(answer).toBe("kept");
       expect(byId(await connect().read())).toEqual([robot("a", "Hunter"), robot("b", "Dodger")]);
     });
@@ -30,7 +35,10 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
     it("replaces a robot handed to it again, and deletes the robots it is told to", async () => {
       const connect = newStore();
       const storage = connect();
-      await storage.update(() => ({ put: [robot("a", "Hunter"), robot("b", "Dodger"), robot("c", "Spinner")], result: null }));
+      await storage.update(() => ({
+        put: [robot("a", "Hunter"), robot("b", "Dodger"), robot("c", "Spinner")],
+        result: null,
+      }));
       await storage.update(() => ({ put: [robot("a", "Stalker")], remove: ["b", "nobody"], result: null }));
       expect(byId(await connect().read())).toEqual([robot("a", "Stalker"), robot("c", "Spinner")]);
     });
@@ -85,7 +93,10 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
       // One tab renames while the other edits the program: neither may undo the other.
       await Promise.all([
         one.update((robots) => ({ put: [{ ...robots[0]!, name: "Stalker" }], result: null })),
-        two.update((robots) => ({ put: [{ ...robots[0]!, versions: [{ ...robots[0]!.versions[0]!, program: "// edited" }] }], result: null })),
+        two.update((robots) => ({
+          put: [{ ...robots[0]!, versions: [{ ...robots[0]!.versions[0]!, program: "// edited" }] }],
+          result: null,
+        })),
       ]);
       expect(await connect().read()).toEqual([robot("a", "Stalker", "// edited")]);
     });
@@ -99,8 +110,18 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
       const storage = connect();
       await storage.update(() => ({ put: [robot("a", "Hunter")], result: null }));
       await storage.writeSetup({ arena: "Pillars", samples: { Spinner: 2 }, own: [], minutes: 5 });
-      await storage.writeSetup({ arena: "Divide", samples: { Spinner: 1 }, own: [{ robot: "a", version: null }], minutes: 2 });
-      expect(await connect().readSetup()).toEqual({ arena: "Divide", samples: { Spinner: 1 }, own: [{ robot: "a", version: null }], minutes: 2 });
+      await storage.writeSetup({
+        arena: "Divide",
+        samples: { Spinner: 1 },
+        own: [{ robot: "a", version: null }],
+        minutes: 2,
+      });
+      expect(await connect().readSetup()).toEqual({
+        arena: "Divide",
+        samples: { Spinner: 1 },
+        own: [{ robot: "a", version: null }],
+        minutes: 2,
+      });
       expect(await connect().read()).toEqual([robot("a", "Hunter")]);
     });
   });

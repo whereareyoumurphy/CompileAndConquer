@@ -3,7 +3,8 @@ import { drive } from "./testing.ts";
 
 const headings = (states: { heading: number }[], from: number, to: number) =>
   states.slice(from, to + 1).map((s) => Math.round(s.heading * 1000) / 1000);
-const speeds = (states: { speed: number }[], from: number, to: number) => states.slice(from, to + 1).map((s) => s.speed);
+const speeds = (states: { speed: number }[], from: number, to: number) =>
+  states.slice(from, to + 1).map((s) => s.speed);
 
 // Turning to a heading takes at most 30 ticks (180° at 6° per tick), so every
 // test below first spends 30 ticks squaring the robot up to a known heading.

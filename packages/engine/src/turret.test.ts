@@ -27,13 +27,19 @@ describe("the turret", () => {
   });
 
   it("keeps turning on later ticks once asked: an aim is a standing order", () => {
-    const states = drive(AIMED + 4, `onTick(() => { if (battle.tick <= ${AIMED}) aimTo(0); if (battle.tick === ${AIMED + 1}) aimTo(40); });`);
+    const states = drive(
+      AIMED + 4,
+      `onTick(() => { if (battle.tick <= ${AIMED}) aimTo(0); if (battle.tick === ${AIMED + 1}) aimTo(40); });`,
+    );
     expect(turrets(states, AIMED + 1, AIMED + 4)).toEqual([12, 24, 36, 40]);
   });
 
   it("swings by an angle from where it points, fixed when asked", () => {
     // Asked once for 30° anticlockwise from north: it ends at 330, not 30° beyond wherever it has got to.
-    const states = drive(AIMED + 4, `onTick(() => { if (battle.tick <= ${AIMED}) aimTo(0); if (battle.tick === ${AIMED + 1}) aimBy(-30); });`);
+    const states = drive(
+      AIMED + 4,
+      `onTick(() => { if (battle.tick <= ${AIMED}) aimTo(0); if (battle.tick === ${AIMED + 1}) aimBy(-30); });`,
+    );
     expect(turrets(states, AIMED + 1, AIMED + 4)).toEqual([348, 336, 330, 330]);
     // Asked every tick, it never gets there: each request starts from where the turret then points.
     const chasing = drive(AIMED + 3, `onTick(() => { if (battle.tick <= ${AIMED}) aimTo(0); else aimBy(30); });`);
@@ -42,7 +48,10 @@ describe("the turret", () => {
 
   it("is independent of the body: each keeps its own compass heading", () => {
     // The body turns to face south while the turret holds north, then the turret swings while the body holds.
-    const states = drive(60, `onTick(() => { turnTo(battle.tick <= 30 ? 0 : 180); aimTo(battle.tick <= 50 ? 0 : 90); });`);
+    const states = drive(
+      60,
+      `onTick(() => { turnTo(battle.tick <= 30 ? 0 : 180); aimTo(battle.tick <= 50 ? 0 : 90); });`,
+    );
     for (const s of states.slice(AIMED, 51)) expect(s.turretHeading).toBe(0);
     expect(states[45]!.heading).toBeCloseTo(90, 9);
     expect(states[60]!.heading).toBe(180);
@@ -55,9 +64,14 @@ describe("the turret", () => {
     expect(inTick(`robot.turretHeading === ${heading}`)).toBe(true);
     expect(inSetup(`robot.turretHeading === ${heading}`)).toBe(true);
     // Swings 12° at a time until it reads 24° of travel, then stops asking.
-    const states = drive(6, `const from = robot.turretHeading; onTick(() => { if (angle(from, robot.turretHeading) < 24) aimBy(12); });
-      const angle = (a, b) => (((b - a) % 360) + 360) % 360;`);
-    const travelled = states.map((s) => Math.round(angleBetween(states[0]!.turretHeading, s.turretHeading) * 1e6) / 1e6);
+    const states = drive(
+      6,
+      `const from = robot.turretHeading; onTick(() => { if (angle(from, robot.turretHeading) < 24) aimBy(12); });
+      const angle = (a, b) => (((b - a) % 360) + 360) % 360;`,
+    );
+    const travelled = states.map(
+      (s) => Math.round(angleBetween(states[0]!.turretHeading, s.turretHeading) * 1e6) / 1e6,
+    );
     expect(travelled).toEqual([0, 12, 24, 24, 24, 24, 24]);
   });
 
@@ -87,7 +101,8 @@ describe("an aim's reply", () => {
   });
 
   it("is a refusal during setup", () => {
-    for (const call of [`aimTo(90)`, `aimBy(5)`]) expect(inSetup(reply(call, false, "in-setup", false)), call).toBe(true);
+    for (const call of [`aimTo(90)`, `aimBy(5)`])
+      expect(inSetup(reply(call, false, "in-setup", false)), call).toBe(true);
     const states = drive(3, `aimBy(90);`);
     expect(states[3]).toEqual(states[0]);
   });

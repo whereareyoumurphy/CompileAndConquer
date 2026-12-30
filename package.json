@@ -1,12 +1,19 @@
 {
   "name": "compile-and-conquer",
   "private": true,
-  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "test": "pnpm -r test",
     "test:browser": "pnpm --filter @compile-and-conquer/web test:browser",
     "typecheck": "pnpm -r typecheck",
+    "format": "oxfmt",
+    "check": "oxfmt --check && oxlint --deny-warnings",
     "dev": "pnpm --filter @compile-and-conquer/web dev",
     "build": "pnpm --filter @compile-and-conquer/web build"
-  }
+  },
+  "devDependencies": {
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

@@ -35,7 +35,12 @@ describe("a program written in the editor's language", () => {
   });
 
   it("runs in a battle with its log pointing at the lines the player wrote", async () => {
-    const setup = { arena: openField, robots: [{ name: "Typed", program: typed, converted: await convertProgram(typed) }], seed: 1, timeLimit: 3 };
+    const setup = {
+      arena: openField,
+      robots: [{ name: "Typed", program: typed, converted: await convertProgram(typed) }],
+      seed: 1,
+      timeLimit: 3,
+    };
     const recording = await computeBattle(setup, () => {}).recording;
 
     expect(recording.private[0]!.program).toBe(typed);
@@ -128,7 +133,9 @@ describe("a program that TypeScript lets through but the sandbox cannot read", (
 
   it("gives the line as the player wrote it, not as it was converted", async () => {
     const { problems } = await examine(`interface Sighting {\n  bearing: number;\n}\n\nlet look = 0;\nlet look = 1;`);
-    expect(problems.filter((problem) => problem.kind === "syntax")).toMatchObject([{ line: 6, message: expect.stringMatching(/^SyntaxError: /) }]);
+    expect(problems.filter((problem) => problem.kind === "syntax")).toMatchObject([
+      { line: 6, message: expect.stringMatching(/^SyntaxError: /) },
+    ]);
   });
 
   it("is not said of a program that exports something, which the sandbox runs", async () => {
@@ -140,7 +147,9 @@ describe("a program that TypeScript lets through but the sandbox cannot read", (
 
 describe("what the language has and the sandbox takes away", () => {
   it("is warned about, with what to use instead", async () => {
-    const problems = await problemsWith(`onTick(() => {\n  turnBy(Math.random() * 90);\n  log(Date.now(), new Date());\n  log(Math.round(random()));\n});`);
+    const problems = await problemsWith(
+      `onTick(() => {\n  turnBy(Math.random() * 90);\n  log(Date.now(), new Date());\n  log(Math.round(random()));\n});`,
+    );
     expect(problems.map(({ kind, line, message }) => ({ kind, line, message }))).toEqual([
       { kind: "type", line: 2, message: "A program has no Math.random. Use random() instead." },
       { kind: "type", line: 3, message: "A program has no Date. Use battle.tick to tell the time." },

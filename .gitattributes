@@ -1,0 +1,2 @@
+# Unix line endings in every checkout, on Windows too: the formatter writes them and checks for them.
+* text=auto eol=lf
