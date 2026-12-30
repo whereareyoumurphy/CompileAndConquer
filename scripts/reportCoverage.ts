@@ -21,6 +21,8 @@ async function coverageOf(name: string, path: string): Promise<string[]> {
       "--coverage.reporter=json-summary",
       "--coverage.reportOnFailure",
       `--coverage.reportsDirectory=${directory}`,
+      // Measuring slows the tests down, some past the five seconds they have otherwise.
+      "--testTimeout=60000",
     ];
     const tests = spawn(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...options], {
       cwd: fileURLToPath(new URL(path, import.meta.url)),
