@@ -1,0 +1,48 @@
+# The checks every change must pass. Each has a name of its own, so that the merge rules on
+# `main` can require it by that name: renaming one here means changing it there too.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request makes the older run pointless. Runs on `main` are all kept.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      # One failure must not hide what the other checks have to say.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Types
+            command: pnpm typecheck
+          - name: Unit tests
+            command: pnpm test
+          # Uses the Microsoft Edge that comes with GitHub's machine, as on a developer's own.
+          - name: Browser tests
+            command: pnpm test:browser
+          - name: Build
+            command: pnpm build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Puts the pnpm that package.json pins on the path, before setup-node looks for it.
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.command }}
