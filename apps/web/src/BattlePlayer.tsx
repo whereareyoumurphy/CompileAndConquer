@@ -1,5 +1,5 @@
-import type { Recording } from "@compile-and-conquer/engine";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { LogEntry, Recording } from "@compile-and-conquer/engine";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resultHeadline, resultRows } from "./battleResult.ts";
 import styles from "./BattleScreen.module.css";
 import { createBattleView, ROBOT_COLOURS, type BattleView, type ViewOptions } from "./battleView.ts";
@@ -45,6 +45,9 @@ function createMarker(list: () => HTMLElement | null, items: () => readonly { ti
   };
 }
 
+/** One list for every robot without a log, so that nothing built from it is built again on each render. */
+const NO_LOG: readonly LogEntry[] = [];
+
 interface Props {
   recording: Recording;
   /** Further choices, shown with the choices of what to draw. */
@@ -52,7 +55,7 @@ interface Props {
   /** Further choices offered with the result, after watching again. */
   resultChoices?: React.ReactNode;
   /** Told when a log entry that names a line of its robot's program is clicked. */
-  onLogLine?(robot: number, line: number): void;
+  onLogLine?: (robot: number, line: number) => void;
 }
 
 /**
@@ -63,6 +66,8 @@ interface Props {
  */
 export function BattlePlayer({ recording, children, resultChoices, onLogLine }: Props) {
   const lastTick = recording.frames.length - 1;
+  // Each recording is played by a playback of its own, even if it is as long as the last.
+  // oxlint-disable-next-line react/exhaustive-deps
   const playback = useMemo(() => createPlayback(lastTick), [recording, lastTick]);
   const robots = recording.header.robots;
 
@@ -87,7 +92,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   const selected = Math.min(chosen, robots.length - 1);
   // A recording can come without a robot's private part, and so without its log.
   const privatePart = recording.private[selected] ?? null;
-  const log = privatePart?.log ?? [];
+  const log = privatePart?.log ?? NO_LOG;
   const logRef = useRef<HTMLOListElement>(null);
   const feed = useMemo(() => commentary(recording), [recording]);
   const feedRef = useRef<HTMLOListElement>(null);
@@ -95,13 +100,17 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
 
   // What the drawing loop reads afresh on every frame.
   const showing = useRef({ log, feed, selected, options, onLogLine });
-  showing.current = { log, feed, selected, options, onLogLine };
+  useLayoutEffect(() => {
+    showing.current = { log, feed, selected, options, onLogLine };
+  });
 
   useEffect(() => {
     const view = createBattleView(canvasRef.current!);
     viewRef.current = view;
     playback.setSpeed(speed);
     playback.play();
+    // Put away before the new recording is painted, not a frame later when the loop first runs.
+    // oxlint-disable-next-line react/set-state-in-effect
     setResultShown(false);
     const markLog = createMarker(
       () => logRef.current,
@@ -130,7 +139,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     });
     return () => cancelAnimationFrame(request);
     // The speed is passed on when it is chosen; here it only carries over to a new recording.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [recording, playback, lastTick]);
 
   const readings = readingsAt(recording, selected, tick);
@@ -143,12 +152,15 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     </div>
   );
 
-  // The lists are built once for each log and each battle, not on every tick.
+  // The lists are built once for each log and each battle, not on every tick. A click anywhere on a
+  // row goes to its moment. The tick is a button so that the keyboard can do the same: pressing it is
+  // a click on the row. The row itself is not one, because a button's text cannot be selected to copy.
   const logList = useMemo(
     () => (
       // A fresh list for each robot, so marks made on one log never carry over to another.
       <ol key={selected} ref={logRef} className={styles.log}>
         {log.map((entry, i) => (
+          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
           <li
             key={i}
             className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`}
@@ -157,7 +169,9 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
               if (entry.line !== null) showing.current.onLogLine?.(selected, entry.line);
             }}
           >
-            <span className={styles.entryTick}>{entry.tick}</span>
+            <button type="button" className={styles.entryTick} aria-label={`Go to tick ${entry.tick}`}>
+              {entry.tick}
+            </button>
             <span className={styles.entryText}>
               {"note" in entry ? "⚠ " : ""}
               {entryText(entry)}
@@ -173,13 +187,16 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     () => (
       <ol ref={feedRef} className={styles.feed}>
         {feed.map((comment, i) => (
+          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
           <li
             key={i}
             className={`${styles.comment} ${styles.future}`}
             style={comment.robot === null ? undefined : robotColour(comment.robot)}
             onClick={() => playback.seek(comment.tick)}
           >
-            <span className={styles.entryTick}>{comment.tick}</span>
+            <button type="button" className={styles.entryTick} aria-label={`Go to tick ${comment.tick}`}>
+              {comment.tick}
+            </button>
             <span className={styles.entryText}>{comment.text}</span>
           </li>
         ))}
@@ -241,7 +258,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
               <table>
                 <thead>
                   <tr>
-                    <th />
+                    <th aria-label="Place" />
                     <th>Robot</th>
                     <th>Health</th>
                     <th>Damage dealt</th>
@@ -403,9 +420,11 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
           </span>
           <span className={styles.scrub}>
             {destroyed.map(({ tick: at, robot }) => (
-              <i
+              <button
                 key={robot}
+                type="button"
                 className={styles.mark}
+                aria-label={`${robots[robot]!.name} destroyed at tick ${at}`}
                 title={`${robots[robot]!.name} destroyed at tick ${at}`}
                 style={{
                   ...robotColour(robot),

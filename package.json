@@ -6,6 +6,7 @@
     "test:browser": "pnpm --filter @compile-and-conquer/web test:browser",
     "typecheck": "pnpm -r typecheck",
     "format": "oxfmt",
+    "check": "oxfmt --check && oxlint --deny-warnings",
     "dev": "pnpm --filter @compile-and-conquer/web dev",
     "build": "pnpm --filter @compile-and-conquer/web build"
   },

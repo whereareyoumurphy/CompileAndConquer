@@ -17,7 +17,7 @@ import styles from "./SetupPanel.module.css";
 
 interface Props {
   setup: Setup;
-  onChange(setup: Setup): void;
+  onChange: (setup: Setup) => void;
   arenas: readonly Arena[];
   /** The sample robots, in ladder order. */
   samples: readonly SampleRobot[];

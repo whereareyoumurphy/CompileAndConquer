@@ -125,9 +125,25 @@ describe("the reference read from the real declarations", () => {
   it("has every action, handler and helper of the API, each with something said of it", () => {
     const functions = entries.filter((entry) => entry.kind === "function");
     expect(functions.map((entry) => entry.name)).toEqual([
-      ...["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "fire", "scan"],
-      ...["onTick", "onHit", "onCollide", "onShotLanded", "onRobotDestroyed"],
-      ...["log", "random", "angleBetween", "headingTo", "distanceTo", "aimedAt", "budgetLeft"],
+      "setSpeed",
+      "turnTo",
+      "turnBy",
+      "aimTo",
+      "aimBy",
+      "fire",
+      "scan",
+      "onTick",
+      "onHit",
+      "onCollide",
+      "onShotLanded",
+      "onRobotDestroyed",
+      "log",
+      "random",
+      "angleBetween",
+      "headingTo",
+      "distanceTo",
+      "aimedAt",
+      "budgetLeft",
     ]);
     for (const entry of functions) expect(entry.doc, entry.name).not.toBe("");
     expect(named("scan")).toMatchObject({

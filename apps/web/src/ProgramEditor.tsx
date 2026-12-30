@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { runRefusal, type Problem } from "./problems.ts";
 import styles from "./ProgramEditor.module.css";
 import { examineProgram, markProblems, monaco, openProgram, type Examined } from "./programLanguage.ts";
@@ -9,11 +9,11 @@ const CHECK_DELAY = 250;
 interface Props {
   /** The program to open with. Later changes come from the editor itself and are reported, not read back. */
   program: string;
-  onChange(program: string): void;
+  onChange: (program: string) => void;
   /** True for a program that may be read and run but not changed. */
   readOnly?: boolean;
   /** Told why the program may not be run, in words for the player, or null when it may, whenever that changes. */
-  onRefusal?(refusal: string | null): void;
+  onRefusal?: (refusal: string | null) => void;
   /** Held while the editor is open: the way to ask it for the program as it stands. */
   handle?: { current: ProgramHandle | null };
   /** A line of the program to show highlighted. A new object highlights afresh, even for the same line. */
@@ -49,7 +49,9 @@ export default function ProgramEditor({
   const [listed, setListed] = useState(true);
   // The handlers as of the latest render, for the editor's own events to call.
   const latest = useRef({ onChange, onRefusal });
-  latest.current = { onChange, onRefusal };
+  useLayoutEffect(() => {
+    latest.current = { onChange, onRefusal };
+  });
   const highlighted = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   const firstProgram = useRef(program);
 
@@ -102,6 +104,8 @@ export default function ProgramEditor({
         return examined;
       },
     };
+    // The holder is there to be filled: it is how the screen reaches the open editor.
+    // oxlint-disable-next-line react/immutability
     if (handle) handle.current = asked;
 
     return () => {
@@ -115,7 +119,7 @@ export default function ProgramEditor({
       highlighted.current = null;
     };
     // The handle is one object for as long as the editor is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   useEffect(() => {

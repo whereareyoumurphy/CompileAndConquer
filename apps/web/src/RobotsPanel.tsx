@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
@@ -23,13 +23,13 @@ interface Props {
   /** The sample robots, in ladder order: each can be read, and copied as a robot of the player's. */
   samples: readonly SampleRobot[];
   selection: Selection;
-  onSelect(selection: Selection): void;
+  onSelect: (selection: Selection) => void;
   /** Told whenever the program in the editor is changed. */
-  onEdit?(): void;
+  onEdit?: () => void;
   /** Told the robots whenever they are read or change. */
-  onRobots?(robots: Robot[]): void;
+  onRobots?: (robots: Robot[]) => void;
   /** Told why the program in the editor may not be run, or null when it may or when no editor is open. */
-  onRefusal?(refusal: string | null): void;
+  onRefusal?: (refusal: string | null) => void;
   /** Held while an editor is open: the way to ask it for the program as it stands. */
   program?: { current: ProgramHandle | null };
   /** A line of the program on show to highlight. */
@@ -48,6 +48,8 @@ export function shown(robots: readonly Robot[], selection: Selection) {
   const version = robot && (robot.versions.find((candidate) => candidate.id === selection.version) ?? latest);
   return { robot, latest, version };
 }
+
+const fetchEditor = () => lazy(() => import("./ProgramEditor.tsx"));
 
 const whenEdited = (edited: string) =>
   new Date(edited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -82,8 +84,12 @@ export function RobotsPanel({
   const fileInput = useRef<HTMLInputElement>(null);
   // The code editor brings Monaco with it, so it is fetched only when a robot is first
   // shown. A fetch that failed is made again by counting up.
-  const [editorFetch, setEditorFetch] = useState(0);
-  const ProgramEditor = useMemo(() => lazy(() => import("./ProgramEditor.tsx")), [editorFetch]);
+  const [{ editorFetch, ProgramEditor }, setEditor] = useState(() => ({
+    editorFetch: 0,
+    ProgramEditor: fetchEditor(),
+  }));
+  const retryEditor = () =>
+    setEditor((failed) => ({ editorFetch: failed.editorFetch + 1, ProgramEditor: fetchEditor() }));
 
   const reload = useCallback(async () => {
     try {
@@ -96,12 +102,16 @@ export function RobotsPanel({
   }, [armoury]);
 
   const reported = useRef(onRobots);
-  reported.current = onRobots;
+  useLayoutEffect(() => {
+    reported.current = onRobots;
+  });
   useEffect(() => {
     if (robots) reported.current?.(robots);
   }, [robots]);
 
   useEffect(() => {
+    // Nothing is set until the armoury has answered, so this is not a second render on the heels of the first.
+    // oxlint-disable-next-line react/set-state-in-effect
     void reload();
     // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
     void navigator.storage
@@ -309,7 +319,7 @@ export function RobotsPanel({
               {sample.description} A sample robot's program can be read, but not changed: copy it to make a robot of
               your own that starts from it.
             </p>
-            <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
+            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
               <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
                 <ProgramEditor
                   // A fresh editor for each sample, as for each version.
@@ -425,7 +435,7 @@ export function RobotsPanel({
               </p>
             )}
             {!frozen && <p className={styles.saved}>Every change is saved as you type.</p>}
-            <EditorBoundary key={editorFetch} onRetry={() => setEditorFetch((n) => n + 1)}>
+            <EditorBoundary key={editorFetch} onRetry={retryEditor}>
               <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
                 <ProgramEditor
                   // A fresh editor for each version, so one version's text and undo never reach another.

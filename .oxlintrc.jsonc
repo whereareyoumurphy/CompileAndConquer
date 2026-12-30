@@ -1,0 +1,146 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y", "vitest"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    // Leaving a property out of a copy by naming it is not leaving a variable unused.
+    "no-unused-vars": ["error", { "ignoreRestSiblings": true }],
+    // role="group" with a label is right for a set of buttons. The tag it would have in its place,
+    // fieldset, is for the fields of a form and brings a browser's own layout with it.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // Vitest's expect takes a second argument: what to say when it fails.
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    // A test may go over many cases in a loop and hold only some of them to an expectation.
+    "vitest/no-conditional-expect": "off",
+  },
+  "overrides": [
+    {
+      // ADR 0002: a battle must come out the same wherever it is computed, and JavaScript leaves the
+      // accuracy of these to each browser. Tests may use them, to check the engine's sums another way.
+      "files": ["packages/engine/src/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "sin",
+            "message": "Use sinDegrees from maths.ts: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "cos",
+            "message": "Use cosDegrees from maths.ts: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "tan",
+            "message": "Divide sinDegrees by cosDegrees, from maths.ts: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "atan2",
+            "message": "Use headingOf from maths.ts: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "hypot",
+            "message": "Use distance from maths.ts: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "pow",
+            "message": "Multiply it out (`**` is no more exact), or use Math.sqrt for a square root: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "atan",
+            "message": "Use headingOf from maths.ts, given the direction the angle is of: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "asin",
+            "message": "Use headingOf from maths.ts, given the direction the angle is of: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "acos",
+            "message": "Use headingOf from maths.ts, given the direction the angle is of: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "cbrt",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "exp",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "expm1",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "log",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "log1p",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "log2",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "log10",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "sinh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "cosh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "tanh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "asinh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "acosh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+          {
+            "object": "Math",
+            "property": "atanh",
+            "message": "Add what is needed to maths.ts, from + - * / and Math.sqrt only: browsers differ on this one, and a battle must come out the same in all of them. See ADR 0002.",
+          },
+        ],
+      },
+    },
+    {
+      // Sitting Duck does nothing, so its program is only a comment.
+      "files": ["apps/web/src/samples/sittingDuck.ts"],
+      "rules": { "unicorn/no-empty-file": "off" },
+    },
+  ],
+}

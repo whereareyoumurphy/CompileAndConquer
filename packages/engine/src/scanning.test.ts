@@ -18,7 +18,7 @@ const duel = (seed = 2, arena: Arena = openField) => {
     bearing: ((Math.atan2(them.x - me.x, them.y - me.y) * 180) / Math.PI + 360) % 360,
     distance: Math.hypot(them.x - me.x, them.y - me.y),
     /** Asks the first robot's program a question on tick 1; it answers yes by turning 5° clockwise. */
-    says(expression: string) {
+    says: (expression: string) => {
       const { frames } = battle([`onTick(() => { if (${expression}) turnBy(5); });`, ""], 1, seed, arena);
       return Math.round(angleBetween(frames[0]!.robots[0]!.heading, frames[1]!.robots[0]!.heading) * 1e6) / 1e6 === 5;
     },

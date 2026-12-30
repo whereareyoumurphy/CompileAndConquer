@@ -91,7 +91,7 @@ function Entry({ entry }: { entry: ApiEntry }) {
  * declarations the editor checks programs against, and every number is the ruleset's own,
  * so neither can fall out of step with the game.
  */
-export function ReferencePanel({ onClose }: { onClose(): void }) {
+export function ReferencePanel({ onClose }: { onClose: () => void }) {
   const [looking, setLooking] = useState("");
   const words = looking.trim().toLowerCase();
   const found = useMemo(
@@ -252,7 +252,7 @@ export function ReferencePanel({ onClose }: { onClose(): void }) {
             <table className={styles.numbers}>
               <thead>
                 <tr>
-                  <th />
+                  <th aria-label="Number" />
                   <th>Gun</th>
                   <th>Missile</th>
                 </tr>

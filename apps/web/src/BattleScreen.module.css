@@ -263,6 +263,8 @@
   width: 3px;
   height: 9px;
   margin-left: -1.5px;
+  padding: 0;
+  border: 0;
   border-radius: 2px;
   background: var(--robot);
   cursor: pointer;
@@ -536,6 +538,12 @@ select.button {
 .entryTick {
   flex: none;
   width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   color: #6b7a8d;
 }
 

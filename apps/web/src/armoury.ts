@@ -107,8 +107,8 @@ export function createArmoury(
     robots,
 
     /** Makes a robot whose first version is the starter program, with a name of its own if none is asked for. */
-    create(asked?: string): Promise<Robot> {
-      return storage.update((robots) => {
+    create: (asked?: string): Promise<Robot> =>
+      storage.update((robots) => {
         const at = timestamp();
         const name = asked === undefined ? freeName(robots, reserved) : acceptedName(asked, robots, reserved);
         const robot: Robot = {
@@ -119,15 +119,14 @@ export function createArmoury(
           versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }],
         };
         return { put: [robot], result: robot };
-      });
-    },
+      }),
 
     /**
      * Makes a robot as a copy of a sample robot: its first version is the sample's program,
      * and it is named after the sample, as "Hunter copy". It is the player's own from then on.
      */
-    createCopy(sample: { name: string; program: string }): Promise<Robot> {
-      return storage.update((robots) => {
+    createCopy: (sample: { name: string; program: string }): Promise<Robot> =>
+      storage.update((robots) => {
         const at = timestamp();
         const robot: Robot = {
           id: newId(),
@@ -137,12 +136,11 @@ export function createArmoury(
           versions: [{ id: newId(), number: 1, program: sample.program, created: at, edited: at }],
         };
         return { put: [robot], result: robot };
-      });
-    },
+      }),
 
     /** Makes a new player's first robot, from the starter program. A player who has any robot is given none: the answer is null. */
-    createFirst(): Promise<Robot | null> {
-      return storage.update((robots) => {
+    createFirst: (): Promise<Robot | null> =>
+      storage.update((robots) => {
         if (robots.length > 0) return { result: null };
         const at = timestamp();
         const robot: Robot = {
@@ -153,8 +151,7 @@ export function createArmoury(
           versions: [{ id: newId(), number: 1, program: starterProgram, created: at, edited: at }],
         };
         return { put: [robot], result: robot };
-      });
-    },
+      }),
 
     /** Gives a robot another name. */
     rename: (id: string, asked: string) =>
@@ -195,7 +192,7 @@ export function createArmoury(
     remove: (id: string): Promise<void> => storage.update(() => ({ remove: [id], result: undefined })),
 
     /** One robot, with all its versions, as the text of a file. */
-    async exportRobot(id: string): Promise<string> {
+    exportRobot: async (id: string): Promise<string> => {
       const robot = (await storage.read()).find((candidate) => candidate.id === id);
       if (!robot) throw new ArmouryRefusal("That robot has been deleted.");
       return writeRobots([robot], now());
@@ -208,7 +205,7 @@ export function createArmoury(
      * Takes in the robots of a file, all or none. Each arrives as a new robot beside those
      * already here: with new ids, and with a number after its name if the name is taken.
      */
-    async importRobots(text: string): Promise<RobotsRead> {
+    importRobots: async (text: string): Promise<RobotsRead> => {
       const read = readRobots(text);
       if (!read.ok) return read;
       return storage.update((existing) => {
