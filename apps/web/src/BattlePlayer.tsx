@@ -1,5 +1,5 @@
 import type { LogEntry, Recording } from "@compile-and-conquer/engine";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resultHeadline, resultRows } from "./battleResult.ts";
 import styles from "./BattleScreen.module.css";
 import { createBattleView, type BattleView, type ViewOptions } from "./battleView.ts";
@@ -88,6 +88,95 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
         ),
       )}
     </dl>
+  );
+}
+
+interface ResultTableProps {
+  recording: Recording;
+  selected: number | null;
+  onSelect: (robot: number) => void;
+}
+
+/** How a battle came out: the short table first, with the details of the robot chosen in it unfolded under its row. */
+function ResultTable({ recording, selected, onSelect }: ResultTableProps) {
+  // A robot is selected from the start, but its details wait until they are asked for.
+  const [unfolded, setUnfolded] = useState(false);
+  return (
+    <>
+      <h2 className={styles.resultHead}>{resultHeadline(recording)}</h2>
+      <div className={styles.resultTable}>
+        <table>
+          <thead>
+            <tr>
+              <th aria-label="Place" />
+              <th>Robot</th>
+              <th>Health</th>
+              <th>Damage dealt</th>
+              <th>Damage taken</th>
+              <th>Kills</th>
+              <th>Survived</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resultRows(recording).map((row) => {
+              const open = unfolded && row.robot === selected;
+              return (
+                <Fragment key={row.robot}>
+                  <tr
+                    className={row.robot === selected ? styles.resultSelected : undefined}
+                    onClick={() => {
+                      onSelect(row.robot);
+                      setUnfolded(!open);
+                    }}
+                  >
+                    <td>{row.place}</td>
+                    <td>
+                      {/* For the keyboard: pressing it is a click on the row. */}
+                      <button type="button" className={styles.resultName} aria-expanded={open}>
+                        <i className={styles.dot} style={robotColour(row.robot)} />
+                        {row.name}
+                      </button>
+                    </td>
+                    <td>{row.health}</td>
+                    <td>{row.damageDealt}</td>
+                    <td>{row.damageTaken}</td>
+                    <td>{row.kills}</td>
+                    <td>{row.survived}</td>
+                  </tr>
+                  {open && (
+                    <tr className={styles.resultDetails}>
+                      <td colSpan={7}>
+                        <table aria-label={`${row.name}'s details`}>
+                          <thead>
+                            <tr>
+                              <th>Weapon</th>
+                              <th>Used</th>
+                              <th>Hit another robot</th>
+                              <th>Damage done</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {row.weapons.map((weapon) => (
+                              <tr key={weapon.name}>
+                                <td>{weapon.name}</td>
+                                <td>{weapon.used}</td>
+                                <td>{weapon.hit}</td>
+                                <td>{weapon.damage}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <p>Health lost to itself: {row.damageToSelf}</p>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -322,46 +411,7 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
         </section>
         {resultShown && (
           <section className={styles.result} aria-label="Result">
-            <h2 className={styles.resultHead}>{resultHeadline(recording)}</h2>
-            <div className={styles.resultTable}>
-              <table>
-                <thead>
-                  <tr>
-                    <th aria-label="Place" />
-                    <th>Robot</th>
-                    <th>Health</th>
-                    <th>Damage dealt</th>
-                    <th>Damage taken</th>
-                    <th>Kills</th>
-                    <th title="Shots that hit another robot, out of shots fired">Gun hits</th>
-                    <th title="Missiles that hit another robot, out of missiles fired">Missile hits</th>
-                    <th>Survived</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resultRows(recording).map((row) => (
-                    <tr
-                      key={row.robot}
-                      className={row.robot === selected ? styles.resultSelected : undefined}
-                      onClick={() => setSelected(row.robot)}
-                    >
-                      <td>{row.place}</td>
-                      <td>
-                        <i className={styles.dot} style={robotColour(row.robot)} />
-                        {row.name}
-                      </td>
-                      <td>{row.health}</td>
-                      <td>{row.damageDealt}</td>
-                      <td>{row.damageTaken}</td>
-                      <td>{row.kills}</td>
-                      <td>{row.gun}</td>
-                      <td>{row.missile}</td>
-                      <td>{row.survived}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ResultTable recording={recording} selected={selected} onSelect={setSelected} />
             <div className={styles.choices}>
               <button
                 type="button"

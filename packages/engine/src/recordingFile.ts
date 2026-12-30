@@ -57,7 +57,12 @@ export function readRecording(text: string): RecordingRead {
     return refuse(DAMAGED_RECORDING);
   if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height")))
     return refuse(DAMAGED_RECORDING);
-  if (!isObject(header.ruleset) || !areNumbers(header, "seed", "timeLimit")) return refuse(DAMAGED_RECORDING);
+  if (
+    !isObject(header.ruleset) ||
+    !areNumbers(header.ruleset, "startHealth") ||
+    !areNumbers(header, "seed", "timeLimit")
+  )
+    return refuse(DAMAGED_RECORDING);
   if (!isList(robots) || robots.length === 0) return refuse(DAMAGED_RECORDING);
   if (
     !robots.every(
@@ -92,8 +97,10 @@ export function readRecording(text: string): RecordingRead {
         isObject(happening) &&
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
-        // A hit is told of by who fired and what it cost, so it must say both.
-        (happening.type !== "hit" || (isRobot(happening.by) && areNumbers(happening, "damage"))),
+        // A hit, and a robot destroyed, are told of by who did it and with what; a hit also by what it cost.
+        ((happening.type !== "hit" && happening.type !== "destroyed") ||
+          (isRobot(happening.by) && typeof happening.weapon === "string")) &&
+        (happening.type !== "hit" || areNumbers(happening, "damage")),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED_RECORDING);
 
@@ -104,10 +111,10 @@ export function readRecording(text: string): RecordingRead {
     return refuse(DAMAGED_RECORDING);
   // The result names who came first, so some robot must have.
   if (!result.ranking.some((entry) => isObject(entry) && entry.place === 1)) return refuse(DAMAGED_RECORDING);
-  const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit");
+  const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit", "damage");
   const isStatistics = (statistics: unknown) =>
     isObject(statistics) &&
-    areNumbers(statistics, "damageDealt", "damageTaken", "kills", "ticksSurvived") &&
+    areNumbers(statistics, "health", "damageDealt", "damageTaken", "damageToSelf", "kills", "ticksSurvived") &&
     isWeapon(statistics.gun) &&
     isWeapon(statistics.missile);
   if (

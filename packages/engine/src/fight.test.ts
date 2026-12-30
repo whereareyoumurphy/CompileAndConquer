@@ -121,9 +121,14 @@ describe("a robot caught in its own blast", () => {
       damageDealt: 0,
       damageTaken: 100,
       kills: 0,
-      missile: { fired: 4, hit: 0 },
+      damageToSelf: 100,
+      missile: { fired: 4, hit: 0, damage: 0 },
     });
     expect(recording.result.statistics[1]).toMatchObject({ damageDealt: 0, damageTaken: 0, kills: 0 });
+    // It destroyed itself, and the recording says so.
+    expect(of(recording.frames.at(-1)!, "destroyed")).toEqual([
+      { type: "destroyed", robot: 0, by: 0, weapon: "missile" },
+    ]);
   });
 
   it("is told of the hit, and not that its shot landed", () => {
@@ -154,7 +159,7 @@ describe("a robot whose health runs out", () => {
     expect(hits.at(-1)).toBe(end);
     expect(healths(recording, 1, [end! - 1, end!])).toEqual([5, 0]);
     expect(recording.frames[end!]!.happened.map((h) => h.type).slice(-2)).toEqual(["hit", "destroyed"]);
-    expect(of(recording.frames[end!]!, "destroyed")).toEqual([{ type: "destroyed", robot: 1 }]);
+    expect(of(recording.frames[end!]!, "destroyed")).toEqual([{ type: "destroyed", robot: 1, by: 0, weapon: "gun" }]);
   });
 
   it("has its program stopped at once, and stays where it fell", () => {
@@ -239,19 +244,23 @@ describe("the end of a battle", () => {
     expect(fired).toBeGreaterThanOrEqual(20);
     expect(statistics).toEqual([
       {
+        health: 100,
         damageDealt: 100,
         damageTaken: 0,
+        damageToSelf: 0,
         kills: 1,
-        gun: { fired, hit: 20 },
-        missile: { fired: 0, hit: 0 },
+        gun: { fired, hit: 20, damage: 100 },
+        missile: { fired: 0, hit: 0, damage: 0 },
         ticksSurvived: ticks,
       },
       {
+        health: 0,
         damageDealt: 0,
         damageTaken: 100,
+        damageToSelf: 0,
         kills: 0,
-        gun: { fired: 0, hit: 0 },
-        missile: { fired: 0, hit: 0 },
+        gun: { fired: 0, hit: 0, damage: 0 },
+        missile: { fired: 0, hit: 0, damage: 0 },
         ticksSurvived: ticks,
       },
     ]);
@@ -259,13 +268,33 @@ describe("the end of a battle", () => {
     expect(fired).toBe(20 + recording.frames.at(-1)!.projectiles.length);
   });
 
+  it("credits a robot destroyed to the shot that took its last health, not to one that reached it later in that tick", () => {
+    // Both shoot robot 1 until it falls; whoever the recording names is the one with the kill.
+    const three = field(3, DUEL);
+    const recording = battle(
+      [shooter(three.bearing(0, 1), "gun"), "", shooter(three.bearing(2, 1), "gun")],
+      5400,
+      DUEL,
+    );
+    const frame = recording.frames[ticksOf(recording, "destroyed")[0]!]!;
+    const last = of(frame, "hit")
+      .filter((hit) => hit.robot === 1 && hit.damage > 0)
+      .at(-1)!;
+    expect(of(frame, "destroyed")[0]).toEqual({ type: "destroyed", robot: 1, by: last.by, weapon: "gun" });
+    expect(recording.result.statistics[last.by]!.kills).toBe(1);
+    // Between them they took all it had, and each is credited with its own share.
+    const [first, , third] = recording.result.statistics;
+    expect(first!.gun.damage + third!.gun.damage).toBe(100);
+    expect(Math.min(first!.gun.damage, third!.gun.damage)).toBeGreaterThan(0);
+  });
+
   it("counts a missile that damages a robot as one hit, and the damage it did", () => {
     const recording = battle([shooter(bearing(0, 1), "missile"), ""], 5400, DUEL);
     expect(recording.result.statistics[0]).toMatchObject({
       damageDealt: 100,
       kills: 1,
-      missile: { fired: 4, hit: 4 },
-      gun: { fired: 0, hit: 0 },
+      missile: { fired: 4, hit: 4, damage: 100 },
+      gun: { fired: 0, hit: 0, damage: 0 },
     });
     expect(recording.result.statistics[1]!.ticksSurvived).toBe(recording.result.ticks);
   });
