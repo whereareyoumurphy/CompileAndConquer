@@ -10,6 +10,7 @@ export type { Projectile, Weapon } from "./weapons.ts";
 export {
   findSyntaxError,
   loadSandbox,
+  NESTED_TOO_DEEPLY,
   QUICKJS_VERSION,
   type LoadSandboxOptions,
   type Reply,

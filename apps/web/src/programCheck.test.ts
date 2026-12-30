@@ -388,3 +388,81 @@ describe("a program that exports something", () => {
     expect(logged(`let a: any;\nexport const b = 2;\na.x;`)).toEqual([expect.stringContaining("TypeError")]);
   });
 });
+
+/** Something with itself inside it, this many times over. */
+const within = (open: string, middle: string, close: string) => (depth: number) =>
+  open.repeat(depth) + middle + close.repeat(depth);
+
+/** Ways to nest a program, each given how deep. */
+const nestings: [string, (depth: number) => string][] = [
+  ["lists", (depth) => `log(${within("[", "", "]")(depth)});`],
+  ["lists that are exported", (depth) => `export const a = ${within("[", "", "]")(depth)};`],
+  ["lists taken apart", (depth) => `const f = (${within("[", "a", "] = []")(depth)}) => 1;`],
+  ["brackets", (depth) => `log(${within("(", "1", ")")(depth)});`],
+  ["calls", (depth) => `const f = (x: any) => x;\nlog(${within("f(", "1", ")")(depth)});`],
+  ["blocks", within("{", "log(1);", "}")],
+  ["conditions", within("if (true) {", "log(1);", "}")],
+  ["conditions after else", (depth) => `${"if (false) {} else ".repeat(depth)}log(1);`],
+  ["objects", (depth) => `let a = ${within("{ a: ", "1", " }")(depth)};`],
+  ["templates", (depth) => `log(${within("`${", "1", "}`")(depth)});`],
+  ["functions", within("function f() {", "", "}")],
+  ["arrow functions", within("(() => ", "1", ")")],
+  ["functions called at once", within("(() => ", "1", ")()")],
+  ["choices", (depth) => `log(${"0 ? 1 : ".repeat(depth)}1);`],
+  ["signs", (depth) => `log(${"!".repeat(depth)}1);`],
+  ["groups in a regular expression", (depth) => `log(/${within("(?:", "a", ")")(depth)}/.test("a"));`],
+];
+const nestedTooDeeply = expect.stringContaining("nested too deeply");
+
+describe("a deeply nested program", () => {
+  // Deep enough for the sandbox to give up on, then for Sucrase to as well.
+  it.each(nestings)("is refused for it, however deep: %s", (_, nest) => {
+    for (const depth of [3000, 20_000]) {
+      const { converted, refusal } = check(nest(depth));
+      expect(converted).toBeNull();
+      expect(refusal!.message).toEqual(nestedTooDeeply);
+    }
+  });
+
+  it.each(nestings)("is either refused for it or runs in a battle: %s", (_, nest) => {
+    // The depths at which the check and the engine have disagreed, or the reason given was another.
+    for (const depth of [50, 99, 101, 113, 185, 225, 255, 256, 288, 403, 505, 700, 900, 1041, 1500]) {
+      const program = nest(depth);
+      const { converted, refusal } = check(program);
+      if (refusal) expect(refusal.message).toEqual(nestedTooDeeply);
+      else {
+        const robots = [{ name: "Deep", program, converted }];
+        const { log } = runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, sandbox).private[0]!;
+        expect(log.filter((entry) => "note" in entry)).toEqual([]);
+      }
+    }
+  });
+
+  it("can fight with a hundred brackets inside each other, and no more", () => {
+    // The brackets of `log` are the first.
+    expect(check(`log(${within("[", "", "]")(99)});`).refusal).toBeNull();
+    expect(check(`log(${within("[", "", "]")(100)});`).refusal).toEqual({ line: 1, message: nestedTooDeeply });
+  });
+
+  it("is told the line where it gets too deep", () => {
+    expect(check(`interface A {}\nlog(\n${within("[\n", "", "]\n")(200)});`).refusal!.line).toBe(102);
+    // Here nothing but the sandbox can tell.
+    const { line, message } = check(`let a = 1;\n${"if (a > 1) {}\nelse ".repeat(1000)}{}`).refusal!;
+    expect(message).toEqual(nestedTooDeeply);
+    expect(line).toBeGreaterThan(100);
+    expect(line).toBeLessThan(400);
+  });
+
+  it("is told the line where Sucrase can no longer read it, below what it can", () => {
+    const { line, message } = check(`${"log(1);\n".repeat(50)}log(${within("[", "", "]")(20_000)});\nlog(2);`).refusal!;
+    expect({ line, message }).toEqual({ line: 51, message: nestedTooDeeply });
+  });
+
+  it.each([
+    ["lists", `log(${within("[", "", "]")(90)});`],
+    ["conditions", within("if (true) {", "log(1);", "}")(99)],
+  ])("is still told of another mistake in it: %s", (_, nested) => {
+    const program = `${nested}\nlet a = 1;\nlet a = 2;`;
+    expect(check(program).refusal).toEqual({ line: 3, message: expect.stringMatching(/^SyntaxError: .*redefinition/) });
+  });
+});

@@ -48,4 +48,17 @@ describe("asking whether a program can be read, without running it", () => {
     );
     expect(findSyntaxError(sandbox, program) !== null).toBe(failedSetup);
   });
+
+  it.each([
+    ["lists", (depth: number) => `log(${"[".repeat(depth)}${"]".repeat(depth)});`],
+    // QuickJS overflows while looking ahead in these, and blames something else.
+    ["arrow functions", (depth: number) => `${"(() => ".repeat(depth)}1${")".repeat(depth)};`],
+    ["objects", (depth: number) => `let a = ${"{ a: ".repeat(depth)}1${" }".repeat(depth)};`],
+  ])("says of a program too deeply nested for a battle that it is: %s", (_, nest) => {
+    for (const depth of [600, 700, 900, 5000])
+      expect(findSyntaxError(sandbox, nest(depth))).toEqual({
+        message: expect.stringContaining("nested too deeply"),
+        line: 1,
+      });
+  });
 });
