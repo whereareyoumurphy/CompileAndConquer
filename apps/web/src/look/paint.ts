@@ -13,7 +13,7 @@ import {
   type Vector3,
 } from "three";
 
-// Everything flat or glowing in a battle: marks on the floor, radar arcs, trails, shots and blasts.
+// Everything flat or glowing in a battle: marks on the floor, radar arcs, trails, smoke, shots, sparks and blasts.
 // A coat of it is one mesh however much is in it, so that putting it down afresh for every picture costs little.
 
 /** How a patch of paint is filled. Glows, rings and streaks add light to what is under them; the others cover it. */

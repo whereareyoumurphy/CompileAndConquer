@@ -1,11 +1,12 @@
 import { distanceToObstacle, type Frame, type Recording } from "@compile-and-conquer/engine";
 
 // What a battle's damage and hits leave in the air: smoke, sparks and flashes. None of it is recorded. It is
-// worked out from what is, and scattered by numbers made from the tick and the robot rather than drawn at random,
+// worked out from what is, and scattered by numbers made from ticks, robots and shots rather than drawn at random,
 // so that a moment always has the same smoke in it.
 
-/** How worn a robot looks: scorched below 60% health, and with armour torn off below 30%. */
-export type Wear = "none" | "scorched" | "torn";
+/** How worn a robot can look: scorched below 60% health, and with armour torn off below 30%, when it burns as well. */
+export const WEARS = ["none", "scorched", "torn"] as const;
+export type Wear = (typeof WEARS)[number];
 
 /** What gave off some smoke, which decides how it looks. */
 export type SmokeSource = "missile" | "scorched" | "burning" | "blast";
@@ -52,7 +53,7 @@ const TORN = 0.3;
 /** How long each kind of smoke takes to clear, in ticks. */
 const SMOKE_TICKS: Record<SmokeSource, number> = { missile: 36, scorched: 30, burning: 30, blast: 36 };
 /** How many ticks there are from one puff to the next from a damaged robot. */
-const PUFF_EVERY = { scorched: 3, burning: 2 };
+const PUFF_EVERY = { scorched: 4, burning: 3 };
 /** How far a robot's smoke, and a missile's, is scattered to either side of where it was given off. */
 const ROBOT_SCATTER = 6;
 const MISSILE_SCATTER = 2.5;
@@ -72,19 +73,22 @@ export function wearOf(health: number, startHealth: number): Wear {
   return health < SCORCHED * startHealth ? "scorched" : "none";
 }
 
-/** Where a shot in flight at the end of one frame ends in the next, and how far off that is: at whatever it strikes, or at a wall or the boundary, which no happening tells of. */
-export function shotEnd(arena: Recording["header"]["arena"], shot: Frame["projectiles"][number], next: Frame) {
-  for (const happening of next.happened) {
+/**
+ * Where a shot that is gone by the end of a frame ended, and how far that is from where it was: at whatever it
+ * struck. `recorded` is false for a gun shot stopped by a wall or the boundary, which no happening tells of.
+ */
+export function shotEnd(arena: Recording["header"]["arena"], shot: Frame["projectiles"][number], gone: Frame) {
+  for (const happening of gone.happened) {
     if ((happening.type !== "hit" && happening.type !== "blast") || happening.projectile !== shot.id) continue;
     const { x, y } = happening;
-    return { x, y, reach: Math.hypot(x - shot.x, y - shot.y), told: true };
+    return { x, y, reach: Math.hypot(x - shot.x, y - shot.y), recorded: true };
   }
   const reach = distanceToObstacle(arena, shot, shot.heading);
-  return { ...towards(shot, shot.heading, reach), reach, told: false };
+  return { ...towards(shot, shot.heading, reach), reach, recorded: false };
 }
 
 /** The place some way from another along a compass heading. */
-function towards({ x, y }: { x: number; y: number }, heading: number, distance: number) {
+export function towards({ x, y }: { x: number; y: number }, heading: number, distance: number) {
   const turn = (heading * Math.PI) / 180;
   return { x: x + Math.sin(turn) * distance, y: y + Math.cos(turn) * distance };
 }
@@ -103,7 +107,11 @@ function scatter(...of: number[]) {
 /** Fast at first, then slowing to a stop: how far along something thrown is, at an age from 0 to 1. */
 const thrown = (age: number) => 1 - (1 - age) ** 2;
 
-/** The smoke, sparks and flashes in the air at a moment of a recording, which must be within it. `time` is in ticks. */
+/**
+ * The smoke, sparks and flashes in the air at a moment of a recording, which must be within it. `time` is in ticks.
+ * What happens in the very last tick leaves nothing: with no time after it, a flash would never fade, and would
+ * hide the wreck it was over for as long as the last picture is shown.
+ */
 export function effectsAt({ header, frames }: Recording, time: number): Effects {
   const { arena, ruleset } = header;
   const smoke: SceneSmoke[] = [];
@@ -111,9 +119,10 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
   const impacts: SceneImpact[] = [];
 
   /** Goes through the frames of the last `ticks` ticks, oldest first, so that what is newer is drawn over what is older. */
+  const last = frames.length - 1;
   const lately = (ticks: number, see: (frame: Frame, since: number) => void) => {
     const tick = Math.floor(time);
-    for (let i = Math.max(0, tick - ticks + 1); i <= tick; i++) {
+    for (let i = Math.max(0, tick - ticks + 1); i <= tick && i < last; i++) {
       const since = time - i;
       if (since < ticks) see(frames[i]!, since);
     }
@@ -184,10 +193,16 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
       }
     }
     // A gun shot that is gone without having hit a robot has struck a wall or the boundary.
-    for (const shot of frames[frame.tick - 1]?.projectiles ?? []) {
+    const fired = frame.happened
+      .filter((happening) => happening.type === "shot")
+      .map(({ robot, weapon, projectile }) => {
+        const { x, y, turretHeading } = frame.robots[robot]!;
+        return { id: projectile, weapon, owner: robot, x, y, heading: turretHeading };
+      });
+    for (const shot of [...(frames[frame.tick - 1]?.projectiles ?? []), ...fired]) {
       if (shot.weapon !== "gun" || frame.projectiles.some(({ id }) => id === shot.id)) continue;
       const end = shotEnd(arena, shot, frame);
-      if (!end.told) shotStrikes(end, shot.heading + 180, since, [frame.tick, shot.id]);
+      if (!end.recorded) shotStrikes(end, shot.heading + 180, since, [frame.tick, shot.id]);
     }
     frame.robots.forEach(({ x, y, health }, robot) => {
       if (health === 0 || wearOf(health, ruleset.startHealth) !== "torn") return;

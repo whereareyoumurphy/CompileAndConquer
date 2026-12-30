@@ -12,6 +12,7 @@ import {
   type MeshToonMaterial,
   type PerspectiveCamera,
 } from "three";
+import { WEARS } from "./effects.ts";
 import {
   uprightsModel,
   HOVER,
@@ -36,7 +37,6 @@ import {
   WALL_HEIGHT,
 } from "./look/theme.ts";
 import type { Scene } from "./scene.ts";
-import type { Wear } from "./effects.ts";
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 /** A place on the floor, `height` units up, in three.js's world. */
@@ -45,8 +45,6 @@ const over = (x: number, y: number, height = 0): [number, number, number] => [x,
 /** How far apart the lines of the grid are, and how far apart its numbers, in arena units. */
 const GRID_STEP = 100;
 const GRID_NUMBERS = 200;
-
-const WEARS: readonly Wear[] = ["none", "scorched", "torn"];
 
 /** A battle's solids and paint in three.js's world, ready to be drawn. Needs no browser. */
 export interface BattleStage {

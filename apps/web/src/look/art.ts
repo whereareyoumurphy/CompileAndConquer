@@ -97,7 +97,7 @@ export interface RobotModel {
 
 /**
  * A stocky mech that hovers on thrusters, its legs held in a skating pose. One design for every robot, in its own colour.
- * Scorched, it is dulled and burnt in places and has lost a pack; torn, it has lost a shoulder and a shin's armour too.
+ * Scorched, it is dulled and burnt in places; torn, it has lost a shoulder, a shin and a pack.
  */
 export function robotModel(ownColour: string, wear: keyof typeof WORN_COLOUR): RobotModel {
   const { barrel, burnt } = COLOURS;
@@ -137,7 +137,7 @@ export function robotModel(ownColour: string, wear: keyof typeof WORN_COLOUR): R
       turret.box(colour, [10, 12, 15], [side * 15.5, 10, 0], 0, 0, side * -0.16);
       turret.box(scorched ? burnt : pale, [7, 3, 11], [side * 16.5, 16.5, 0], 0, 0, side * -0.16);
     }
-    if (scorched && side > 0) turret.box(burnt, [5, 3, 7], [side * 7, 15, 7], 0.2);
+    if (torn && side > 0) turret.box(burnt, [5, 3, 7], [side * 7, 15, 7], 0.2);
     else turret.box(steel, [7, 7, 10], [side * 7, 18, 7], -0.25);
   }
   if (scorched) {

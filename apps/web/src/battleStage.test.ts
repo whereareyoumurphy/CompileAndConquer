@@ -74,6 +74,15 @@ function setOut(scene: Scene, grid = false) {
     height: (x: number, y: number) => Math.max(0, ...met(x, y, true).map((hit) => hit.point.y)),
     /** How many layers of paint are there. */
     paint: (x: number, y: number) => met(x, y, false).length,
+    /** The colour of the paint put down last there, over all the rest. */
+    topPaint: (x: number, y: number) => {
+      const last = met(x, y, false)
+        .filter(({ object }) => object.renderOrder > 0)
+        .sort((a, b) => a.object.renderOrder - b.object.renderOrder || a.faceIndex! - b.faceIndex!)
+        .at(-1)!;
+      const colours = (last.object as Mesh).geometry.getAttribute("colour");
+      return [0, 1, 2].map((part) => colours.getComponent(last.face!.a, part));
+    },
   };
 }
 
@@ -250,24 +259,17 @@ describe("a battle set out to be drawn", () => {
       { x: 600, y: 400 },
     ];
     const scans = [{ robot: 0, x: 480, y: 480, heading: 90, width: 90, outline }];
-    /** Which of the coats of paint put down in turn have something in them that another scene's do not. */
-    const changed = (rest: Partial<Scene>) => {
-      const orders = [sceneOf(), sceneOf(rest)].map((scene) => {
-        const stage = createBattleStage(scene.arena, 20, 1);
-        stage.set(scene, 0, false, battleCamera(scene.arena, { width: 1000, height: 800 }).camera);
-        const counts = new Map<number, number>();
-        for (const thing of stage.world.children)
-          if (thing instanceof Mesh && thing.renderOrder > 0)
-            counts.set(thing.renderOrder, thing.geometry.drawRange.count);
-        return counts;
-      });
-      return [...orders[1]!].filter(([order, count]) => orders[0]!.get(order) !== count).map(([order]) => order);
-    };
-    const [smoke] = changed({ smoke: [{ source: "burning", x: 500, y: 200, age: 0.3 }] });
-    const [arcs] = changed({ scans });
-    const [marks] = changed({ robots: [robot({ selected: true })] });
-    expect(smoke).toBeLessThan(arcs!);
-    expect(smoke).toBeLessThan(marks!);
+    const clear = setOut(sceneOf({ scans }));
+    const smoke = [
+      { source: "burning" as const, x: 560, y: 500, age: 0 },
+      { source: "burning" as const, x: from(0, 46)[0], y: from(0, 46)[1], age: 0 },
+    ];
+    const smoky = setOut(sceneOf({ scans, smoke }));
+    // In the arc, and on the arrow for the robot's heading.
+    for (const [x, y] of [[560, 500] as const, from(0, 46)]) {
+      expect(smoky.paint(x, y)).toBeGreaterThan(clear.paint(x, y));
+      expect(smoky.topPaint(x, y)).toEqual(clear.topPaint(x, y));
+    }
   });
 
   it("shows the same picture whether a moment is played to or jumped to", () => {

@@ -651,6 +651,38 @@ describe("the impacts and sparks in a scene", () => {
     expect(sparks.filter((spark) => spark.x > 0 && spark.x < 40).length).toBeGreaterThan(2);
   });
 
+  it("are also where a gun shot strikes a wall in the tick it is fired, which leaves no shot in flight", () => {
+    // Alpha, 10 from the west boundary, fires at it in tick 1.
+    const close = structuredClone(fight);
+    for (const { robots } of close.frames) Object.assign(robots[0]!, { x: 10, turretHeading: 270 });
+    for (const frame of close.frames) frame.projectiles = [];
+    const { impacts } = sceneAt(close, 1);
+    expect(impacts.map(place)).toEqual([[0, 30]]);
+    // The shot that strikes Beta in the tick it is fired flashes on Beta only.
+    close.frames[1]!.happened.push({
+      type: "hit",
+      robot: 1,
+      by: 0,
+      weapon: "gun",
+      projectile: 1,
+      damage: 5,
+      bearing: 270,
+      x: 180,
+      y: 30,
+    });
+    expect(sceneAt(close, 1).impacts.map(place)).toEqual([[180, 30]]);
+  });
+
+  it("are not left hanging over the wreck when the battle ends as a robot is destroyed", () => {
+    const over: Recording = { ...wearingDown, frames: wearingDown.frames.slice(0, 201) };
+    for (const time of [200, 250]) {
+      const { impacts, sparks, robots } = sceneAt(over, time);
+      expect(robots[0]!.destroyed).toBe(true);
+      expect(impacts).toEqual([]);
+      expect(sparks.filter((spark) => spark.age === 0)).toEqual([]);
+    }
+  });
+
   it("fly from a blast every way", () => {
     const { sparks } = sceneAt(fight, 6);
     expect(sparks.some((spark) => spark.x > 205)).toBe(true);

@@ -52,6 +52,15 @@ describe("the model of a damaged robot", () => {
     }
   });
 
+  it("has every part it started with while it is only scorched", () => {
+    const corners = ({ solid }: Model) => Array.from(solid.getAttribute("position").array);
+    // The burns are added; nothing that was there is gone.
+    for (const part of ["body", "turret"] as const) {
+      const now = new Set(corners(scorched![part]).map((at, i) => `${i % 3}:${at}`));
+      expect(corners(whole![part]).filter((at, i) => !now.has(`${i % 3}:${at}`))).toEqual([]);
+    }
+  });
+
   it("has lost a shoulder's armour when it is torn, and none of it before", () => {
     const [left, right] = [
       (model: typeof whole) => -boxOf(model!.turret.solid).min.x,

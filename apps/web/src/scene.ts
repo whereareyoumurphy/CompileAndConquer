@@ -6,7 +6,7 @@ import {
   type Wall,
   type Weapon,
 } from "@compile-and-conquer/engine";
-import { effectsAt, shotEnd, wearOf, type Effects, type Wear } from "./effects.ts";
+import { effectsAt, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -138,22 +138,16 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   } else {
     const speed = (weapon: Weapon) => (weapon === "gun" ? ruleset.gunSpeed : ruleset.missileSpeed);
     const flown = (weapon: Weapon) => speed(weapon) * part;
-    const along = (heading: number, distance: number) => ({
-      x: Math.sin((heading * Math.PI) / 180) * distance,
-      y: Math.cos((heading * Math.PI) / 180) * distance,
-    });
     // A shot in flight at the end of this tick is on its way there: one fired this tick, from its robot's centre.
     for (const { weapon, x, y, heading } of to.projectiles) {
-      const back = along(heading, speed(weapon) - flown(weapon));
-      projectiles.push({ weapon, x: x - back.x, y: y - back.y, heading });
+      projectiles.push({ weapon, ...towards({ x, y }, heading, flown(weapon) - speed(weapon)), heading });
     }
     // A shot that ends this tick flies until it reaches whatever it strikes: a robot, a blast point, a wall or the boundary.
     for (const shot of from.projectiles) {
-      const { id, weapon, x, y, heading } = shot;
+      const { id, weapon, heading } = shot;
       if (to.projectiles.some((other) => other.id === id)) continue;
       if (flown(weapon) >= shotEnd(header.arena, shot, to).reach) continue;
-      const on = along(heading, flown(weapon));
-      projectiles.push({ weapon, x: x + on.x, y: y + on.y, heading });
+      projectiles.push({ weapon, ...towards(shot, heading, flown(weapon)), heading });
     }
   }
 
@@ -237,10 +231,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         for (let step = 0; step <= steps; step++) {
           const ray = heading - width / 2 + (width * step) / steps;
           const reach = Math.min(header.ruleset.radarRange, distanceToObstacle(header.arena, { x, y }, ray));
-          outline.push({
-            x: x + Math.sin((ray * Math.PI) / 180) * reach,
-            y: y + Math.cos((ray * Math.PI) / 180) * reach,
-          });
+          outline.push(towards({ x, y }, ray, reach));
         }
         return { robot, x, y, heading, width, outline };
       }),

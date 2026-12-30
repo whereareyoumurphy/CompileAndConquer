@@ -72,11 +72,11 @@ export const COLOURS = {
  */
 export const SMOKE = {
   missile: { colour: "#a9b4c4", strength: 0.36, height: 24, rise: 9, drift: 0, radius: [5, 14] },
-  scorched: { colour: "#a3adbc", strength: 0.45, height: 44, rise: 40, drift: 45, radius: [7, 20] },
-  burning: { colour: "#4d5360", strength: 0.7, height: 44, rise: 48, drift: 55, radius: [9, 26] },
+  scorched: { colour: "#a3adbc", strength: 0.42, height: 44, rise: 40, drift: 45, radius: [7, 20] },
+  burning: { colour: "#565d6b", strength: 0.45, height: 44, rise: 48, drift: 55, radius: [9, 26] },
   blast: { colour: "#59606d", strength: 0.5, height: 14, rise: 30, drift: 0, radius: [12, 25] },
 } as const;
-/** How much of its main colour and of its pale parts a robot keeps as it is worn down: less, but always enough to know it by. */
+/** How much of its own colour, and of its pale and steel parts, a robot keeps as it is worn down: less, but always enough to know it by. */
 export const WORN_COLOUR = { none: 1, scorched: 0.72, torn: 0.45 };
 
 /** How strongly a robot whitens at the moment it is hit: not so much that its colour is lost under steady fire. */
