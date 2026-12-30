@@ -70,7 +70,7 @@ All from the repo root.
 | Command | What it does |
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
-| `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, the editor's language, determinism, and that the app mounts. |
+| `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, saving and opening recordings, the editor's language, determinism, and that the app mounts. |
 | `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, and saving a recording and opening it again. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |

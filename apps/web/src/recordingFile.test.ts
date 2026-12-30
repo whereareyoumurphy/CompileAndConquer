@@ -76,7 +76,7 @@ describe("a robot's log as plain text", () => {
 
 describe("the names of downloaded files", () => {
   it("name a recording after its arena and seed", () => {
-    expect(recordingFileName(original)).toBe("battle-open-field-seed-4.json");
+    expect(recordingFileName(original)).toBe("battle-open-field-seed-4.json.gz");
   });
 
   it("name a log after its robot too", () => {

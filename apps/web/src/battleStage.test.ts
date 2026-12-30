@@ -89,7 +89,7 @@ function setOut(scene: Scene, grid = false) {
 /** Two robots over 60 ticks: the first fires a missile and is worn down, and the second is destroyed in tick 40. */
 const fight = (): Recording => ({
   header: {
-    formatVersion: 1,
+    formatVersion: 2,
     ruleset: defaultRuleset,
     quickjsVersion: "none: written by hand",
     arena: openField,

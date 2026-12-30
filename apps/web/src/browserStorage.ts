@@ -1,7 +1,10 @@
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 
-/** The database the game keeps a player's robots in. It has the game's first name, Battle Arena: under another, robots already saved would not be found. */
-const DATABASE = "battle-arena";
+/**
+ * The database the game keeps a player's robots in. Version one kept its own in another, "battle-arena":
+ * those are neither shown nor deleted, so nothing here may open that one.
+ */
+const DATABASE = "compile-and-conquer";
 const ROBOTS = "robots";
 /** Where what is remembered besides the robots is kept, each thing under a name of its own. */
 const REMEMBERED = "remembered";
@@ -19,10 +22,9 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
   };
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name, 2);
-      request.onupgradeneeded = (event) => {
-        // A database from before battle setups were remembered already has its robots.
-        if (event.oldVersion < 1) request.result.createObjectStore(ROBOTS, { keyPath: "id" });
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore(ROBOTS, { keyPath: "id" });
         request.result.createObjectStore(REMEMBERED);
       };
       request.onsuccess = () => {

@@ -1,5 +1,60 @@
-import type { LogEntry, Recording } from "@compile-and-conquer/engine";
+import {
+  DAMAGED_RECORDING,
+  readRecording,
+  writeRecording,
+  type LogEntry,
+  type Recording,
+  type RecordingRead,
+} from "@compile-and-conquer/engine";
 import { entryText } from "./logView.ts";
+
+/** The most a recording may unpack to, in bytes: 200 MB. A small file can unpack to more than a browser can hold. */
+const UNPACKED_LIMIT = 200 * 1024 * 1024;
+const TOO_LARGE = "This recording is too large to open.";
+
+/** A recording as the file it is saved in: always gzipped. */
+export function packRecording(recording: Recording): Promise<Blob> {
+  const packed = new Blob([writeRecording(recording)]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(packed).blob();
+}
+
+/** Unpacks gzipped bytes to text, or gives null as soon as they come to more than the limit. Throws if they are damaged. */
+async function unpack(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return parts.join("") + decoder.decode();
+    size += value.length;
+    if (size > UNPACKED_LIMIT) {
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(decoder.decode(value, { stream: true }));
+  }
+}
+
+/**
+ * Opens a recording file, gzipped or not: what it holds decides, never its name. Throws only
+ * if the file itself cannot be read.
+ */
+export async function openRecording(file: Blob): Promise<RecordingRead> {
+  // A file over the limit as it stands is refused before any of it is read.
+  if (file.size > UNPACKED_LIMIT) return { ok: false, problem: TOO_LARGE };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // The two bytes every gzip file starts with, and no JSON does.
+  const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (!gzipped) return readRecording(new TextDecoder().decode(bytes));
+  let text: string | null;
+  try {
+    text = await unpack(bytes);
+  } catch {
+    return { ok: false, problem: DAMAGED_RECORDING };
+  }
+  return text === null ? { ok: false, problem: TOO_LARGE } : readRecording(text);
+}
 
 /**
  * A robot's log as plain text: one line per entry, starting with its tick. What the game
@@ -26,7 +81,7 @@ const battleName = (recording: Recording) =>
   `battle-${slug(recording.header.arena.name)}-seed-${recording.header.seed}`;
 
 /** The name a recording is downloaded under. */
-export const recordingFileName = (recording: Recording) => `${battleName(recording)}.json`;
+export const recordingFileName = (recording: Recording) => `${battleName(recording)}.json.gz`;
 
 /** The name one robot's log is downloaded under. */
 export const logFileName = (recording: Recording, robot: number) =>

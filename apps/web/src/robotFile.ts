@@ -2,7 +2,7 @@ import { slug } from "./recordingFile.ts";
 import type { Robot } from "./robotStorage.ts";
 
 /** The format version this game writes and reads. */
-export const ROBOTS_FORMAT_VERSION = 1;
+export const ROBOTS_FORMAT_VERSION = 2;
 
 /** What came of reading a robot file: its robots, or why the file was refused. */
 export type RobotsRead = { ok: true; robots: Robot[] } | { ok: false; problem: string };
@@ -16,6 +16,7 @@ export function writeRobots(robots: readonly Robot[], exported: Date): string {
   );
 }
 
+const VERSION_ONE = "This robot file was made under the first version's rules, and this game can no longer import it.";
 const DAMAGED = "This robot file is damaged or incomplete, and cannot be imported.";
 
 type Fields = Record<string, unknown>;
@@ -38,6 +39,7 @@ export function readRobots(text: string): RobotsRead {
     return refuse("This file is not a robot file: it is not JSON.");
   }
   if (!isObject(file) || !("robotsFormatVersion" in file)) return refuse("This file is not a robot file.");
+  if (file.robotsFormatVersion === 1) return refuse(VERSION_ONE);
   if (file.robotsFormatVersion !== ROBOTS_FORMAT_VERSION) {
     return refuse(
       `This robot file is in format version ${String(file.robotsFormatVersion)}. This game reads version ${ROBOTS_FORMAT_VERSION}.`,

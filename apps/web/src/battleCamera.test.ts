@@ -131,7 +131,7 @@ describe("the floor at a point of the view", () => {
 const standing = (places: { x: number; y: number }[], destroyed = false) => {
   const recording: Recording = {
     header: {
-      formatVersion: 1,
+      formatVersion: 2,
       ruleset: defaultRuleset,
       quickjsVersion: "none: written by hand",
       arena: openField,

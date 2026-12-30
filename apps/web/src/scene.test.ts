@@ -10,7 +10,7 @@ const NO_RESULT: Recording["result"] = { ended: "time-limit", ticks: 0, ranking:
 /** A hand-written recording of two robots over three ticks. */
 const recording: Recording = {
   header: {
-    formatVersion: 1,
+    formatVersion: 2,
     ruleset: defaultRuleset,
     quickjsVersion: "none: written by hand",
     arena: openField,

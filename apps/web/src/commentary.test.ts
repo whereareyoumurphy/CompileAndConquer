@@ -23,7 +23,7 @@ function recordingOf(
   }));
   return {
     header: {
-      formatVersion: 1,
+      formatVersion: 2,
       ruleset: defaultRuleset,
       quickjsVersion: "none: written by hand",
       arena: openField,

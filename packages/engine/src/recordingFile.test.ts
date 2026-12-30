@@ -31,7 +31,8 @@ describe("a recording file", () => {
   it("is one piece of JSON holding the header, a frame for every tick, the result and the private parts", () => {
     const contents = JSON.parse(file);
     expect(Object.keys(contents)).toEqual(["header", "frames", "result", "private"]);
-    expect(contents.header.formatVersion).toBe(1);
+    expect(contents.header.formatVersion).toBe(2);
+    expect(contents.header.ruleset.number).toBe(2);
     expect(contents.frames).toHaveLength(121);
     expect(contents.private).toHaveLength(3);
   });
@@ -58,9 +59,15 @@ describe("a file that is not a recording this game can play", () => {
     expect(problemWith('{"header": {"title": "x"}}')).toBe(other);
   });
 
-  it("is refused when it is in another version of the format", () => {
-    expect(problemWith(altered((c) => (c.header.formatVersion = 2)))).toBe(
-      "This recording is in format version 2. This game plays version 1.",
+  it("is refused when it is from version one, whatever else is in it", () => {
+    const refused = "This recording was made under the first version's rules, and this game can no longer play it.";
+    expect(problemWith(altered((c) => (c.header.formatVersion = 1)))).toBe(refused);
+    expect(problemWith('{"header": {"formatVersion": 1}}')).toBe(refused);
+  });
+
+  it("is refused when it is in a later version of the format", () => {
+    expect(problemWith(altered((c) => (c.header.formatVersion = 3)))).toBe(
+      "This recording is in format version 3. This game plays version 2.",
     );
   });
 

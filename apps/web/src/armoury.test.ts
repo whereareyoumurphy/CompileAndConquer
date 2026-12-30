@@ -248,23 +248,28 @@ describe("exporting and importing robots", () => {
     ["not JSON", "{ robots: ", "This file is not a robot file: it is not JSON."],
     [
       "something else, such as a recording",
-      `{"header":{"formatVersion":1},"frames":[]}`,
+      `{"header":{"formatVersion":2},"frames":[]}`,
       "This file is not a robot file.",
     ],
     [
-      "a later format",
-      `{"robotsFormatVersion":2,"robots":[]}`,
-      "This robot file is in format version 2. This game reads version 1.",
+      "from version one",
+      `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"program":"","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`,
+      "This robot file was made under the first version's rules, and this game can no longer import it.",
     ],
-    ["empty", `{"robotsFormatVersion":1,"robots":[]}`, "This robot file has no robots in it."],
+    [
+      "a later format",
+      `{"robotsFormatVersion":3,"robots":[]}`,
+      "This robot file is in format version 3. This game reads version 2.",
+    ],
+    ["empty", `{"robotsFormatVersion":2,"robots":[]}`, "This robot file has no robots in it."],
     [
       "a robot with no versions",
-      `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[]}]}`,
+      `{"robotsFormatVersion":2,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[]}]}`,
       "This robot file is damaged or incomplete, and cannot be imported.",
     ],
     [
       "a version without a program",
-      `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`,
+      `{"robotsFormatVersion":2,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`,
       "This robot file is damaged or incomplete, and cannot be imported.",
     ],
   ])("refuses a file that is %s, and takes nothing in", async (_, text, problem) => {
@@ -285,7 +290,7 @@ describe("exporting and importing robots", () => {
 
   it("numbers an imported robot's versions from 1 in the order the file has them", async () => {
     const text = JSON.stringify({
-      robotsFormatVersion: 1,
+      robotsFormatVersion: 2,
       robots: [
         {
           name: "Odd",

@@ -1,5 +1,10 @@
 /** The complete set of numbers and rules a battle is fought under. */
 export interface Ruleset {
+  /**
+   * The number the ruleset is known by, apart from the versions of the file formats. It goes up when
+   * a released change could make the same battle come out differently; tuning before a release does not count.
+   */
+  number: number;
   robotRadius: number;
   /** Units per tick. */
   topSpeedForward: number;
@@ -62,6 +67,7 @@ export interface Ruleset {
 }
 
 export const defaultRuleset: Ruleset = {
+  number: 2,
   robotRadius: 20,
   topSpeedForward: 6,
   topSpeedReverse: 3,
