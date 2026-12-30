@@ -17,6 +17,7 @@ The words used here (robot, program, battle, arena, Playground and so on) are de
   ```
 
 - **Microsoft Edge**, only for the browser tests.
+- **Playwright's Chromium**, only for the journeys. Once `pnpm install` below is done, and again whenever Playwright is updated: `pnpm --filter @compile-and-conquer/web exec playwright install chromium`.
 
 Then, once, from the repo root:
 
@@ -70,6 +71,7 @@ All from the repo root.
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, the editor's language, determinism, and that the app mounts. |
+| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, and saving a recording and opening it again. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
@@ -95,6 +97,7 @@ GitHub runs these on every pull request, and again when it is merged to `main`. 
 | Types | `pnpm typecheck` |
 | Unit tests | `pnpm test` |
 | Browser tests | `pnpm test:browser` |
+| Journeys | `pnpm test:journeys` |
 | Build | `pnpm build` |
 | Speed | `pnpm check:speed` |
 | Size (only reports) | `pnpm report:size` |
@@ -108,6 +111,12 @@ The unit tests compute six battles and compare the fingerprint of each with the 
 
 - **If a rule was meant to change**, or what a recording holds, or one of the robots in these battles, run `pnpm update:fingerprints` and commit the file in the same pull request.
 - **If not**, the change altered a rule by accident. Fix the change, and leave the fingerprints alone.
+
+### When a journey fails
+
+It leaves a report with a trace: every step of the journey, with the page as it stood. By hand, open it with `pnpm --filter @compile-and-conquer/web exec playwright show-report`. From a pull request, download `journeys-report` from the summary page of the run, unzip it, and give that command the folder's full path.
+
+The journeys are in [apps/web/journeys](apps/web/journeys). They find things by what a player sees: a name, a label, a role. If a label or the layout was meant to change, change the journey to match.
 
 ### When the Speed check fails
 

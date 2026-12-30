@@ -4,6 +4,7 @@
   "scripts": {
     "test": "pnpm -r test",
     "test:browser": "pnpm --filter @compile-and-conquer/web test:browser",
+    "test:journeys": "pnpm --filter @compile-and-conquer/web test:journeys",
     "typecheck": "pnpm -r typecheck",
     "format": "oxfmt",
     "check": "oxfmt --check && oxlint --deny-warnings",
