@@ -5,6 +5,7 @@ import { entryText } from "./logView.ts";
 import type { Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
 import { logFileName, logText } from "./recordingFile.ts";
+import { TimedRow } from "./TimedRow.tsx";
 import { useTimeMarks } from "./useTimeMarks.ts";
 
 /** One list for every robot without a log, so that nothing built from it is built again on each render. */
@@ -45,11 +46,11 @@ interface Props {
   recording: Recording;
   robot: number;
   playback: Playback;
-  /** Told when an entry that names a line of the robot's program is clicked. */
-  onLine: (robot: number, line: number) => void;
+  /** Shows a line of the robot's program, where that can be done: told when an entry that names one is clicked. */
+  onLine: ((line: number) => void) | undefined;
 }
 
-/** One robot's log, in step with playback. A click on an entry goes to its moment, and to the line that wrote it. */
+/** One robot's log, in step with playback. A click on an entry goes to its moment, and to the line that wrote it if that can be shown. */
 export function LogPanel({ recording, robot, playback, onLine }: Props) {
   const { log, none } = logOf(recording, robot);
   const list = useRef<HTMLOListElement>(null);
@@ -59,31 +60,27 @@ export function LogPanel({ recording, robot, playback, onLine }: Props) {
     latest.current = onLine;
   });
 
-  // Built once for each log, not on every tick. The tick is a button so that the keyboard can do what a
-  // click on the row does. The row itself is not one, because a button's text cannot be selected to copy.
+  // Built once for each log, not on every tick.
   const entries = useMemo(
     () => (
       // A fresh list for each log, so marks made on one never carry over to another.
       <ol key={robot} ref={list} className={styles.log}>
         {log.map((entry, i) => (
-          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-          <li
+          <TimedRow
             key={i}
-            className={`${"note" in entry ? styles.gameNote : styles.entry} ${styles.future}`}
-            onClick={() => {
+            tick={entry.tick}
+            className={"note" in entry ? styles.gameNote : styles.entry}
+            onChoose={() => {
               playback.seek(entry.tick);
-              if (entry.line !== null) latest.current(robot, entry.line);
+              if (entry.line !== null) latest.current?.(entry.line);
             }}
           >
-            <button type="button" className={styles.entryTick} aria-label={`Go to tick ${entry.tick}`}>
-              {entry.tick}
-            </button>
             <span className={styles.entryText}>
               {"note" in entry ? "⚠ " : ""}
               {entryText(entry)}
             </span>
             {entry.line !== null && <span className={styles.entryLine}>line {entry.line}</span>}
-          </li>
+          </TimedRow>
         ))}
       </ol>
     ),
@@ -93,7 +90,9 @@ export function LogPanel({ recording, robot, playback, onLine }: Props) {
   return (
     <>
       <div className={styles.panelHead}>
-        <span>{recording.header.robots[robot]!.name} · click an entry to go to its tick and line</span>
+        <span>
+          {recording.header.robots[robot]!.name} · click an entry to go to its tick{onLine && " and its line"}
+        </span>
         <DownloadLog recording={recording} robot={robot} label="Download log" className={styles.smallButton} />
       </div>
       {none === null ? entries : <p className={styles.empty}>{none}</p>}

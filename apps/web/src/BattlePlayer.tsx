@@ -163,10 +163,10 @@ interface Props {
   /** The robot being watched: its readings and log are shown, and the closer view follows it. With none, that follows the action. */
   selected: number | null;
   onSelect: (robot: number | null) => void;
-  /** The choices offered with the result, after watching again. */
+  /** The choices offered with the result, before watching again. */
   resultChoices: React.ReactNode;
-  /** Told when a log entry that names a line of its robot's program is clicked. */
-  onLogLine: (robot: number, line: number) => void;
+  /** Shows a line of the selected robot's program, where that can be done. */
+  onLogLine: ((line: number) => void) | undefined;
 }
 
 /**
@@ -232,9 +232,13 @@ export function BattlePlayer({
     };
   }, []);
 
+  const begun = useRef<Playback | null>(null);
   useEffect(() => {
-    // Seen for the first time, unless a log entry has already been followed to its moment.
-    if (inSight && !playback.playing && playback.time === 0) playback.play();
+    // Only the first time it is seen: after that it waits wherever it was left, the very beginning included.
+    if (!inSight || begun.current === playback) return;
+    begun.current = playback;
+    // A log entry beside the code may have taken it somewhere already.
+    if (playback.time === 0) playback.play();
   }, [playback, inSight]);
 
   useEffect(() => {

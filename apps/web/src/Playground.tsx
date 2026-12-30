@@ -27,7 +27,7 @@ import { Messages } from "./Messages.tsx";
 import { createPlayback, TICKS_PER_SECOND, type Playback } from "./playback.ts";
 import { runRefusal } from "./problems.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
-import { rememberedRadar, type Radar } from "./radar.ts";
+import { rememberedRadar, type RadarChoice } from "./radar.ts";
 import { openRecording, packRecording, recordingFileName } from "./recordingFile.ts";
 import { ReferencePanel } from "./ReferencePanel.tsx";
 import { RobotsPanel, shown, type Selection } from "./RobotsPanel.tsx";
@@ -47,8 +47,7 @@ type Phase =
       playback: Playback;
       sources: Entrant["source"][];
       fromFile?: string;
-    }
-  | { is: "failed"; message: string };
+    };
 
 interface Props {
   armoury: Armoury;
@@ -90,7 +89,7 @@ export function Playground({ armoury, remembered }: Props) {
     trails: false,
   });
   /** The choice of radar; null until the player chooses or the last choice has been read. */
-  const [radar, setRadar] = useState<Radar | null>(null);
+  const [radar, setRadar] = useState<RadarChoice | null>(null);
   const [phase, setPhase] = useState<Phase>({ is: "idle" });
   const computation = useRef<BattleComputation | null>(null);
   /** True from Run being pressed until the battle is handed to the worker, so that it is not pressed twice. */
@@ -149,9 +148,11 @@ export function Playground({ armoury, remembered }: Props) {
     void remembered.writeSetup(next).catch(() => {});
   };
 
-  const changeView = ({ radar: chosen, ...rest }: ViewChoices) => {
-    setView(rest);
-    if (chosen === radar) return;
+  /** Everything the player chose to see. Until the last choice of radar has been read, it is every robot's. */
+  const seen: ViewChoices = { ...view, radar: radar ?? "all" };
+  const changeView = ({ radar: chosen, ...rest }: Partial<ViewChoices>) => {
+    setView({ ...view, ...rest });
+    if (chosen === undefined) return;
     setRadar(chosen);
     void remembered.writeRadar(chosen).catch(() => {});
   };
@@ -226,7 +227,11 @@ export function Playground({ armoury, remembered }: Props) {
       battle.recording.then(
         // Straight into playback.
         (recording) => computation.current === battle && watch(recording, sources),
-        (error: Error) => computation.current === battle && setPhase({ is: "failed", message: error.message }),
+        (error: Error) => {
+          if (computation.current !== battle) return;
+          tell(`The battle could not be computed: ${error.message}`);
+          abandon();
+        },
       );
     } catch (error) {
       tell(
@@ -239,11 +244,11 @@ export function Playground({ armoury, remembered }: Props) {
     }
   };
 
-  const cancel = () => {
+  /** Leaves the battle being computed. There is no battle to go back to then, so the code screen opens. */
+  const abandon = (note?: string) => {
     computation.current?.cancel();
     computation.current = null;
-    setPhase({ is: "idle", note: "Battle abandoned. Nothing was recorded." });
-    // There is no battle to go back to.
+    setPhase({ is: "idle", ...(note !== undefined && { note }) });
     setScreen("code");
   };
 
@@ -282,18 +287,19 @@ export function Playground({ armoury, remembered }: Props) {
     setScreen("code");
   };
 
-  /** Shows the line of the program that wrote a log entry, in the editor, where the robot is one of the player's. */
-  const showLine = (robot: number, line: number) => {
-    if (phase.is !== "watching") return;
-    const source = phase.sources[robot];
+  /** The way to show a line of a robot's program in the editor, or undefined for a robot that is not, or is no longer, one of the player's. */
+  const lineShower = (robot: number | null) => {
+    const source = phase.is === "watching" && robot !== null ? phase.sources[robot] : null;
     if (
       !source ||
       !robots.some((mine) => mine.id === source.robot && mine.versions.some((version) => version.id === source.version))
     )
-      return;
-    setSelection({ robot: source.robot, version: source.version });
-    setHighlight({ line });
-    openCode();
+      return undefined;
+    return (line: number) => {
+      setSelection({ robot: source.robot, version: source.version });
+      setHighlight({ line });
+      openCode();
+    };
   };
 
   const downloadRecording = phase.is === "watching" && (
@@ -307,7 +313,7 @@ export function Playground({ armoury, remembered }: Props) {
 
   const lastLog =
     phase.is === "watching" && logged !== null ? (
-      <LogPanel recording={phase.recording} robot={logged} playback={phase.playback} onLine={showLine} />
+      <LogPanel recording={phase.recording} robot={logged} playback={phase.playback} onLine={lineShower(logged)} />
     ) : (
       <p className={styles.empty}>
         {phase.is === "idle" && phase.note ? `${phase.note} ` : ""}Run a battle and what your robot logged shows here.
@@ -336,7 +342,7 @@ export function Playground({ armoury, remembered }: Props) {
           <button type="button" className={styles.button} onClick={openCode}>
             ◀ Back to the code
           </button>
-          <ViewBar view={{ ...view, radar: radar ?? "all" }} onChange={changeView} />
+          <ViewBar view={seen} onChange={changeView} />
           <span className={styles.seed}>
             {phase.is === "watching" &&
               `${phase.fromFile ? `${phase.fromFile} · ` : ""}${phase.recording.header.arena.name} · seed ${phase.recording.header.seed}`}
@@ -450,10 +456,10 @@ export function Playground({ armoury, remembered }: Props) {
             recording={phase.recording}
             playback={phase.playback}
             inSight={screen === "battle"}
-            view={{ ...view, radar: radar ?? "all" }}
+            view={seen}
             selected={watched}
             onSelect={setWatched}
-            onLogLine={showLine}
+            onLogLine={lineShower(watched)}
             resultChoices={
               <>
                 <button type="button" className={styles.button} onClick={() => void run(newSeed())}>
@@ -479,14 +485,13 @@ export function Playground({ armoury, remembered }: Props) {
               value={phase.tick}
               aria-label="Battle computed"
             />
-            <button type="button" className={styles.button} onClick={cancel}>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => abandon("Battle abandoned. Nothing was recorded.")}
+            >
               Cancel
             </button>
-          </div>
-        )}
-        {phase.is === "failed" && (
-          <div className={styles.waiting}>
-            <p role="alert">The battle could not be computed: {phase.message}</p>
           </div>
         )}
       </section>

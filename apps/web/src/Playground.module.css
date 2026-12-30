@@ -348,7 +348,7 @@
   padding: 14px;
 }
 
-.feed {
+.comments {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -744,7 +744,7 @@
   cursor: default;
 }
 
-/* In a narrow window each screen is stacked, and scrolls. */
+/* In a narrow window each screen is stacked. The code screen scrolls; the battle fits the window. */
 @media (max-width: 900px) {
   .code {
     grid-template-columns: minmax(0, 1fr);

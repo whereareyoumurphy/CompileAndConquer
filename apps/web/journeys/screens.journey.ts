@@ -44,6 +44,23 @@ test("go from the battle to the code and back, with the battle waiting where it 
   await expect(editor(page)).toBeVisible();
   await backToTheBattle(page).click();
   await expect(clock(page)).toHaveText(/^tick 10 \//);
+
+  // The very beginning is a place to keep like any other.
+  await page.getByLabel("Moment of the battle").fill("0");
+  await backToTheCode(page).click();
+  await backToTheBattle(page).click();
+  await page.waitForTimeout(500);
+  await expect(clock(page)).toHaveText(/^tick 0 \//);
+
+  // Selecting an entry's text, to copy it, is not a click on the entry.
+  await page.getByRole("tab", { name: "Log" }).click();
+  const box = (await page.getByText("ten ticks in").filter({ visible: true }).boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).toMatch(/^ten/);
+  await expect(clock(page)).toHaveText(/^tick 0 \//);
 });
 
 test("put the result away to see the arena, and find it again", async ({ page }) => {
@@ -120,4 +137,13 @@ test("the view options are always in sight, and the choice of radar is remembere
   await page.getByRole("button", { name: "Run" }).click();
   await expect(clock(page)).toBeVisible();
   expect(await pressed()).toEqual(["Off", "Name tags"]);
+});
+
+test("a battle that cannot be computed says so beside the code", async ({ page }) => {
+  await page.route(/battleWorker/, (route) => route.abort());
+  await openGame(page);
+  await page.getByRole("button", { name: "Run" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The battle could not be computed" })).toBeVisible();
+  await expect(editor(page)).toBeVisible();
+  await expect(backToTheBattle(page)).toBeDisabled();
 });
