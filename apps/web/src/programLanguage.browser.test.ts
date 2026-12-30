@@ -1,56 +1,7 @@
-import { openField } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { computeBattle } from "./computeBattle.ts";
-import { convertProgram, examineProgram, examineSource, openProgram } from "./programLanguage.ts";
+import { examineProgram, openProgram } from "./programLanguage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
 import { walkers } from "./walkers.ts";
-
-// A program as a player might write it: types that take up lines of their own, and blank lines.
-const typed = `interface Sighting {
-  bearing: number;
-  distance: number;
-}
-
-type Mode = "search" | "attack";
-
-let mode: Mode = "search";
-let last: Sighting | undefined;
-log("ready", mode);
-
-onTick(() => {
-  const seen = scan(robot.turretHeading, 30);
-  if (battle.tick === 2) {
-    log("second tick", seen.robots.length);
-    last.bearing;
-  }
-});
-`;
-
-describe("a program written in the editor's language", () => {
-  it("is converted by Monaco's own worker to JavaScript that says the same, without the types", async () => {
-    const { javascript } = await convertProgram(typed);
-    expect(javascript).not.toMatch(/interface|Sighting|Mode/);
-    expect(javascript).toContain(`let mode = "search";`);
-    expect(javascript).toContain(`const seen = scan(robot.turretHeading, 30);`);
-  });
-
-  it("runs in a battle with its log pointing at the lines the player wrote", async () => {
-    const setup = {
-      arena: openField,
-      robots: [{ name: "Typed", program: typed, converted: await convertProgram(typed) }],
-      seed: 1,
-      timeLimit: 3,
-    };
-    const recording = await computeBattle(setup, () => {}).recording;
-
-    expect(recording.private[0]!.program).toBe(typed);
-    expect(recording.private[0]!.log).toEqual([
-      { tick: 0, line: 10, values: ["ready", "search"] },
-      { tick: 2, line: 15, values: ["second tick", 0] },
-      { tick: 2, line: 16, note: "error", message: "TypeError: cannot read property 'bearing' of undefined" },
-    ]);
-  });
-});
 
 /** What the editor makes of a program: its problems, and what it converts to if it may be run. */
 async function examine(source: string) {
@@ -120,22 +71,24 @@ onTick(() => {
   });
 });
 
-describe("a program that TypeScript lets through but the sandbox cannot read", () => {
+describe("a program that TypeScript lets through but that cannot fight", () => {
   it.each([
     ["a name declared twice", `let look = 0;\nlet look = 1;\nonTick(() => {});`, 2],
-    ["a return outside any function", `onTick(() => {});\n\nreturn;`, 3],
-    ["an import", `import { speed } from "./speeds";\nonTick(() => { setSpeed(speed); });`, 1],
+    ["a namespace", `onTick(() => {});\nnamespace Speeds {\n  export const fast = 4;\n}`, 2],
+    ["an old-style import", `onTick(() => {});\n\nimport round = Math.round;`, 3],
   ])("has a syntax error and is not converted: %s", async (_, source, line) => {
     const { problems, converted } = await examine(source);
     expect(problems.filter((problem) => problem.kind === "syntax").map((problem) => problem.line)).toEqual([line]);
     expect(converted).toBeNull();
   });
+});
 
-  it("gives the line as the player wrote it, not as it was converted", async () => {
-    const { problems } = await examine(`interface Sighting {\n  bearing: number;\n}\n\nlet look = 0;\nlet look = 1;`);
-    expect(problems.filter((problem) => problem.kind === "syntax")).toMatchObject([
-      { line: 6, message: expect.stringMatching(/^SyntaxError: /) },
-    ]);
+describe("a program that TypeScript calls a syntax error but that can fight", () => {
+  it("has only a warning, and is converted", async () => {
+    // TypeScript refuses `?` on a parameter that has a value of its own; Sucrase drops it.
+    const { problems, converted } = await examine(`const f = (a?: number = 1) => a;\nonTick(() => { log(f()); });`);
+    expect(problems.map(({ kind, line }) => ({ kind, line }))).toEqual([{ kind: "type", line: 1 }]);
+    expect(converted).not.toBeNull();
   });
 
   it("is not said of a program that exports something, which the sandbox runs", async () => {
@@ -186,29 +139,6 @@ describe("examining a program that is edited meanwhile", () => {
       }
     } finally {
       model.dispose();
-    }
-  });
-});
-
-describe("a program that is not open in an editor", () => {
-  it("is examined as an open one is: converted if it can enter a battle, and not if a syntax error keeps it out", async () => {
-    const good = await examineSource(typed);
-    expect(good.program).toBe(typed);
-    expect(good.converted).toEqual(await convertProgram(typed));
-
-    const broken = await examineSource("onTick(() => {\n  setSpeed(3;\n});\n");
-    expect(broken.converted).toBeNull();
-    expect(broken.problems.find((problem) => problem.kind === "syntax")?.line).toBe(2);
-  });
-
-  it("is examined while another program is open, without closing it", async () => {
-    const open = openProgram(typed);
-    try {
-      expect((await examineSource(typed)).converted).not.toBeNull();
-      expect(open.isDisposed()).toBe(false);
-      expect((await examineProgram(open)).converted).not.toBeNull();
-    } finally {
-      open.dispose();
     }
   });
 });

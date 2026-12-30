@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { programProblems, runRefusal, type Problem } from "./problems.ts";
+import { entryRefusal, programProblems, runRefusal, type Problem } from "./problems.ts";
 
 const program = `let speed: number = "fast";
 onTick(() => {
@@ -14,6 +14,7 @@ describe("the problems listed under the editor", () => {
       [{ start: 59, length: 1, messageText: "')' expected." }],
       // `speed` on line 1: its 5th to 9th characters.
       [{ start: 4, length: 5, messageText: "Type 'string' is not assignable to type 'number'." }],
+      { refusal: { message: 'SyntaxError: Unexpected token, expected ","', line: 3 } },
     );
     expect(problems).toEqual([
       {
@@ -27,14 +28,19 @@ describe("the problems listed under the editor", () => {
       { kind: "syntax", line: 3, column: 17, endLine: 3, endColumn: 18, message: "')' expected." },
     ]);
   });
+
+  it("are only warnings for a program that can fight, whatever TypeScript found", () => {
+    const found = [{ start: 0, length: 3, messageText: "TypeScript does not like it." }];
+    expect(programProblems(program, found, found, { refusal: null }).map(({ kind }) => kind)).toEqual(["type", "type"]);
+  });
 });
 
-describe("what only the sandbox can say of a program", () => {
+describe("why a program cannot fight", () => {
   const source = `let look = 0;\n  let look = 1;\nonTick(() => {});`;
 
-  it("is listed as a syntax error on the whole of its line, with what the sandbox said", () => {
+  it("is listed as a syntax error on the whole of its line, with the reason", () => {
     expect(
-      programProblems(source, [], [], { unreadable: { message: "SyntaxError: redeclaration of 'look'", line: 2 } }),
+      programProblems(source, [], [], { refusal: { message: "SyntaxError: redeclaration of 'look'", line: 2 } }),
     ).toEqual([
       {
         kind: "syntax",
@@ -47,10 +53,21 @@ describe("what only the sandbox can say of a program", () => {
     ]);
   });
 
-  it("is put on the first line when the sandbox could not say where", () => {
-    expect(programProblems(source, [], [], { unreadable: { message: "SyntaxError: no", line: null } })).toMatchObject([
+  it("is put on the first line when it could not be said where", () => {
+    expect(programProblems(source, [], [], { refusal: { message: "SyntaxError: no", line: null } })).toMatchObject([
       { kind: "syntax", line: 1, column: 1, endColumn: 14 },
     ]);
+  });
+});
+
+describe("a robot that is not in the editor and cannot fight", () => {
+  it("is named, with the line and the reason", () => {
+    expect(entryRefusal("Ada v2", { message: "A program cannot use `namespace`.", line: 3 })).toBe(
+      "Ada v2 cannot enter the battle: its program has an error on line 3. A program cannot use `namespace`.",
+    );
+    expect(entryRefusal("Ada v2", { message: "SyntaxError: no", line: null })).toBe(
+      "Ada v2 cannot enter the battle: its program has an error. SyntaxError: no",
+    );
   });
 });
 

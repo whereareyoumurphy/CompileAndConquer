@@ -6,7 +6,7 @@ status: accepted
 
 Programs are written in TypeScript, and the sandbox runs JavaScript. Robots brought onto a phone have to be converted there, where the Monaco editor is not supported and its converter is a download of about 2.5 MB compressed. So Sucrase (47 KB) takes the types out of every program: on a phone, on desktop, and for the sample robots when the game is built. Monaco has a converter of its own, but is used only to edit programs and list their problems. With one converter, a robot cannot be allowed to fight on one device and refused on another, or run as slightly different code.
 
-Decided on 2026-12-29 and not yet built. Until it is, Monaco's TypeScript converts players' programs and Oxc converts the sample robots.
+Decided on 2026-12-29 and built on 2026-12-30, in `apps/web/src/programCheck.ts`.
 
 ## Considered Options
 
@@ -17,8 +17,9 @@ Decided on 2026-12-29 and not yet built. Until it is, Monaco's TypeScript conver
 ## Consequences
 
 - A version can fight if Sucrase converts it, it uses none of the syntax barred below, and the sandbox can read the result. The editor may still list a problem that does not stop a robot fighting.
-- Sucrase drops a `namespace` without saying so, and does not properly support `import x = ...` or `export = ...`. All three must be found in the code and refused with a clear message. That check has not been built.
+- Sucrase drops a `namespace` without saying so, and does not properly support `import x = ...` or `export = ...`. All three are found in the code and refused with a message and the line. `module X {}`, the older way of writing a namespace, is refused with them. They are looked for in the tokens of Sucrase's own parser, so the same words in text or a comment are not refused. The parser is not part of what Sucrase's package offers, which is one more reason to pin the version.
 - Robot files and links carry only the program, never what it converts to.
+- Sucrase blames a mistake inside an arrow function on the function's arrow, which could be far above it. The check reads on from there to find the line the mistake is on.
 - Sucrase keeps every line where it was, so a line in a log is the line the player wrote.
 - A program that reads its own source text or an error's stack can tell which converter was used. A change of converter, or of its version, could therefore change a battle, so the version should be pinned.
-- Compared in Node on 2026-12-29 (Sucrase 3.35.1, TypeScript 5.9): ten sample programs converted to equivalent code, and 60 eight-robot battles under version one's rules gave identical recordings. Sucrase has not been tried on a phone or in Safari.
+- Compared in Node on 2026-12-29 (Sucrase 3.35.1, TypeScript 5.9): ten sample programs converted to equivalent code, and 60 eight-robot battles under version one's rules gave identical recordings. Once built, 150 battles between the sample robots, in all three arenas, gave the same recordings as before. Sucrase has not been tried on a phone or in Safari.

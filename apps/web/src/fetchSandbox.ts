@@ -7,3 +7,12 @@ export async function fetchSandbox(): Promise<Sandbox> {
   if (!response.ok) throw new Error(`Could not load the program sandbox (${response.status}).`);
   return loadSandbox({ wasmBinary: await response.arrayBuffer() });
 }
+
+let kept: Promise<Sandbox> | undefined;
+/** The sandbox that programs are checked in, loaded the first time it is asked for. */
+export const theSandbox = (): Promise<Sandbox> =>
+  (kept ??= fetchSandbox().catch((error: unknown) => {
+    // A failed load is tried again the next time, not remembered.
+    kept = undefined;
+    throw error;
+  }));
