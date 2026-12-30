@@ -223,6 +223,37 @@ describe("the game's notes in a robot's log", () => {
     expect(overrun).toHaveLength(1);
   });
 
+  it.each([
+    ["the word export in a comment", `// export\nawait 1;\nlog(1);\nonTick(() => log(2));`],
+    ["an export", `let a = 1;\nexport {};\nawait 1;`],
+    ["its handler set first", `export {};\nonTick(() => log(2));\nawait 1;`],
+  ])("record a setup left unfinished at an await, with %s", (_, program) => {
+    expect(logOf(program, 3)).toEqual([
+      {
+        tick: 0,
+        line: null,
+        note: "setup-failed",
+        message:
+          "Setup was left unfinished, as happens when a program uses `await` outside any function. The robot sits idle for the rest of the battle.",
+      },
+    ]);
+  });
+
+  it("blame the budget, not the await, when setup used it up before getting there", () => {
+    expect(logOf(`export {};\nwhile (true) {}\nawait 1;`)).toMatchObject([
+      { tick: 0, note: "setup-failed", message: expect.stringMatching(/^Setup used up its budget of 50 units\./) },
+    ]);
+  });
+
+  it("say nothing of an await inside an async function that setup calls", () => {
+    const wait = `async function wait() { await 1; }\nwait();\nonTick(() => log("tick"));`;
+    const ticked = [{ tick: 1, line: 3, values: ["tick"] }];
+    expect(logOf(wait)).toEqual(ticked);
+    expect(logOf(`${wait} export {};`)).toEqual(ticked);
+    // Here the promise is what the program comes to.
+    expect(logOf(`async function wait() { await 1; }\n\nonTick(() => log("tick")); wait();`)).toEqual(ticked);
+  });
+
   it("record the memory cap being exceeded, in setup or in a tick", () => {
     const inTick = logOf(`onTick(() => { log("tick"); if (battle.tick === 2) new Float64Array(4000000); });`, 4);
     expect(inTick).toEqual([

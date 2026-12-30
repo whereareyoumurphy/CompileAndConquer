@@ -446,22 +446,32 @@ export function startProgram(
     // Left to itself, QuickJS takes a program for a module only if an import or export comes first in it.
     const reading = MAY_BE_MODULE.test(source) ? readProgram(ctx, source) : null;
     used = 0;
-    const setup = ctx.evalCode(source, "program.js", {
-      type: reading && "as" in reading ? reading.as : "global",
-    });
+    const type = reading && "as" in reading ? reading.as : "global";
+    const setup = ctx.evalCode(source, "program.js", { type });
+    const overBudget = `Setup used up its budget of ${rules.setupBudget} units.`;
     if (setup.error) {
       const refusedMemory = ranOutOfMemory(ctx, setup.error);
       const { message, line } = describeThrown(ctx, setup.error);
       setup.error.dispose();
       if (refusedMemory) noteMemoryCap();
-      else if (used > allowance)
-        log.note(0, "setup-failed", `Setup used up its budget of ${rules.setupBudget} units. ${IDLE}`, line);
+      else if (used > allowance) log.note(0, "setup-failed", `${overBudget} ${IDLE}`, line);
       else log.note(0, "setup-failed", `Setup failed with ${message}. ${IDLE}`, line);
       retire();
     } else {
+      // A module that awaits outside any function gives a promise. Nothing carries it on, so it never
+      // finishes, and an error or an overrun in it is not reported either. What a script comes to may
+      // be a promise of the program's own, which says nothing of its setup.
+      const unfinished = type === "module" && ctx.getPromiseState(setup.value).type === "pending";
       setup.value.dispose();
       if (overMemoryCap()) {
         noteMemoryCap();
+        retire();
+      } else if (unfinished) {
+        const why =
+          used > allowance
+            ? overBudget
+            : "Setup was left unfinished, as happens when a program uses `await` outside any function.";
+        log.note(0, "setup-failed", `${why} ${IDLE}`);
         retire();
       } else phase = "tick";
     }

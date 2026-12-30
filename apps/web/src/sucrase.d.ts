@@ -7,6 +7,9 @@ declare module "sucrase/dist/index.js" {
 declare module "sucrase/dist/parser/index.js" {
   export { parse } from "sucrase/dist/types/parser/index";
 }
+declare module "sucrase/dist/parser/tokenizer/index.js" {
+  export { IdentifierRole } from "sucrase/dist/types/parser/tokenizer/index";
+}
 declare module "sucrase/dist/parser/tokenizer/keywords.js" {
   export { ContextualKeyword } from "sucrase/dist/types/parser/tokenizer/keywords";
 }

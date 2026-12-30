@@ -118,6 +118,31 @@ describe("a program that cannot fight", () => {
     expect(refusal).toEqual({ line: 3, message: expect.stringContaining(`\`${syntax}\``) });
   });
 
+  it.each([
+    ["with neither word in it", `log(1);\n\nawait 1;`, 3],
+    ["with export in a comment", `// export\nawait 1;\nlog(1);\nonTick(() => log(2));`, 2],
+    ["with an export", `let a = 1;\nexport {};\nawait 1;`, 3],
+    ["below types", `interface A {\n  b: 1;\n}\nconst a: A = await f();`, 4],
+    ["of something in brackets", `log(1);\nawait (1);`, 2],
+    ["of a list", `log(1);\nawait [1];`, 2],
+    ["within a call", `log(\n  await f(),\n);`, 2],
+    ["in a block", `if (true) {\n  await 1;\n}\nexport {};`, 2],
+    ["in a loop", `export {};\nfor await (const x of [1]) log(x);`, 2],
+    ["after an async function", `async function f() { await 1; }\nawait f();`, 2],
+    ["after an async arrow", `const f = async () => await 1;\nawait f();`, 2],
+    ["in the name of a method", `export {};\nconst a = { [await 1]() {} };`, 2],
+    ["where another function has the name", `function f(await: any) {}\nawait (f(1));`, 2],
+    ["on the line after a break", `export {};\nfor (;;) {\n  if (true) break\n  await 1\n}`, 4],
+    ["on the line after a continue", `export {};\nfor (const a of [1]) {\n  if (a) continue\n  await 1\n}`, 4],
+    ["on the line after something called as", `export {};\nlet as = 1, b = as\nawait 1`, 3],
+    ["in a field of a class", `class A {\n  b = await (1);\n}`, 2],
+  ])("is refused with the line for using await outside any function: %s", (_, program, line) => {
+    expect(check(program)).toEqual({
+      converted: null,
+      refusal: { line, message: expect.stringContaining("`await` outside a function") },
+    });
+  });
+
   it("is refused for the first barred syntax in it", () => {
     expect(check(`log(1);\nexport = 4;\nnamespace A {}`).refusal!.line).toBe(2);
   });
@@ -140,6 +165,33 @@ describe("a program that can fight", () => {
     ["as a parameter a type is about", `function f(namespace: any): namespace is { a: 1 } { return true; }`],
     ["as a parameter a type is sure of", `function f(module: any): asserts module is { a: 1 } {}`],
   ])("may have the barred words in it %s", (_, program) => {
+    expect(check(program).refusal).toBeNull();
+  });
+
+  it.each([
+    ["in a comment", `// export await 1;\n/* await 1; */`],
+    ["in text", `log("export", "await 1;");`],
+    ["in a template", "log(`\nexport\nawait 1;`);"],
+    ["in a regular expression", `log(/await 1/.test("export"));`],
+    ["as the name of a value", `let await = 1;`],
+    ["as the name of a function that is called", `function await(x: number) { log(x); }\nawait(1);`],
+    ["as names of fields", `const a = { await: (x: number) => x };\na.await(1);\na?.await(1);\nexport {};`],
+    ["as a field made by a constructor", `class A { constructor(public await: number) {} }\nlog(1);`],
+    ["as the name of an enum", `enum await { A }\nlog(1);`],
+    ["as the name of a method", `class A { await(x: number) { return x; } }\nnew A().await(1);\nexport {};`],
+    ["as a private name", `class A { #await = (x: any) => x; b() { this.#await(1); } }\nexport {};`],
+    ["as a name in an enum", `enum A { await = 1, b }\nexport {};`],
+    ["as a name in types", `interface A { await: 1; b(await: 1): void }\nexport {};`],
+    ["as the name of an export", `const a = 1;\nexport { a as await };`],
+    ["as the name of a type brought in", `import type { await as a } from "./b";`],
+    ["in an async function", `async function f() { await 1; for await (const x of [1]) log(x); }\nexport {};`],
+    ["in an async function with a result's type", `async function f(): Promise<void> { await 1; }`],
+    ["in async arrows", `const f = async () => await 1;\nconst g = async (x: any) => { await x; };\nexport {};`],
+    ["in an async arrow of one name", `const f = async x => await x;\nexport {};`],
+    ["in an async function without a name", `(async function () { await 1; })();`],
+    ["in async methods", `class A { async b() { await 1; } }\nconst c = { async d() { await 1; } };\nexport {};`],
+    ["in a block in an async function", `onTick(async () => { if (true) { await 1; } });\nexport {};`],
+  ])("may have the word await in it %s", (_, program) => {
     expect(check(program).refusal).toBeNull();
   });
 
