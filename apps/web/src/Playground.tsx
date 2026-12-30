@@ -21,11 +21,12 @@ import {
 } from "./battleSetup.ts";
 import { computeBattle, type BattleComputation } from "./computeBattle.ts";
 import { download } from "./download.ts";
+import { theSandbox } from "./fetchSandbox.ts";
 import { logBesideCode } from "./logView.ts";
 import { LogPanel } from "./LogPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { createPlayback, TICKS_PER_SECOND, type Playback } from "./playback.ts";
-import { runRefusal } from "./problems.ts";
+import { entryRefusal, runRefusal } from "./problems.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { rememberedRadar, type RadarChoice } from "./radar.ts";
 import { openRecording, packRecording, recordingFileName } from "./recordingFile.ts";
@@ -187,8 +188,8 @@ export function Playground({ armoury, remembered }: Props) {
         return tell(runRefusal(examined.problems) ?? "The program in the editor cannot be run.");
 
       const entered = lineUp(chosen, inEditor, all, sampleRobots);
-      // No program of the player's enters a battle with a syntax error, whether or not it is
-      // the one in the editor: each is examined as the editor examines its own, one at a time.
+      // No program of the player's that cannot fight enters a battle, whether or not it is the
+      // one in the editor. Each is checked as the editor's own is, which needs no editor.
       const conversions = new Map<string, ConvertedProgram>();
       const entries: RobotEntry[] = [];
       for (const { name, program: written, converted, source } of entered) {
@@ -200,13 +201,9 @@ export function Playground({ armoury, remembered }: Props) {
           // Another of the player's robots, or the one in the editor while no editor is open.
           const key = source?.version ?? name;
           if (!conversions.has(key)) {
-            const other = await (await import("./programLanguage.ts")).examineSource(written);
-            if (!other.converted) {
-              const broken = other.problems.find((problem) => problem.kind === "syntax");
-              return tell(
-                `${name} cannot enter the battle: its program has a syntax error${broken ? ` on line ${broken.line}` : ""}.`,
-              );
-            }
+            const [{ checkProgram }, sandbox] = await Promise.all([import("./programCheck.ts"), theSandbox()]);
+            const other = checkProgram(sandbox, written);
+            if (other.refusal) return tell(entryRefusal(name, other.refusal));
             conversions.set(key, other.converted);
           }
           entries.push({ name, program: written, converted: conversions.get(key)! });

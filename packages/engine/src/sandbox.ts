@@ -148,6 +148,32 @@ function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): { message: s
   }
 }
 
+type Reading = { as: "global" | "module" } | { problem: { message: string; line: number | null } };
+
+/** Reads a program without running any of it: whether it is run as a script or a module, or why it cannot be read. */
+function readProgram(context: QuickJSContext, source: string): Reading {
+  const compile = (type: "global" | "module") => context.evalCode(source, "program.js", { compileOnly: true, type });
+  const compiled = compile("global");
+  if (!compiled.error) {
+    compiled.value.dispose();
+    return { as: "global" };
+  }
+  const problem = compiled.error.consume((error) => describeThrown(context, error));
+  // A program that exports something is run as a module, and so is read as one.
+  if (!MAY_BE_MODULE.test(source)) return { problem };
+  const asModule = compile("module");
+  if (!asModule.error) {
+    asModule.value.dispose();
+    return { as: "module" };
+  }
+  // QuickJS also reports a failure, without an error, for a default export of a function it can read.
+  return asModule.error.consume((error) =>
+    context.typeof(error) === "undefined" ? { as: "module" } : { problem: describeThrown(context, error) },
+  );
+}
+
+const MAY_BE_MODULE = /\b(import|export)\b/;
+
 /**
  * Whether a program can be read at all, found without running any of it: null if it can,
  * otherwise what QuickJS says of it and the line. This is the last word on a syntax error,
@@ -158,24 +184,8 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
   try {
     const context = runtime.newContext();
     try {
-      const compile = (type: "global" | "module") =>
-        context.evalCode(source, "program.js", { compileOnly: true, type });
-      const compiled = compile("global");
-      if (!compiled.error) {
-        compiled.value.dispose();
-        return null;
-      }
-      const problem = compiled.error.consume((error) => describeThrown(context, error));
-      // A program that exports something is run as a module, and so is read as one.
-      if (/\b(import|export)\b/.test(source)) {
-        const asModule = compile("module");
-        if (!asModule.error) {
-          asModule.value.dispose();
-          return null;
-        }
-        return asModule.error.consume((error) => describeThrown(context, error));
-      }
-      return problem;
+      const reading = readProgram(context, source);
+      return "problem" in reading ? reading.problem : null;
     } finally {
       context.dispose();
     }
@@ -433,7 +443,12 @@ export function startProgram(
     // Setup: the code outside the handlers runs once, before the first tick.
     used = 0;
     giveReadings(ctx, host.start);
-    const setup = ctx.evalCode(source, "program.js");
+    // Left to itself, QuickJS takes a program for a module only if an import or export comes first in it.
+    const reading = MAY_BE_MODULE.test(source) ? readProgram(ctx, source) : null;
+    used = 0;
+    const setup = ctx.evalCode(source, "program.js", {
+      type: reading && "as" in reading ? reading.as : "global",
+    });
     if (setup.error) {
       const refusedMemory = ranOutOfMemory(ctx, setup.error);
       const { message, line } = describeThrown(ctx, setup.error);

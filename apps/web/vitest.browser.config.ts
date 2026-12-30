@@ -18,14 +18,18 @@ if (!browser) throw new Error(`TEST_BROWSER is "${asked}". It can be ${browsers.
 
 export default defineConfig({
   plugins: [react(), programs()],
-  // React and three.js are first met when the test of the whole app imports its entry file. Found
-  // only then, they would be bundled mid-run and the test reloaded with two copies of them.
+  // Some packages are first met only when a test imports what uses them, or when the app is run. Found
+  // only then, they would be bundled mid-run and the test reloaded with two copies of React.
   optimizeDeps: {
     include: [
       "react",
       "react-dom/client",
       "react/jsx-dev-runtime",
       "react/jsx-runtime",
+      "sucrase/dist/index.js",
+      "sucrase/dist/parser/index.js",
+      "sucrase/dist/parser/tokenizer/keywords.js",
+      "sucrase/dist/parser/tokenizer/types.js",
       "three",
       "three/examples/jsm/utils/BufferGeometryUtils.js",
     ],

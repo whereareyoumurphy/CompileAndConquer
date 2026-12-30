@@ -1,0 +1,265 @@
+import { loadSandbox, openField, runBattle } from "@compile-and-conquer/engine";
+import { describe, expect, it } from "vitest";
+import { checkProgram } from "./programCheck.ts";
+
+const sandbox = await loadSandbox();
+const check = (program: string) => checkProgram(sandbox, program);
+
+// Types that take up lines of their own, and every way of writing one that spreads over lines.
+const typed = `interface Sighting {
+  bearing: number;
+  distance: number;
+}
+
+type Mode = "search" | "attack";
+enum Side {
+  Left = 1,
+  Right,
+}
+
+class Memory {
+  last?: Sighting;
+  constructor(
+    private mode: Mode,
+    readonly side = Side.Right,
+  ) {}
+  say(): string { return this.mode + this.side; }
+}
+const memory = new Memory("search" as
+  Mode);
+log("ready", memory.say());
+
+onTick(() => {
+  const seen = scan(robot.turretHeading, 30);
+  if (battle.tick === 2) {
+    log("second tick", seen!.robots.length);
+    memory.last.bearing;
+  }
+});
+`;
+
+describe("a program written with types", () => {
+  it("runs in a battle, with its log pointing at the lines the player wrote", () => {
+    const { converted, refusal } = check(typed);
+    expect(refusal).toBeNull();
+    const robots = [{ name: "Typed", program: typed, converted: converted! }];
+    const recording = runBattle({ arena: openField, robots, seed: 1, timeLimit: 3 }, sandbox);
+
+    expect(recording.private[0]!.program).toBe(typed);
+    expect(recording.private[0]!.log).toEqual([
+      { tick: 0, line: 22, values: ["ready", "search2"] },
+      { tick: 2, line: 27, values: ["second tick", 0] },
+      { tick: 2, line: 28, note: "error", message: "TypeError: cannot read property 'bearing' of undefined" },
+    ]);
+  });
+});
+
+describe("a program that cannot fight", () => {
+  it.each([
+    ["a bracket left open", `onTick(() => {\n  setSpeed(3;\n});`, 2],
+    ["a name declared twice", `interface Sighting {\n  bearing: number;\n}\nlet look = 0;\nlet look = 1;`, 5],
+    ["a return outside any function", `onTick(() => {});\n\nreturn;`, 3],
+  ])("is refused with the line: %s", (_, program, line) => {
+    expect(check(program)).toEqual({
+      converted: null,
+      refusal: { line, message: expect.stringMatching(/^SyntaxError: /) },
+    });
+  });
+
+  it("is refused with the line for importing something, since there is nothing to import", () => {
+    const program = `\nimport { speed } from "./speeds";\nonTick(() => { setSpeed(speed); });`;
+    expect(check(program).refusal).toEqual({ line: 2, message: expect.stringContaining("speeds") });
+  });
+
+  // Sucrase itself blames the arrow of the outermost function that the mistake is in.
+  it.each([
+    ["in a handler", `onTick(() => {\n  log(1);\n  let x = ;\n});`, 3],
+    ["where a bracket closes nothing", `onTick(() => {\n  log(1);\n  let x = );\n});`, 3],
+    ["in a handler with a typed parameter", `onHit((hit: HitEvent) => {\n  log(hit.damage;\n});`, 2],
+    ["in a handler with a typed result", `onTick((): void => {\n  setSpeed(3;\n});`, 2],
+    ["in a function within a handler", `onTick(() => {\n  const f = () => {\n    log(1;\n  };\n});`, 3],
+    ["in the second handler", `onTick(() => {\n  log(1);\n});\nonHit((hit) => {\n  log(2 3);\n});`, 5],
+    ["in a function without a block", `const f = (x) =>\n  log(x;\nlog(1);`, 2],
+    ["at the end, for a handler never closed", `onTick(() => {\n  log(1);\n`, 3],
+    ["in what a function takes, not after its sound body", `const f = (1) => {\n  log(1);\n};\nlog(2);`, 1],
+  ])("is told the line the mistake is on: %s", (_, program, line) => {
+    expect(check(program).refusal!.line).toBe(line);
+  });
+
+  it.each([
+    ["with a result of several parts", `const f = (x: number): { a: 1; b: 2 } => {\n  log(1);\n  log(1 2);\n};`, 3],
+    ["whose result is a function", `const f = (x: number): (() => void) => {\n  log(1);\n  log(1 2);\n};`, 3],
+    ["with a type of its own", `const f = <T,>(x: T) => {\n  log(1);\n  log(1 2);\n};`, 3],
+  ])("is told the line the mistake is on in a function %s", (_, program, line) => {
+    expect(check(program).refusal!.line).toBe(line);
+  });
+
+  it("is told the line once, not again in the message by the converter's own count", () => {
+    expect(check("setSpeed(3;").refusal!.message).toBe('SyntaxError: Unexpected token, expected ","');
+  });
+
+  it.each([
+    ["namespace", `namespace Speeds {\n  export const fast = 4;\n}`],
+    ["namespace", `namespace Speeds.Fast {}`],
+    ["namespace", `export namespace Speeds {}`],
+    ["namespace", `declare namespace Speeds {}`],
+    ["namespace", `{ namespace Speeds {} }`],
+    // The older way of writing the same thing.
+    ["namespace", `module Speeds {}`],
+    ["import x = ...", `import speeds = require("./speeds");`],
+    ["import x = ...", `import type speeds = require("./speeds");`],
+    ["import x = ...", `import round = Math.round;`],
+    ["import x = ...", `export import round = Math.round;`],
+    ["export = ...", `export = 4;`],
+    ["export = ...", `export\n= 4;`],
+  ])("is refused with the line for using %s: %s", (syntax, barred) => {
+    const { converted, refusal } = check(`// A comment.\nlet look: number = 0;\n${barred}\nonTick(() => {});`);
+    expect(converted).toBeNull();
+    expect(refusal).toEqual({ line: 3, message: expect.stringContaining(`\`${syntax}\``) });
+  });
+
+  it("is refused for the first barred syntax in it", () => {
+    expect(check(`log(1);\nexport = 4;\nnamespace A {}`).refusal!.line).toBe(2);
+  });
+});
+
+describe("a program that can fight", () => {
+  it.each([
+    ["in a comment", `// namespace A {}\n/* import x = y;\nexport = x; */`],
+    ["in text", `log("namespace A {}", 'import x = y', "export = x");`],
+    ["in a template", "log(`\nnamespace A {}\nimport x = y;\nexport = x;\n${`export = x`}`);"],
+    ["in a regular expression", `log(/namespace A {}/.test("export = x"));`],
+    ["as names", `let namespace = 1;\nlet module = 2;\nnamespace = module;\nmodule = namespace;`],
+    ["as names on lines of their own", `let namespace = 1, A = 2;\nnamespace\nA\n{ log(1); }`],
+    [
+      "as names of fields",
+      `class A { export = 1; import = 2; namespace = 3; }\nconst a = new A();\na.export = a.import;`,
+    ],
+    ["as names in an enum", `enum A { export = 1, import = 2, namespace = 3 }`],
+    ["as names in types", `interface A {\n  namespace: { a: 1 };\n  module: 1;\n  export: 1;\n}`],
+    ["as a parameter a type is about", `function f(namespace: any): namespace is { a: 1 } { return true; }`],
+    ["as a parameter a type is sure of", `function f(module: any): asserts module is { a: 1 } {}`],
+  ])("may have the barred words in it %s", (_, program) => {
+    expect(check(program).refusal).toBeNull();
+  });
+
+  it.each([
+    ["type problems", `let speed: number = "fast";\nspeed.nothing();\nfire("laser");`],
+    ["an export", `export const speed = 4;\nonTick(() => { setSpeed(speed); });`],
+    ["plain JavaScript", `let look = 0;\nonTick(() => { look = scan(look, 30).robots.length; });`],
+    ["nothing in it", ``],
+  ])("may have %s", (_, program) => {
+    expect(check(program).refusal).toBeNull();
+  });
+
+  it("is not run to find that out", () => {
+    expect(check("while (true) {}").refusal).toBeNull();
+  });
+});
+
+/** What a program logs while it is set up, or the note on why that failed. */
+function logged(program: string) {
+  const { converted, refusal } = check(program);
+  if (refusal) return refusal;
+  const robots = [{ name: "Typed", program, converted }];
+  const { log } = runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, sandbox).private[0]!;
+  return log.map((entry) => ("note" in entry ? entry.message : [entry.line, ...entry.values]));
+}
+
+describe("a program whose lines end without semicolons", () => {
+  // Without the types, JavaScript would end a statement too early, or run two into one.
+  it.each([
+    ["a cast after return", `function f() {\n  return <any>\n    5\n}\nlog(f())`, [[5, 5]]],
+    ["a generic function after return", `const f = () => {\n  return <T,\n  >(x: T) => x\n}\nlog(f()(5))`, [[5, 5]]],
+    ["a cast after yield", `function* f() {\n  yield <any>\n    5\n}\nlog([...f()])`, [[5, [5]]]],
+    ["a cast after yield after return", `function* f() {\n  return yield <any>\n 5\n}\nlog([...f()])`, [[5, [5]]]],
+    ["an interface before a list", `let a = 1\ninterface B { c: 1 }\n[2].forEach((n) => log(a, n))`, [[3, 1, 2]]],
+    ["a type before a bracket", `let a = 1\ntype B = number\n(log(a))`, [[3, 1]]],
+    ["a type before a sign", `let a = 1, c = 5\ntype B = number\n-c\nlog(a)`, [[4, 1]]],
+    [
+      "a declaration before a regular expression",
+      `let a = 1\ndeclare const b: number\n/x/g.test("x")\nlog(a)`,
+      [[4, 1]],
+    ],
+    ["an annotation and an interface", `let a: number\ninterface B {}\n[2].forEach((n) => log(n))`, [[3, 2]]],
+    ["an assertion before a bracket", `let a = 1 as number\n(log(a))`, [[2, 1]]],
+    ["an assertion before a list", `let a = 1 satisfies number\n;[2].forEach((n) => log(a, n))`, [[2, 1, 2]]],
+    [
+      "an interface after a bare return",
+      `function f(d: any) {\n  if (d) return\n  interface Q { a: 1 }\n  log("go")\n}\nf(false)`,
+      [[4, "go"]],
+    ],
+    [
+      "a type after a bare yield",
+      `function* f() {\n  yield\n  type A = number\n  log("after")\n}\nf().next()\nlog("first")`,
+      [[7, "first"]],
+    ],
+    [
+      "a cast after yield, below a bare return",
+      `function* f(d: any) {\n  if (d) return\n  yield <any>\n    5\n}\nlog([...f(false)])`,
+      [[6, [5]]],
+    ],
+    [
+      "a cast on the line after a bare return",
+      `function f() {\n  return\n  <any>\n  5\n}\nlog(f())`,
+      [[6, "undefined"]],
+    ],
+    [
+      "an import of types before a bracket",
+      `let a = (x: any) => log("bad")\nimport type { z } from "./y"\n(log("ok"))`,
+      [[3, "ok"]],
+    ],
+    [
+      "an export of types before a bracket",
+      `interface Q {}\nlet a = (x: any) => log("bad")\nexport type { Q }\n(log("ok"))`,
+      [[4, "ok"]],
+    ],
+    [
+      "an assertion after a sure thing",
+      `let b = [3]! as number[]\n[0, 1].forEach((x) => log(x))`,
+      [
+        [2, 0],
+        [2, 1],
+      ],
+    ],
+    [
+      "an interface after a sure thing",
+      `const o: any = { a: 1 }\nlet b = o!\ninterface T {}\n[1].forEach((x) => log(x))`,
+      [[4, 1]],
+    ],
+    ["an assertion in a class", `class A {\n  a = 1 as number\n  ["b"] = 2\n}\nlog(new A().a, new A().b)`, [[5, 1, 2]]],
+  ])("does what it says, with %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+
+  it.each([
+    ["a sum after an assertion", `let a = 1 as number\n  + 2\nlog(a)`, [[3, 3]]],
+    ["a call with its own types", `const f = <T,>(x: T) => x\nlog(f<number>\n  (5))`, [[2, 5]]],
+    ["a call of something sure to be there", `const f = (x: number) => x\nlog(f!\n  (5))`, [[2, 5]]],
+    ["a function's types and what it takes", `function f<T>\n(x: T) { return x }\nlog(f(5))`, [[3, 5]]],
+    ["a double cast that starts a line", `const a =\n  <any><unknown>\n  [1]\nlog(a)`, [[4, [1]]]],
+    ["a cast of a regular expression", `const a =\n  <any>\n  /x/.test("x")\nlog(a)`, [[4, true]]],
+    [
+      "what a function takes after its own type for this",
+      `function f(\n  this: any,\n  [a, b]: number[],\n) { return a + b; }\nlog(f([1, 2]));`,
+      [[5, 3]],
+    ],
+    ["a list after a cast in a call", `const f = (...x: any[]) => x.length\nlog(f(1, <any>\n  [2]))`, [[2, 2]]],
+    ["a result's type on a line of its own", `const f = (x: number):\n  number => x\nlog(f(5))`, [[3, 5]]],
+  ])("still runs on where it is meant to: %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+});
+
+describe("a program that exports something", () => {
+  it.each([
+    ["a function, as its default", `export default function f() {}\nlog(1)`, [[2, 1]]],
+    ["a value, after other code", `let a: number = 1;\nexport const b = 2;\nlog(a, b);`, [[3, 1, 2]]],
+  ])("can fight, and does: %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+
+  it("has its mistakes noted with their line", () => {
+    expect(logged(`let a: any;\nexport const b = 2;\na.x;`)).toEqual([expect.stringContaining("TypeError")]);
+  });
+});

@@ -1,3 +1,5 @@
+import type { Refusal } from "./programCheck.ts";
+
 /** A message from TypeScript that may carry further messages explaining it. */
 interface MessageChain {
   messageText: string;
@@ -14,7 +16,7 @@ export interface Diagnostic {
 
 /** One problem with a program, as listed under the editor. Lines and columns count from 1. */
 export interface Problem {
-  /** A syntax error keeps a program out of a battle. A type problem is only a warning. */
+  /** A syntax error is listed only for a program that cannot fight. Anything else is a type problem, which is only a warning. */
   kind: "syntax" | "type";
   line: number;
   column: number;
@@ -28,11 +30,8 @@ const messageOf = (text: string | MessageChain): string =>
 
 /** What else is known of a program, beyond TypeScript's syntactic and semantic diagnostics. */
 export interface OtherFindings {
-  /**
-   * What the sandbox says if it cannot read the JavaScript the program converts to, with the
-   * line of the program as written. TypeScript counts some such mistakes as mere type problems.
-   */
-  unreadable?: { message: string; line: number | null } | null;
+  /** Why the program cannot fight, or null if it can. TypeScript has no say in that. */
+  refusal?: Refusal | null;
   /** Where the program uses what the language has and the sandbox takes away. */
   unavailable?: readonly { start: number; length: number }[];
 }
@@ -45,13 +44,15 @@ const UNAVAILABLE: Record<string, string> = {
 
 /**
  * The problems with a program, in the order they come in it, from what TypeScript's worker
- * reports of it: its syntactic diagnostics are syntax errors, its semantic ones type problems.
+ * reports of it and why it cannot fight, if it cannot. TypeScript's syntactic diagnostics are
+ * then syntax errors, but only type problems in a program that can fight in spite of them, or
+ * on a line above the one that keeps it out: the program was read past those.
  */
 export function programProblems(
   source: string,
   syntactic: readonly Diagnostic[],
   semantic: readonly Diagnostic[],
-  { unreadable, unavailable = [] }: OtherFindings = {},
+  { refusal = null, unavailable = [] }: OtherFindings = {},
 ): Problem[] {
   /** Where each line starts, counted in characters from the start of the program. */
   const lineStarts = [0];
@@ -76,20 +77,28 @@ export function programProblems(
       },
     };
   };
-  const found = [...syntactic.map((d) => problem("syntax", d)), ...semantic.map((d) => problem("type", d))];
+  const found = [
+    ...syntactic.map((d) => {
+      const listed = problem("syntax", d);
+      const bars = refusal && listed.problem.line >= (refusal.line ?? 1);
+      return bars ? listed : problem("type", d);
+    }),
+    ...semantic.map((d) => problem("type", d)),
+  ];
   for (const use of unavailable) {
     const name = source.slice(use.start, use.start + use.length);
     found.push(problem("type", { ...use, messageText: UNAVAILABLE[name] ?? `A program has no ${name}.` }));
   }
-  if (unreadable) {
-    // The sandbox names only a line: the problem is marked from the line's first character to its last.
-    const line = Math.min(Math.max(unreadable.line ?? 1, 1), lineStarts.length);
+  // A mistake TypeScript found on the same line is taken to be the same one, and its place is known better.
+  if (refusal && !found.some(({ problem: { kind, line } }) => kind === "syntax" && line === refusal.line)) {
+    // A refusal names only a line: the problem is marked from the line's first character to its last.
+    const line = Math.min(Math.max(refusal.line ?? 1, 1), lineStarts.length);
     const text = source
       .slice(lineStarts[line - 1]!)
       .split("\n", 1)[0]!
       .replace(/\r$/, "");
     const start = lineStarts[line - 1]! + (text.length - text.trimStart().length);
-    found.push(problem("syntax", { start, length: text.trim().length, messageText: unreadable.message }));
+    found.push(problem("syntax", { start, length: text.trim().length, messageText: refusal.message }));
   }
   return found.sort((a, b) => a.start - b.start).map(({ problem }) => problem);
 }
@@ -100,5 +109,10 @@ export function programProblems(
  */
 export function runRefusal(problems: readonly Problem[]): string | null {
   const first = problems.find((problem) => problem.kind === "syntax");
-  return first ? `Fix the syntax error on line ${first.line} before running.` : null;
+  return first ? `Fix the error on line ${first.line} before running.` : null;
+}
+
+/** What the player is told of a robot whose program, not the one in the editor, cannot fight. */
+export function entryRefusal(name: string, { line, message }: Refusal): string {
+  return `${name} cannot enter the battle: its program has an error${line === null ? "" : ` on line ${line}`}. ${message}`;
 }
