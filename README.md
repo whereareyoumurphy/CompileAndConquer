@@ -71,7 +71,7 @@ All from the repo root.
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, saving and opening recordings, the editor's language, determinism, and that the app mounts. |
-| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. |
+| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also that everything can be reached by keyboard and all text can be read. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
@@ -157,8 +157,8 @@ The Playground has two screens, one for code and one for the battle.
 
 **The code screen** is where the game opens:
 
-- **Left:** your robots, and under them the five sample robots. A new player is given a robot to begin with. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it.
-- **Middle:** the code editor. Programs are written in TypeScript; plain JavaScript is accepted. Every change is saved as you type. Problems are listed under the editor, and a syntax error keeps the program out of a battle.
+- **Left:** your robots, and under them the five sample robots. A new player is given a robot to begin with. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it. In a window under 1200 pixels wide the list waits behind the **Robots** button over the editor.
+- **Middle:** the code editor. Programs are written in TypeScript; plain JavaScript is accepted. Every change is saved as you type. Problems are listed under the editor, and a syntax error keeps the program out of a battle. Tab indents; to leave the editor by keyboard, press Ctrl+M first (Ctrl+Shift+M on a Mac), and again to go back to indenting.
 - **Right:** the setup of the next battle (arena, robots, time limit), with **Run**. Under it are two tabs: the last battle's log, and the **Reference**, a guide to how a program works and the rules a battle is fought under, then every handler, action, reading and helper a program can use. Its search box filters the API. Opening it folds the setup down to one line; **Change** brings the setup back.
 - **Top:** **Load recording** plays a recording from a file, and **Back to the battle** returns to the last battle.
 
@@ -167,11 +167,17 @@ The Playground has two screens, one for code and one for the battle.
 - **Top:** **Back to the code**, which pauses the battle and keeps its place, and what to see: whose radar (the chosen robot's, all or none), name tags, grid and trails. **Closer view** follows the chosen robot from nearby, with a small map of the whole arena; click the robot in the list again to choose none, and it follows the action.
 - **Middle:** the arena, with the playback controls under it. When the battle ends, a card opens over the arena with the ranking and statistics, and you can run again from the same start or a new one. Click a robot in it for its details. **Close** brings the arena back.
 - **Right:** all the robots with their health, over the commentary and the chosen robot's log. Clicking a log entry jumps to its tick and, for a robot of yours, opens the code screen at the line of the program that wrote it.
-- **Bottom:** the chosen robot's readings.
+- **Bottom:** the chosen robot's readings: a bar and a number for its health, gun, missiles and budget, and numbers for the rest.
 
 Messages, such as why a file was refused, appear under the top bar on either screen and stay until you dismiss them.
 
 Your robots are kept only in the browser you made them in. Use **Back up** in the robot list to save them to a file, and **Import** to bring them back.
+
+## How the game looks
+
+The colours, the lettering and the shapes are kept in [apps/web/src/look](apps/web/src/look). A colour of the interface is added to `INTERFACE` in `theme.ts`, and the styles then know it as a variable. Red is only for danger and errors.
+
+The lettering is Chakra Petch, and JetBrains Mono for code and logs. Both come with the game, under the SIL Open Font Licence, and their licences are in [apps/web/public/licences](apps/web/public/licences).
 
 ## How the repo is laid out
 

@@ -81,6 +81,29 @@ export function RobotsPanel({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [kept, setKept] = useState<boolean | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Whether the list is open in a window too narrow for it to have a place of its own. In a wider one it always shows. */
+  const [listOpen, setListOpen] = useState(false);
+  const listButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
+  /** Where the keyboard goes once the list has opened or closed: the button may be another one by then. */
+  const goingTo = useRef<"list" | "button" | null>(null);
+  useEffect(() => {
+    if (goingTo.current === "button") listButton.current?.focus();
+    if (goingTo.current === "list")
+      (
+        list.current?.querySelector<HTMLElement>("[aria-current=true]") ?? list.current?.querySelector("button")
+      )?.focus();
+    goingTo.current = null;
+  }, [listOpen]);
+  const openList = () => {
+    goingTo.current = "list";
+    setListOpen(true);
+  };
+  const closeList = () => {
+    if (!listOpen) return;
+    goingTo.current = "button";
+    setListOpen(false);
+  };
   // The code editor brings Monaco with it, so it is fetched only when a robot is first
   // shown. A fetch that failed is made again by counting up.
   const [{ editorFetch, ProgramEditor }, setEditor] = useState(() => ({
@@ -156,6 +179,7 @@ export function RobotsPanel({
   const select = (next: Selection) => {
     setNaming(null);
     setConfirmingDelete(false);
+    closeList();
     onSelect(next);
   };
 
@@ -179,10 +203,38 @@ export function RobotsPanel({
       select({ robot: read.robots[0]!.id, version: null });
     });
 
+  // Robots that could not be read are told of in the list, so then it opens by itself.
+  const listShown = listOpen || (unread && robots === null);
+  const showList = (
+    <button
+      ref={listButton}
+      type="button"
+      className={styles.showList}
+      aria-expanded={listShown}
+      onClick={listOpen ? closeList : openList}
+    >
+      <span aria-hidden="true">☰</span> Robots
+    </button>
+  );
+
   return (
     <>
-      <section className={styles.panel} aria-label="Robots">
-        <div className={styles.panelHead}>My robots</div>
+      {/* Escape and going elsewhere put the list away, where it is laid over the code. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <section
+        ref={list}
+        className={`${styles.panel} ${listShown ? styles.open : ""}`}
+        aria-label="Robots"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") closeList();
+        }}
+        onBlur={({ currentTarget, relatedTarget }) => {
+          // With nothing taking its place, the keyboard has only left the page, as for choosing a file.
+          if (relatedTarget && relatedTarget !== listButton.current && !currentTarget.contains(relatedTarget))
+            setListOpen(false);
+        }}
+      >
+        <h2 className={styles.panelHead}>My robots</h2>
         <div className={styles.notice}>
           <span>
             Your robots are kept only in this browser, on this computer.
@@ -264,7 +316,7 @@ export function RobotsPanel({
           </ul>
         )}
 
-        <div className={styles.panelHead}>Sample robots</div>
+        <h2 className={styles.panelHead}>Sample robots</h2>
         <ul className={styles.samples} aria-label="Sample robots">
           {samples.map((listed) => (
             <li key={listed.name}>
@@ -283,12 +335,16 @@ export function RobotsPanel({
         </ul>
       </section>
       <section className={styles.editing} aria-label="Editor">
-        {robots !== null && !robot && !sample && (
-          <p className={styles.empty}>Make a robot and its program opens here.</p>
+        {!robot && !sample && (
+          <>
+            <div className={styles.bar}>{showList}</div>
+            {robots !== null && <p className={styles.empty}>Make a robot and its program opens here.</p>}
+          </>
         )}
         {sample && (
           <>
             <div className={styles.bar}>
+              {showList}
               <span className={styles.sampleName}>
                 {sample.name} <span className={styles.version}>sample robot · level {sample.level}</span>
               </span>
@@ -325,6 +381,7 @@ export function RobotsPanel({
         {robot && version && latest && (
           <>
             <div className={styles.bar}>
+              {showList}
               <input
                 className={styles.nameInput}
                 aria-label="Robot name"

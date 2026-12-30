@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CODE_FONT } from "./look/theme.ts";
 import { runRefusal, type Problem } from "./problems.ts";
 import styles from "./ProgramEditor.module.css";
-import { examineProgram, markProblems, monaco, openProgram, type Examined } from "./programLanguage.ts";
+import { examineProgram, markProblems, monaco, openProgram, THEME, type Examined } from "./programLanguage.ts";
 
 /** How long after the last keystroke the program is checked again, in milliseconds. */
 const CHECK_DELAY = 250;
@@ -19,6 +20,9 @@ interface Props {
   /** A line of the program to show highlighted. A new object highlights afresh, even for the same line. */
   highlight?: { line: number } | null;
 }
+
+/** Tab indents, so the way out of the editor by keyboard is Monaco's own: these keys make Tab move on, until pressed again. */
+const LEAVE_KEYS = navigator.userAgent.includes("Macintosh") ? "Ctrl+Shift+M" : "Ctrl+M";
 
 /** What the rest of the screen may ask of an open editor. */
 export interface ProgramHandle {
@@ -57,15 +61,29 @@ export default function ProgramEditor({
 
   useEffect(() => {
     const model = openProgram(firstProgram.current);
+    // What pops up over the code goes on the page itself, since the panel round the editor cuts off all that leaves it.
+    const popups = document.body.appendChild(document.createElement("div"));
+    popups.className = "monaco-editor";
     const editor = monaco.editor.create(host.current!, {
       model,
-      theme: "vs-dark",
+      theme: THEME,
+      fixedOverflowWidgets: true,
+      overflowWidgetsDomNode: popups,
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
+      fontFamily: CODE_FONT,
+      // Signs are not joined up: === reads as typed.
+      fontLigatures: false,
       fontSize: 13,
+      lineHeight: 19,
       tabSize: 2,
     });
+    // Monaco measures the lettering once, which may be before it has arrived.
+    void document.fonts
+      .load(`13px ${CODE_FONT}`)
+      .then(() => monaco.editor.remeasureFonts())
+      .catch(() => {});
     opened.current = { model, editor };
 
     /** Lists and underlines the program's problems as they stand once it has stopped changing. */
@@ -114,6 +132,7 @@ export default function ProgramEditor({
       clearTimeout(waiting);
       edits.dispose();
       editor.dispose();
+      popups.remove();
       model.dispose();
       opened.current = null;
       highlighted.current = null;
@@ -127,7 +146,14 @@ export default function ProgramEditor({
     if (!now || !highlight) return;
     const line = Math.min(Math.max(1, highlight.line), now.model.getLineCount());
     const marks = [
-      { range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: styles.highlighted } },
+      {
+        range: new monaco.Range(line, 1, line, 1),
+        options: {
+          isWholeLine: true,
+          className: styles.highlighted,
+          linesDecorationsClassName: styles.highlightedEdge,
+        },
+      },
     ];
     if (highlighted.current) highlighted.current.set(marks);
     else highlighted.current = now.editor.createDecorationsCollection(marks);
@@ -156,7 +182,10 @@ export default function ProgramEditor({
   return (
     <section className={styles.editor} aria-label="Program">
       <div ref={host} className={styles.code} />
-      <div className={styles.problemsHead}>Problems{problems.length > 0 ? ` (${problems.length})` : ""}</div>
+      <div className={styles.problemsHead}>
+        <h2>Problems{problems.length > 0 ? ` (${problems.length})` : ""}</h2>
+        {!readOnly && <span>{LEAVE_KEYS} lets Tab leave the editor</span>}
+      </div>
       {problems.length === 0 ? (
         <p className={styles.noProblems}>No problems.</p>
       ) : (

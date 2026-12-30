@@ -6,9 +6,11 @@ import { destructions } from "./commentary.ts";
 import { CommentaryPanel } from "./CommentaryPanel.tsx";
 import { DownloadLog, LogPanel } from "./LogPanel.tsx";
 import { robotColour } from "./look/robotColour.ts";
+import { healthColour, INTERFACE } from "./look/theme.ts";
 import { SPEEDS, TICKS_PER_SECOND, type Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
 import { readingsAt, type WeaponReadings } from "./readings.ts";
+import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
 import type { ViewChoices } from "./ViewBar.tsx";
 
@@ -19,50 +21,55 @@ function clockText(time: number, lastTick: number): string {
 }
 
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
-  `${ammo} ammo, ${reloadTicks > 0 ? `reload ${reloadTicks}` : ammo > 0 ? "ready" : "empty"}`;
+  ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
 
-/** What the robot being watched would read about itself at a tick. */
+/** What the robot being watched would read about itself at a tick: a bar for each thing that runs down, and words for the rest. */
 function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
-  const readings = readingsAt(recording, robot, tick);
-  const { budget } = readings;
-  const reading = (name: string, value: React.ReactNode) => (
-    <div>
+  const { x, y, health, destroyed, heading, turretHeading, speed, gun, missile, budget } = readingsAt(
+    recording,
+    robot,
+    tick,
+  );
+  const { startHealth, gunAmmo, missileAmmo } = recording.header.ruleset;
+  const reading = (name: string, value: string, bar?: React.ComponentProps<typeof SegmentedBar>) => (
+    <div className={bar ? styles.barred : undefined}>
       <dt>{name}</dt>
-      <dd>{value}</dd>
+      <dd>
+        {bar && <SegmentedBar {...bar} />}
+        <span>{value}</span>
+      </dd>
     </div>
   );
   return (
     <dl className={styles.readings} aria-label={`${recording.header.robots[robot]!.name}'s readings`}>
-      {reading("position", `${Math.round(readings.x)}, ${Math.round(readings.y)}`)}
-      {reading("health", readings.destroyed ? "0 (destroyed)" : Math.round(readings.health * 10) / 10)}
-      {reading("heading", `${Math.round(readings.heading)}°`)}
-      {reading("gun", weaponText(readings.gun))}
-      {reading("turret", `${Math.round(readings.turretHeading)}°`)}
-      {reading("missile", weaponText(readings.missile))}
-      {reading("speed", readings.speed.toFixed(1))}
-      {reading(
-        "budget",
-        budget === null ? (
-          "not in this recording"
-        ) : budget.of === "setup" ? (
-          // Before the first tick the figure is setup's, which has a larger budget of its own.
-          `setup used ${budget.used} of ${budget.allowed}`
-        ) : (
-          <>
-            <span className={styles.pips} aria-hidden="true">
-              {Array.from({ length: budget.allowed }, (_, unit) => (
-                <i
-                  key={unit}
-                  className={
-                    unit < budget.used ? (budget.used === budget.allowed ? styles.pipSpent : styles.pipUsed) : undefined
-                  }
-                />
-              ))}
-            </span>
-            {budget.used} of {budget.allowed} used
-          </>
-        ),
-      )}
+      {reading("Health", destroyed ? "0, destroyed" : String(Math.round(health * 10) / 10), {
+        full: health / startHealth,
+        segments: 10,
+        colour: healthColour(health / startHealth),
+      })}
+      {reading("Gun", weaponText(gun), { full: gun.ammo / gunAmmo, segments: 10, colour: INTERFACE.text })}
+      {reading("Missiles", weaponText(missile), {
+        full: missile.ammo / missileAmmo,
+        segments: missileAmmo,
+        colour: INTERFACE.text,
+      })}
+      {budget === null
+        ? reading("Budget", "not in this recording")
+        : reading(
+            "Budget",
+            // Before the first tick the figure is setup's, which has a larger budget of its own.
+            `${budget.used} of ${budget.allowed}${budget.of === "setup" ? " in setup" : ""}`,
+            {
+              full: budget.used / budget.allowed,
+              // In a tick, a segment for each unit.
+              segments: Math.min(10, budget.allowed),
+              colour: budget.used >= budget.allowed ? INTERFACE.warning : INTERFACE.dim,
+            },
+          )}
+      {reading("Speed", speed.toFixed(1))}
+      {reading("Heading", `${Math.round(heading)}°`)}
+      {reading("Turret", `${Math.round(turretHeading)}°`)}
+      {reading("Position", `${Math.round(x)}, ${Math.round(y)}`)}
     </dl>
   );
 }
@@ -358,7 +365,7 @@ export function BattlePlayer({
                     key={choice}
                     type="button"
                     aria-pressed={choice === speed}
-                    className={choice === speed ? styles.selectedSpeed : styles.speed}
+                    className={styles.speed}
                     onClick={() => {
                       playback.setSpeed(choice);
                       setSpeed(choice);
@@ -381,7 +388,9 @@ export function BattlePlayer({
                       left: `calc(8px + (100% - 16px) * ${lastTick === 0 ? 0 : at / lastTick})`,
                     }}
                     onClick={() => playback.seek(at)}
-                  />
+                  >
+                    {robot + 1}
+                  </button>
                 ))}
                 <input
                   ref={scrubRef}
@@ -417,7 +426,7 @@ export function BattlePlayer({
                   key={i}
                   type="button"
                   aria-pressed={i === selected}
-                  className={`${i === selected ? styles.selectedCard : styles.card} ${health === 0 ? styles.fallen : ""}`}
+                  className={`${styles.card} ${health === 0 ? styles.fallen : ""}`}
                   style={robotColour(i)}
                   title={
                     i === selected
@@ -426,37 +435,46 @@ export function BattlePlayer({
                   }
                   onClick={() => onSelect(i === selected ? null : i)}
                 >
+                  <span className={styles.badge} aria-hidden="true">
+                    {i + 1}
+                  </span>
                   <span className={styles.cardName}>{robot.name}</span>
-                  <span className={styles.cardHealth}>{health === 0 ? "destroyed" : Math.ceil(health)}</span>
+                  <span className={styles.cardHealth}>{health === 0 ? "out" : Math.ceil(health)}</span>
                   <span className={styles.cardBar}>
-                    <i style={{ width: `${(health / startHealth) * 100}%` }} />
+                    <SegmentedBar
+                      full={health / startHealth}
+                      segments={10}
+                      colour={healthColour(health / startHealth)}
+                    />
                   </span>
                 </button>
               );
             })}
           </div>
-          <Tabs
-            label="What happened"
-            open={tab}
-            onOpen={setTab}
-            tabs={[
-              {
-                name: "commentary",
-                title: "Commentary",
-                content: <CommentaryPanel recording={recording} playback={playback} />,
-              },
-              {
-                name: "log",
-                title: "Log",
-                content:
-                  selected === null ? (
-                    <p className={styles.empty}>Select a robot to see its log.</p>
-                  ) : (
-                    <LogPanel recording={recording} robot={selected} playback={playback} onLine={onLogLine} />
-                  ),
-              },
-            ]}
-          />
+          <div className={styles.happened}>
+            <Tabs
+              label="What happened"
+              open={tab}
+              onOpen={setTab}
+              tabs={[
+                {
+                  name: "commentary",
+                  title: "Commentary",
+                  content: <CommentaryPanel recording={recording} playback={playback} />,
+                },
+                {
+                  name: "log",
+                  title: "Log",
+                  content:
+                    selected === null ? (
+                      <p className={styles.empty}>Select a robot to see its log.</p>
+                    ) : (
+                      <LogPanel recording={recording} robot={selected} playback={playback} onLine={onLogLine} />
+                    ),
+                },
+              ]}
+            />
+          </div>
         </aside>
       </div>
       <div className={styles.foot}>
@@ -465,7 +483,9 @@ export function BattlePlayer({
         ) : (
           <>
             <strong className={styles.whom} style={robotColour(selected)}>
-              <i className={styles.dot} />
+              <span className={styles.badge} aria-hidden="true">
+                {selected + 1}
+              </span>
               {robots[selected]!.name}
             </strong>
             <Readings recording={recording} robot={selected} tick={tick} />

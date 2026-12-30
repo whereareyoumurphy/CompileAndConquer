@@ -107,6 +107,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
                 <span className={styles.count}>
                   <button
                     type="button"
+                    className={styles.step}
                     aria-label={`One fewer ${sample.name}`}
                     disabled={count === 0}
                     onClick={() => onChange(withSampleCount(setup, sample.name, count - 1, entered))}
@@ -116,6 +117,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
                   <span aria-label={`${sample.name}: ${count}`}>{count}</span>
                   <button
                     type="button"
+                    className={styles.step}
                     aria-label={`One more ${sample.name}`}
                     disabled={full}
                     onClick={() => onChange(withSampleCount(setup, sample.name, count + 1, entered))}
@@ -134,6 +136,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
               <span className={styles.count}>
                 <button
                   type="button"
+                  className={styles.step}
                   aria-label={`Take out ${nameOf(choice)}`}
                   onClick={() => onChange(withoutOwn(setup, i))}
                 >

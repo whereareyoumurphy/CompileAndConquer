@@ -1,0 +1,76 @@
+import type { editor } from "monaco-editor";
+import { INTERFACE } from "./theme.ts";
+
+// The code editor's colours: the game's blue-grey, kept calm for long spells of coding. The words of a program are
+// in soft colours, with nothing glowing and no grid, so that problems and a highlighted line are what stand out.
+
+/** Monaco takes a word's colour without its #. */
+const word = (token: string, colour: string) => ({ token, foreground: colour.slice(1) });
+
+export const editorTheme: editor.IStandaloneThemeData = {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    word("", "#d6e0ea"),
+    word("comment", "#8a9eb3"),
+    word("keyword", "#8fb8ff"),
+    word("type.identifier", "#8fd6d0"),
+    word("string", "#a8d8a0"),
+    word("string.escape", "#cfe3a0"),
+    word("regexp", "#cfe3a0"),
+    word("number", "#f0c48a"),
+    word("delimiter", "#b4c3d2"),
+  ],
+  colors: {
+    foreground: INTERFACE.text,
+    focusBorder: INTERFACE.highlight,
+    "editor.background": "#0d1420",
+    "editor.foreground": "#d6e0ea",
+    "editorCursor.foreground": INTERFACE.highlight,
+    "editorLineNumber.foreground": "#74889e",
+    "editorLineNumber.activeForeground": INTERFACE.text,
+    "editor.lineHighlightBackground": "#131d2b",
+    "editor.lineHighlightBorder": "#00000000",
+    "editor.selectionBackground": "#2c4a66",
+    "editor.inactiveSelectionBackground": "#213a52",
+    "editor.selectionHighlightBackground": "#2c4a6680",
+    "editor.wordHighlightBackground": "#2c4a6680",
+    "editor.wordHighlightStrongBackground": "#35597a80",
+    "editor.findMatchBackground": "#6b5a1f",
+    "editor.findMatchHighlightBackground": "#6b5a1f80",
+    "editorBracketMatch.background": "#2c4a6680",
+    "editorBracketMatch.border": INTERFACE.edge,
+    // Brackets by how deep they are, in colours the words already have.
+    "editorBracketHighlight.foreground1": "#b4c3d2",
+    "editorBracketHighlight.foreground2": "#8fb8ff",
+    "editorBracketHighlight.foreground3": "#f0c48a",
+    "editorBracketHighlight.unexpectedBracket.foreground": INTERFACE.dangerText,
+    "editorIndentGuide.background1": "#1c2a3b",
+    "editorIndentGuide.activeBackground1": INTERFACE.edge,
+    "editorError.foreground": INTERFACE.danger,
+    "editorWarning.foreground": INTERFACE.warning,
+    "editorOverviewRuler.border": "#00000000",
+    "editorWidget.background": INTERFACE.head,
+    "editorWidget.border": INTERFACE.edge,
+    "editorHoverWidget.background": INTERFACE.head,
+    "editorHoverWidget.border": INTERFACE.edge,
+    "editorSuggestWidget.selectedBackground": INTERFACE.chosen,
+    "editorSuggestWidget.highlightForeground": INTERFACE.highlight,
+    "editorSuggestWidget.focusHighlightForeground": INTERFACE.highlight,
+    "list.hoverBackground": INTERFACE.raised,
+    "list.activeSelectionBackground": INTERFACE.chosen,
+    "list.focusBackground": INTERFACE.chosen,
+    "list.highlightForeground": INTERFACE.highlight,
+    "input.background": INTERFACE.page,
+    "input.border": INTERFACE.edge,
+    "inputOption.activeBackground": INTERFACE.chosen,
+    "inputOption.activeBorder": INTERFACE.highlight,
+    "menu.background": INTERFACE.head,
+    "menu.selectionBackground": INTERFACE.chosen,
+    "textLink.foreground": INTERFACE.highlight,
+    "scrollbar.shadow": "#00000000",
+    "scrollbarSlider.background": "#35506b80",
+    "scrollbarSlider.hoverBackground": "#35506bcc",
+    "scrollbarSlider.activeBackground": INTERFACE.edge,
+  },
+};

@@ -1,5 +1,5 @@
 import type { BattleCamera, ViewSize } from "./battleCamera.ts";
-import { COLOURS, colourOf, FONT, ROBOT_HEIGHT } from "./look/theme.ts";
+import { COLOURS, colourOf, FONT, healthColour, letteringOn, ROBOT_HEIGHT } from "./look/theme.ts";
 import { nameTags, TAG, type NameTag } from "./nameTags.ts";
 import type { Scene } from "./scene.ts";
 import type { SmallMap } from "./smallMap.ts";
@@ -10,12 +10,6 @@ const BAR = { segments: 10, height: 5, inset: 4, below: 18 };
 /** How large a robot's mark is on the small map, and the ring round the robot being watched. */
 const MAP_MARK = { radius: 4, ring: 6.5 };
 const NAME_FONT = `600 12px ${FONT}`;
-
-/** Whether dark lettering reads better on a colour than white does. */
-const isLight = (colour: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
-  return 0.3 * r! + 0.59 * g! + 0.11 * b! > 120;
-};
 
 /** Draws what goes over a battle: the name tags if they are wanted, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
 export function drawOverlay(
@@ -137,7 +131,7 @@ function drawTag(c: CanvasRenderingContext2D, { robot, number, name, health, sel
   c.fillRect(x + TAG.inset, y + TAG.inset, TAG.number, TAG.number);
   c.font = NAME_FONT;
   c.textAlign = "center";
-  c.fillStyle = isLight(colour) ? COLOURS.ink : COLOURS.text;
+  c.fillStyle = letteringOn(robot);
   c.fillText(number, x + TAG.inset + TAG.number / 2, lettering);
   c.textAlign = "left";
   c.fillStyle = COLOURS.text;
@@ -151,7 +145,7 @@ function drawTag(c: CanvasRenderingContext2D, { robot, number, name, health, sel
     const left = x + BAR.inset + segment * step;
     c.fillStyle = COLOURS.barBack;
     c.fillRect(left, y + BAR.below, step - 1, BAR.height);
-    c.fillStyle = health > 0.6 ? COLOURS.healthy : health > 0.3 ? COLOURS.hurt : COLOURS.critical;
+    c.fillStyle = healthColour(health);
     c.fillRect(left, y + BAR.below, (step - 1) * full, BAR.height);
   }
 }

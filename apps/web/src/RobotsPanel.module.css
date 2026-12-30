@@ -1,35 +1,27 @@
-/* The first column of the screen: the list of the player's robots. */
-.panel,
-.editing {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: #111720;
+/* The first column of the screen: the list of the player's robots, over the sample robots. */
+.panel {
+  composes: panel from "./look/shapes.module.css";
 }
 
-.panel {
-  border-right: 1px solid #263041;
+.editing {
+  composes: panel from "./look/shapes.module.css";
 }
 
 .panelHead {
-  padding: 8px 12px 6px;
-  color: #8b98a8;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.notice {
-  flex-wrap: wrap;
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .saved {
   margin: 0;
   padding: 3px 12px;
-  border-bottom: 1px solid #263041;
-  color: #6b7a8d;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
   font-size: 12px;
 }
 
@@ -40,54 +32,40 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid #263041;
+  border-bottom: 1px solid var(--line);
 }
 
 .notice {
-  background: #1d2433;
-  color: #b9c4d2;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--dim);
 }
 
-.notice span,
 .confirm span {
   flex: 1;
 }
 
 .bar {
-  background: #151b24;
+  background: var(--head);
 }
 
-.button,
-.danger {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.button:disabled,
-.danger:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-select.button {
-  background: #151b24;
+.button {
+  composes: button from "./look/shapes.module.css";
 }
 
 .danger {
-  border-color: #f85149;
-  background: #8e1519;
+  composes: button from "./look/shapes.module.css";
+  --rim: var(--danger);
+  --fill: var(--danger-button);
   color: #fff;
 }
 
+.danger:hover:not(:disabled) {
+  --fill: #a82822;
+}
+
 .confirm {
-  background: #2a1516;
+  background: var(--danger-fill);
 }
 
 .list {
@@ -96,7 +74,7 @@ select.button {
   overflow-y: auto;
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid #263041;
+  border-bottom: 1px solid var(--line);
   list-style: none;
 }
 
@@ -117,12 +95,12 @@ select.button {
 }
 
 .row:hover {
-  background: #1a2230;
+  background: var(--raised);
 }
 
 .picked {
-  border-left-color: #4cc9f0;
-  background: #1a2230;
+  border-left-color: var(--highlight);
+  background: var(--raised);
   font-weight: 600;
 }
 
@@ -137,7 +115,7 @@ select.button {
 .version,
 .edited {
   flex: none;
-  color: #8b98a8;
+  color: var(--dim);
   font-weight: 400;
 }
 
@@ -147,29 +125,23 @@ select.button {
 }
 
 .nameInput {
+  composes: field from "./look/shapes.module.css";
   flex: 1;
   min-width: 80px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid #3a4352;
-  border-radius: 6px;
-  background: #0d1117;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .empty,
 .frozen {
   margin: 0;
   padding: 8px 12px;
-  border-bottom: 1px solid #263041;
-  color: #8b98a8;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
 }
 
 .frozen {
-  background: #1d2433;
-  color: #b9c4d2;
+  background: var(--raised);
+  color: var(--text);
 }
 
 /* The sample robots, under the player's own: always all five, so never scrolled. */
@@ -184,4 +156,32 @@ select.button {
   flex: 1;
   min-width: 0;
   font-weight: 600;
+}
+
+/* Only a window too narrow for the list has the button for it. */
+.showList {
+  composes: button from "./look/shapes.module.css";
+  display: none;
+}
+
+/* The list is then laid over the code, which keeps its room. */
+@media (max-width: 1199px) {
+  .showList {
+    display: block;
+  }
+
+  .panel {
+    position: absolute;
+    z-index: 20;
+    top: 46px;
+    left: 16px;
+    display: none;
+    width: 260px;
+    max-height: calc(100% - 62px);
+    --rim: var(--highlight);
+  }
+
+  .panel.open {
+    display: flex;
+  }
 }

@@ -1,0 +1,14 @@
+/* A bar in chunky segments: the gaps are cut out of the whole of it, so it can stop part of the way through one. */
+.bar {
+  --segment: calc(100% / var(--segments));
+  display: block;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(var(--segment) - 2px), transparent 0 var(--segment));
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--fill);
+}
