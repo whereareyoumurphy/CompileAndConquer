@@ -1,7 +1,7 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { defaultRuleset, divide, openField, pillars } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { robotAt, sceneAt } from "./scene.ts";
+import { sceneAt } from "./scene.ts";
 
 /** A robot that has not been hurt and has not fired. */
 const FRESH = { health: 100, gunAmmo: 100, missileAmmo: 8 };
@@ -512,46 +512,5 @@ describe("the trails in a scene", () => {
   it("are not drawn for a destroyed robot", () => {
     expect(sceneAt(fight, 11, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0, 1]);
     expect(sceneAt(fight, 12, { trails: true }).trails.map((trail) => trail.robot)).toEqual([0]);
-  });
-});
-
-describe("the robot at a point of a scene", () => {
-  // Alpha is at (110, 102) and Beta at (500, 500); a robot's radius is 20.
-  const scene = sceneAt(recording, 2);
-
-  it("is the robot whose circle the point is in, or just outside", () => {
-    expect(robotAt(scene, 110, 102)).toBe(0);
-    expect(robotAt(scene, 125, 110)).toBe(0);
-    expect(robotAt(scene, 500, 470)).toBe(1);
-    expect(robotAt(scene, 110, 142)).toBe(0);
-  });
-
-  it("is none when the point is well clear of every robot", () => {
-    expect(robotAt(scene, 300, 300)).toBeNull();
-    expect(robotAt(scene, 110, 150)).toBeNull();
-  });
-
-  it("is the nearer of two robots that are both close", () => {
-    const close = sceneAt(
-      {
-        ...recording,
-        frames: [
-          {
-            ...recording.frames[0]!,
-            robots: [
-              { ...recording.frames[0]!.robots[0]!, x: 100, y: 100 },
-              { ...recording.frames[0]!.robots[1]!, x: 150, y: 100 },
-            ],
-          },
-        ],
-      },
-      0,
-    );
-    expect(robotAt(close, 120, 100)).toBe(0);
-    expect(robotAt(close, 130, 100)).toBe(1);
-  });
-
-  it("can be a destroyed robot, so its log can still be read", () => {
-    expect(robotAt(sceneAt(fight, 15), 200, 30)).toBe(1);
   });
 });

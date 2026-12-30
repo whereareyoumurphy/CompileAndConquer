@@ -2,10 +2,11 @@ import type { LogEntry, Recording } from "@compile-and-conquer/engine";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resultHeadline, resultRows } from "./battleResult.ts";
 import styles from "./BattleScreen.module.css";
-import { createBattleView, ROBOT_COLOURS, type BattleView, type ViewOptions } from "./battleView.ts";
+import { createBattleView, type BattleView, type ViewOptions } from "./battleView.ts";
 import { commentary, destructions } from "./commentary.ts";
 import { download } from "./download.ts";
 import { entriesReached, entryText } from "./logView.ts";
+import { colourOf } from "./look/theme.ts";
 import { createPlayback, SPEEDS, TICKS_PER_SECOND } from "./playback.ts";
 import { readingsAt, type WeaponReadings } from "./readings.ts";
 import { logFileName, logText } from "./recordingFile.ts";
@@ -16,7 +17,6 @@ function clockText(time: number, lastTick: number): string {
   return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
 }
 
-const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
 const robotColour = (robot: number) => ({ "--robot": colourOf(robot) }) as React.CSSProperties;
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
   `${ammo} ammo, ${reloadTicks > 0 ? `reload ${reloadTicks}` : ammo > 0 ? "ready" : "empty"}`;
@@ -81,9 +81,11 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   const [speed, setSpeed] = useState(1);
   // The result is shown once playback has run to the end, or when asked for, and for as long as the end is what is showing.
   const [resultShown, setResultShown] = useState(false);
-  const [options, setOptions] = useState<ViewOptions>({ grid: true, trails: false, allScans: false });
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [options, setOptions] = useState<ViewOptions>({ grid: false, trails: false, allScans: false });
+  const arenaRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<BattleView | null>(null);
+  // Without 3D there is no picture, but the battle can still be followed by everything round it.
+  const [undrawable, setUndrawable] = useState(false);
   const clockRef = useRef<HTMLSpanElement>(null);
   const scrubRef = useRef<HTMLInputElement>(null);
 
@@ -104,9 +106,25 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
     showing.current = { log, feed, selected, options, onLogLine };
   });
 
+  // One view serves every recording: a browser is slow to set up drawing in 3D. This comes before the loop that draws with it.
   useEffect(() => {
-    const view = createBattleView(canvasRef.current!);
+    let view: BattleView;
+    try {
+      view = createBattleView(arenaRef.current!);
+    } catch (error) {
+      console.error("The battle cannot be drawn.", error);
+      // oxlint-disable-next-line react/set-state-in-effect
+      setUndrawable(true);
+      return;
+    }
     viewRef.current = view;
+    return () => {
+      viewRef.current = null;
+      view.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
     playback.setSpeed(speed);
     playback.play();
     // Put away before the new recording is painted, not a frame later when the loop first runs.
@@ -128,7 +146,10 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
       previous = now;
       if (ended) setResultShown(true);
       else if (playback.time < lastTick) setResultShown(false);
-      view.draw(recording, playback.time, { ...showing.current.options, selected: showing.current.selected });
+      viewRef.current?.draw(recording, playback.time, {
+        ...showing.current.options,
+        selected: showing.current.selected,
+      });
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
       markLog(playback.time);
@@ -239,14 +260,23 @@ export function BattlePlayer({ recording, children, resultChoices, onLogLine }: 
   return (
     <div className={styles.player}>
       <div className={styles.stage}>
-        <canvas
-          ref={canvasRef}
-          className={styles.canvas}
+        {/* A click on a robot chooses it. For the keyboard, the list of robots beside the arena does the same. */}
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+        <div
+          ref={arenaRef}
+          className={styles.arena}
           onClick={(event) => {
             const robot = viewRef.current?.robotAt(recording, playback.time, event.clientX, event.clientY) ?? null;
             if (robot !== null) setSelected(robot);
           }}
-        />
+        >
+          {undrawable && (
+            <p role="alert" className={styles.undrawable}>
+              This browser cannot draw in 3D, so the arena is not shown. Turning on hardware acceleration in its
+              settings may help. The commentary, readings, logs and result work as usual.
+            </p>
+          )}
+        </div>
         <section className={styles.commentary} aria-label="Commentary">
           <div className={styles.panelHead}>Commentary · the whole battle</div>
           {feedList}
