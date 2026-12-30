@@ -73,6 +73,8 @@ export default function ProgramEditor({
       fontSize: 13,
       lineHeight: 19,
       tabSize: 2,
+      // The number of an empty last line is as readable as the others: Monaco dims it on Linux alone.
+      renderFinalNewline: "on",
     });
     // Monaco measures the lettering once, which may be before it has arrived.
     void document.fonts
