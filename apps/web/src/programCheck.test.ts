@@ -214,6 +214,19 @@ describe("a program whose lines end without semicolons", () => {
       `interface Q {}\nlet a = (x: any) => log("bad")\nexport type { Q }\n(log("ok"))`,
       [[4, "ok"]],
     ],
+    [
+      "an assertion after a sure thing",
+      `let b = [3]! as number[]\n[0, 1].forEach((x) => log(x))`,
+      [
+        [2, 0],
+        [2, 1],
+      ],
+    ],
+    [
+      "an interface after a sure thing",
+      `const o: any = { a: 1 }\nlet b = o!\ninterface T {}\n[1].forEach((x) => log(x))`,
+      [[4, 1]],
+    ],
     ["an assertion in a class", `class A {\n  a = 1 as number\n  ["b"] = 2\n}\nlog(new A().a, new A().b)`, [[5, 1, 2]]],
   ])("does what it says, with %s", (_, program, expected) => {
     expect(logged(program)).toEqual(expected);
@@ -238,8 +251,15 @@ describe("a program whose lines end without semicolons", () => {
   });
 });
 
-describe("a program that exports a function as its default", () => {
-  it("can fight", () => {
-    expect(logged(`export default function f() {}\nlog(1)`)).toEqual([[2, 1]]);
+describe("a program that exports something", () => {
+  it.each([
+    ["a function, as its default", `export default function f() {}\nlog(1)`, [[2, 1]]],
+    ["a value, after other code", `let a: number = 1;\nexport const b = 2;\nlog(a, b);`, [[3, 1, 2]]],
+  ])("can fight, and does: %s", (_, program, expected) => {
+    expect(logged(program)).toEqual(expected);
+  });
+
+  it("has its mistakes noted with their line", () => {
+    expect(logged(`let a: any;\nexport const b = 2;\na.x;`)).toEqual([expect.stringContaining("TypeError")]);
   });
 });

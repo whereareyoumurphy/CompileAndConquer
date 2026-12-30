@@ -130,6 +130,7 @@ const COULD_GO_ON: ReadonlySet<TokenType> = new Set([
   TokenType.braceR,
   TokenType.preIncDec,
   TokenType.postIncDec,
+  TokenType.nonNullAssertion,
   TokenType._this,
   TokenType._super,
   TokenType._null,
@@ -137,12 +138,11 @@ const COULD_GO_ON: ReadonlySet<TokenType> = new Set([
   TokenType._false,
 ]);
 
-/** Whether these types belong to what goes on after them, as in `f<number>(1)`, `f!(1)` and `<any>(1)`. */
+/** Whether these types belong to what goes on after them, as in `f<number>(1)` and `<any>(1)`. */
 function belongToNext(types: readonly Token[]): boolean {
-  const rest = types[0]!.type === TokenType.nonNullAssertion ? types.slice(1) : types;
   let depth = 0;
   // Nothing but pairs of angle brackets and what is in them.
-  return rest.every(({ type }) => {
+  return types.every(({ type }) => {
     if (type === TokenType.lessThan) depth++;
     if (type === TokenType.greaterThan) depth--;
     return depth > 0 || type === TokenType.greaterThan;
