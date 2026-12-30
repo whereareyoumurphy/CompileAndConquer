@@ -535,14 +535,17 @@ select.button {
   background: #2b2610;
 }
 
+/* The tick is a button, but looks and copies like the text beside it, and stays level with its first line. */
 .entryTick {
   flex: none;
+  align-self: flex-start;
   width: 44px;
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
   text-align: left;
+  user-select: text;
   cursor: pointer;
   color: #6b7a8d;
 }
