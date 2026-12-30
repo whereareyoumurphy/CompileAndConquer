@@ -516,6 +516,13 @@ describe("a deeply nested program", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("is told the line where Sucrase can no longer read it, after nesting that is slow to read", () => {
+    const slow = `x = ${within("<any>(", "1", ")")(12)};\n`;
+    const logs = "log(1);\n".repeat(400);
+    const { line, message } = check(`${slow}${logs}${within("[", "1", "]")(20_000)};\n${logs}`).refusal!;
+    expect({ line, message }).toEqual({ line: 402, message: nestedTooDeeply });
+  });
+
   it("is allowed no more nesting for being long", () => {
     const nested = within("(a = ", "1", ") => 1");
     for (const before of ["", `//${" ".repeat(1_000_000)}\n`]) {

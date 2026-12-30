@@ -20,7 +20,7 @@ index 359e1b4527c673d417c277c52d254121a58a1ddf..882278bf8deacfdccf3ea1a25cc4163b
      this.noAnonFunctionType = snapshot.noAnonFunctionType;
      this.inDisallowConditionalTypesContext = snapshot.inDisallowConditionalTypesContext;
 diff --git a/dist/parser/traverser/base.js b/dist/parser/traverser/base.js
-index 85c9c17690032203e0b68a664694533d8d1a12db..733c2433811633f92cedcd3370b7d948dc95d671 100644
+index 85c9c17690032203e0b68a664694533d8d1a12db..91c79da46421853cdcb7e98f5db6b1e7cd52a1cd 100644
 --- a/dist/parser/traverser/base.js
 +++ b/dist/parser/traverser/base.js
 @@ -45,6 +45,33 @@ var _charcodes = require('../util/charcodes');
@@ -40,7 +40,7 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..733c2433811633f92cedcd3370b7d948
 +
 + function countReread(state, from) {
 +  // Only nesting makes it go back to one place more than a few times, so the first 8 are free:
-+  // a long list never runs out.
++  // a long list of numbers or shifts never runs out.
 +  const times = (returns.get(from) || 0) + 1;
 +  returns.set(from, times);
 +  if (times <= 8) return;

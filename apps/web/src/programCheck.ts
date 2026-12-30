@@ -106,8 +106,9 @@ const isOverflow = (error: unknown) =>
 
 /**
  * How many characters Sucrase may read again in one check, however often the check has it read the
- * program. Default values inside each other take it twice as long for each level. This is enough
- * for 15 of them, and takes a desktop computer a fraction of a second.
+ * program. Only the search for where a program overflows Sucrase has it anew for each part it reads.
+ * Default values inside each other take it twice as long for each level. This is enough for 15 of
+ * them, and takes a desktop computer a fraction of a second.
  */
 const MOST_REREAD = 3_000_000;
 
@@ -122,6 +123,8 @@ function refuseOverflow(program: string): Refusal {
   let tooDeep = lines.length;
   while (tooDeep - readable > 1) {
     const middle = Math.floor((readable + tooDeep) / 2);
+    // Without this, one part too many read again would pass for one that can be read.
+    allowRereads(MOST_REREAD);
     if (isOverflow(parseError(lines.slice(0, middle).join("\n")))) tooDeep = middle;
     else readable = middle;
   }
