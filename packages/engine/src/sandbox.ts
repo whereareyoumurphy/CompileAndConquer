@@ -459,9 +459,24 @@ export function startProgram(
       else log.note(0, "setup-failed", `Setup failed with ${message}. ${IDLE}`, line);
       retire();
     } else {
+      // A module that awaits outside any function gives a promise. Nothing carries it on, so it never
+      // finishes, and an error or an overrun in it is not reported either. What a script comes to may
+      // be a promise of the program's own, which says nothing of its setup.
+      const unfinished =
+        reading !== null &&
+        "as" in reading &&
+        reading.as === "module" &&
+        ctx.getPromiseState(setup.value).type === "pending";
       setup.value.dispose();
       if (overMemoryCap()) {
         noteMemoryCap();
+        retire();
+      } else if (unfinished) {
+        const why =
+          used > allowance
+            ? `Setup used up its budget of ${rules.setupBudget} units.`
+            : "Setup did not finish, because the program uses `await` outside any function.";
+        log.note(0, "setup-failed", `${why} ${IDLE}`);
         retire();
       } else phase = "tick";
     }

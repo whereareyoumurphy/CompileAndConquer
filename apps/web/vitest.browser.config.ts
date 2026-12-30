@@ -28,6 +28,7 @@ export default defineConfig({
       "react/jsx-runtime",
       "sucrase/dist/index.js",
       "sucrase/dist/parser/index.js",
+      "sucrase/dist/parser/tokenizer/index.js",
       "sucrase/dist/parser/tokenizer/keywords.js",
       "sucrase/dist/parser/tokenizer/types.js",
       "three",

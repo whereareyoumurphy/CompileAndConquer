@@ -1,6 +1,7 @@
 import { findSyntaxError, type ConvertedProgram, type Sandbox } from "@compile-and-conquer/engine";
 import { transform } from "sucrase/dist/index.js";
 import { parse } from "sucrase/dist/parser/index.js";
+import { IdentifierRole } from "sucrase/dist/parser/tokenizer/index.js";
 import { ContextualKeyword } from "sucrase/dist/parser/tokenizer/keywords.js";
 import { TokenType } from "sucrase/dist/parser/tokenizer/types.js";
 
@@ -245,6 +246,55 @@ function convertProgram(program: string): Verdict {
   }
 }
 
+/** What a program is told when it would have to wait before it is set up. */
+const AWAIT_OUTSIDE =
+  "A program cannot use `await` outside a function. Nothing would carry it on, so its robot would sit idle.";
+
+/** What comes before `await` when it is only a name: `a.await`, `a?.await`, `#await`, `break await`. */
+const BEFORE_NAME: ReadonlySet<TokenType> = new Set([
+  TokenType.dot,
+  TokenType.questionDot,
+  TokenType.hash,
+  TokenType._break,
+  TokenType._continue,
+]);
+
+/** The roles of a word that gives something its name, after which the word stands for that. */
+const DECLARES: ReadonlySet<IdentifierRole> = new Set([
+  IdentifierRole.TopLevelDeclaration,
+  IdentifierRole.FunctionScopedDeclaration,
+  IdentifierRole.BlockScopedDeclaration,
+  IdentifierRole.ObjectShorthandTopLevelDeclaration,
+  IdentifierRole.ObjectShorthandFunctionScopedDeclaration,
+  IdentifierRole.ObjectShorthandBlockScopedDeclaration,
+]);
+
+/**
+ * The line of the first `await` outside any function, or null for none. It is looked for in
+ * the converted program, where no types are left to have the word in them.
+ */
+function awaitOutside(javascript: string): number | null {
+  if (!javascript.includes("await")) return null;
+  const { tokens, scopes } = parse(javascript, false, false, false);
+  const awaits = [...tokens.entries()].filter(
+    ([, { type, contextualKeyword }]) => type === TokenType.name && contextualKeyword === ContextualKeyword._await,
+  );
+  // The last scope is the program as a whole.
+  const functions = scopes.slice(0, -1).filter(({ isFunctionScope }) => isFunctionScope);
+  const inFunction = (at: number) =>
+    functions.some(({ startTokenIndex, endTokenIndex }) => startTokenIndex <= at && at < endTokenIndex);
+  const outsiders = awaits.filter(([at]) => !inFunction(at));
+  // A program may have something of its own called `await`. The sandbox then takes the word for its name.
+  if (outsiders.some(([, { identifierRole }]) => identifierRole != null && DECLARES.has(identifierRole))) return null;
+  const outside = outsiders.find(([at, { identifierRole }]) => {
+    // Sucrase gives a role to most names, and none to an `await` that waits.
+    if (identifierRole != null) return false;
+    const before = tokens[at - 1];
+    return !before || (!BEFORE_NAME.has(before.type) && before.contextualKeyword !== ContextualKeyword._as);
+  });
+  return outside ? lineAt(javascript, outside[1].start) : null;
+}
+
 /** The line of the first import, or null for none. There is nothing a program could import. */
 function firstImport(javascript: string): number | null {
   const tokens = tokensOf(javascript);
@@ -262,7 +312,11 @@ function firstImport(javascript: string): number | null {
  */
 export function checkProgram(sandbox: Sandbox, program: string): Verdict {
   const verdict = convertProgram(program);
-  const unreadable = verdict.converted && findSyntaxError(sandbox, verdict.converted.javascript);
+  if (!verdict.converted) return verdict;
+  // The sandbox would let some of these through, and say of the others only that it expected something else.
+  const waits = awaitOutside(verdict.converted.javascript);
+  if (waits !== null) return { converted: null, refusal: { message: AWAIT_OUTSIDE, line: waits } };
+  const unreadable = findSyntaxError(sandbox, verdict.converted.javascript);
   if (!unreadable) return verdict;
   // The sandbox gives no line for something that could not be imported.
   const line = unreadable.line ?? firstImport(verdict.converted.javascript);
