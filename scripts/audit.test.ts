@@ -26,13 +26,23 @@ describe("judging what the audit reports", () => {
     expect(judgeAudit(NOTHING, [], "2026-12-30").failures).toEqual([]);
   });
 
-  it.each(["high", "critical"])("fails on a %s vulnerability, saying what it is and how it comes in", (severity) => {
-    const { failures } = judgeAudit(reportOf(severity), [], "2026-12-30");
-    expect(failures).toHaveLength(1);
-    for (const told of [severity, "leftpad", "Pads on the right", "GHSA-aaaa-bbbb-cccc", "apps__web>editor>leftpad"]) {
-      expect(failures[0]).toContain(told);
-    }
-  });
+  // pnpm says "unknown" of a severity it could not make out, which may be the worst there is.
+  it.each(["high", "critical", "unknown"])(
+    "fails on a %s vulnerability, saying what it is and how it comes in",
+    (severity) => {
+      const { failures } = judgeAudit(reportOf(severity), [], "2026-12-30");
+      expect(failures).toHaveLength(1);
+      for (const told of [
+        severity,
+        "leftpad",
+        "Pads on the right",
+        "GHSA-aaaa-bbbb-cccc",
+        "apps__web>editor>leftpad",
+      ]) {
+        expect(failures[0]).toContain(told);
+      }
+    },
+  );
 
   it.each(["moderate", "low", "info"])("notes a %s vulnerability without failing", (severity) => {
     const { failures, notes } = judgeAudit(reportOf(severity), [], "2026-12-30");
@@ -96,6 +106,8 @@ describe("pnpm's own list of vulnerabilities to ignore", () => {
   it("is found in the workspace's settings, since it holds neither reasons nor dates", () => {
     const settings = "packages:\n  - apps/*\naudit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n";
     expect(ignoredByPnpm(settings)).toEqual(["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"]);
+    // pnpm takes the names in either case.
+    expect(ignoredByPnpm("audit:\n  ignore: [ghsa-aaaa-bbbb-cccc]\n")).toEqual(["ghsa-aaaa-bbbb-cccc"]);
     expect(ignoredByPnpm("packages:\n  - apps/*\n")).toEqual([]);
   });
 });

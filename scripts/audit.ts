@@ -24,7 +24,8 @@ interface Exception {
   expires: string;
 }
 
-const BLOCKING = ["high", "critical"];
+/** The severities that do not block. Any other does, so that one nobody has heard of is not let through. */
+const HARMLESS = ["info", "low", "moderate"];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -49,8 +50,8 @@ const described = ({ severity, module_name, title, url, findings }: Advisory) =>
   `${severity}: ${module_name}. ${title}\n  comes in by ${findings.flatMap(({ paths }) => paths).join(", ")}\n  ${url}`;
 
 /**
- * Judges what `pnpm audit --json` reported. A high or critical vulnerability is a failure
- * unless it is excepted. So is an exception that is out of date or lacks something, and an
+ * Judges what `pnpm audit --json` reported. A vulnerability that is high, critical
+ * or of unknown severity is a failure unless it is excepted. So is an exception that is out of date or lacks something, and an
  * audit that could not be made: none of them may pass for a clean one. `today` is written as 2026-12-30.
  */
 export function judgeAudit(report: unknown, exceptions: readonly unknown[], today: string): Verdict {
@@ -85,8 +86,8 @@ export function judgeAudit(report: unknown, exceptions: readonly unknown[], toda
     const exception = excepted.get(advisory.github_advisory_id);
     if (exception) {
       notes.push(`Excepted until ${exception.expires}: ${described(advisory)}\n  ${exception.reason}`);
-    } else if (BLOCKING.includes(advisory.severity)) failures.push(described(advisory));
-    else notes.push(described(advisory));
+    } else if (HARMLESS.includes(advisory.severity)) notes.push(described(advisory));
+    else failures.push(described(advisory));
   }
   const reported = new Set(advisories.map((advisory) => advisory.github_advisory_id));
   for (const advisory of excepted.keys()) {
@@ -99,4 +100,4 @@ export function judgeAudit(report: unknown, exceptions: readonly unknown[], toda
  * The vulnerabilities that pnpm's settings, the text of pnpm-workspace.yaml, tell it to leave
  * out of its report. `pnpm audit --ignore` and `--ignore-unfixable` write them there.
  */
-export const ignoredByPnpm = (settings: string): string[] => settings.match(/GHSA(?:-\w{4}){3}/g) ?? [];
+export const ignoredByPnpm = (settings: string): string[] => settings.match(/GHSA(?:-\w{4}){3}/gi) ?? [];

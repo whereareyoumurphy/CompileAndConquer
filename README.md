@@ -97,7 +97,7 @@ They are defined in [.github/workflows/checks.yml](.github/workflows/checks.yml)
 
 ### When the Dependencies check fails
 
-It fails on a high or critical vulnerability in any package the project uses. A new one can be made public at any time, so it can fail on a change that did not touch the packages. Update the package if a fixed version is out: `pnpm why -r <package>` says what brings it in.
+It fails on a high or critical vulnerability, or one whose severity is unknown, in any package the project uses. A new one can be made public at any time, so it can fail on a change that did not touch the packages. Update the package if a fixed version is out: `pnpm why -r <package>` says what brings it in.
 
 If there is no fix to be had and it does no harm here, except it in [scripts/auditExceptions.json](scripts/auditExceptions.json), with GitHub's name for the vulnerability, the reason it does no harm, and the last day the exception holds. After that day the check fails until the package is updated or someone has looked at the reason again. Do not use `pnpm audit --ignore`, which has no reasons or dates: the check fails if it finds anything ignored that way.
 

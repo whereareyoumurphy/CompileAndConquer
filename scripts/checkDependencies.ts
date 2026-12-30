@@ -7,13 +7,19 @@ import { ignoredByPnpm, judgeAudit } from "./audit.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-// Through a shell, since on Windows pnpm is a script and not a program.
-const { stdout } = spawnSync("pnpm audit --json", { shell: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+// Through a shell, since on Windows pnpm is a script and not a program. The level is given so
+// that a setting cannot raise it, which would leave vulnerabilities out of the report.
+const { stdout, stderr } = spawnSync("pnpm audit --json --audit-level info", {
+  shell: true,
+  cwd: new URL("..", import.meta.url),
+  encoding: "utf8",
+  maxBuffer: 64 * 1024 * 1024,
+});
 let report: unknown;
 try {
   report = JSON.parse(stdout);
 } catch {
-  report = stdout;
+  report = { error: { message: stderr || stdout || "pnpm said nothing." } };
 }
 
 const today = new Date().toISOString().slice(0, 10);
