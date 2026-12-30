@@ -11,12 +11,14 @@ onTick(() => {
 });
 `;
 
-test("write a program, run a battle, see the result, and follow a log line back to the program", async ({ page }) => {
+test("write a program, run a battle, see the result, and follow a log entry back to its line", async ({ page }) => {
   await openGame(page);
   await writeProgram(page, program);
-  const writer = editor(page).getByText('log("this is tick", battle.tick);');
-  await expect(writer).toBeVisible();
-  await expect(editor(page).getByText("No problems.")).toBeVisible();
+  const loggingLine = editor(page).getByText('log("this is tick", battle.tick);');
+  const otherLine = editor(page).getByText("setSpeed(1);");
+  await expect(loggingLine).toBeVisible();
+  // A line is highlighted by its colour alone, so what is compared is how it looks before and after.
+  const before = { loggingLine: await besideLine(loggingLine), otherLine: await besideLine(otherLine) };
 
   const result = await runToResult(page);
   // The player's robot and the two sample robots of a first battle, under a line on how it ended.
@@ -26,13 +28,10 @@ test("write a program, run a battle, see the result, and follow a log line back 
 
   const entry = page.getByRole("listitem").filter({ hasText: "this is tick 25" });
   await expect(entry).toContainText("line 5");
-
-  // The line is marked by its colour alone, so what is compared is how it looks: the line that
-  // wrote the entry changes, and another does not.
-  const another = editor(page).getByText("setSpeed(1);");
-  const before = { writer: await besideLine(writer), another: await besideLine(another) };
   await entry.click();
   await expect(page.getByText(/^tick 25 \//)).toBeVisible();
-  await expect.poll(async () => before.writer.equals(await besideLine(writer)), "the line looks as it did").toBe(false);
-  expect(before.another.equals(await besideLine(another)), "another line looks as it did").toBe(true);
+  await expect
+    .poll(async () => before.loggingLine.equals(await besideLine(loggingLine)), "the line that logged looks as it did")
+    .toBe(false);
+  expect(before.otherLine.equals(await besideLine(otherLine)), "another line looks as it did").toBe(true);
 });

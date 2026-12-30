@@ -20,7 +20,10 @@ export async function writeProgram(page: Page, program: string) {
 
 /** A picture of the empty space just after a line of the program, which shows whether the line is highlighted. */
 export async function besideLine(line: Locator) {
-  const { x, y, width, height } = (await line.boundingBox())!;
+  // The editor draws a line afresh when its colours arrive, so one just found may be gone before it is measured.
+  let box: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  await expect.poll(async () => (box = await line.boundingBox()), "where the line is").not.toBeNull();
+  const { x, y, width, height } = box!;
   return line.page().screenshot({ clip: { x: x + width + 20, y: y + 4, width: 40, height: height - 8 } });
 }
 

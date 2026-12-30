@@ -6,7 +6,8 @@ test("save a recording and open it again", async ({ page }, testInfo) => {
   const result = await runToResult(page);
   const headline = await result.getByRole("heading").innerText();
   const table = await result.getByRole("table").innerText();
-  const seed = (await page.getByText(/seed \d+$/).innerText()).match(/seed \d+$/)![0];
+  const seedText = /seed \d+$/;
+  const seed = (await page.getByText(seedText).innerText()).match(seedText)![0];
 
   const downloading = page.waitForEvent("download");
   await result.getByRole("button", { name: "Download recording" }).click();
