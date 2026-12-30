@@ -1,9 +1,33 @@
-* {
-  box-sizing: border-box;
-}
+/* From weakest to strongest. The styles of each part of the screen are in no layer, and so are stronger than both. */
+@layer page, shapes;
 
-html,
-body {
-  margin: 0;
-  height: 100%;
+@layer page {
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+  }
+
+  :root {
+    color-scheme: dark;
+    scrollbar-color: var(--edge) transparent;
+    accent-color: var(--highlight);
+  }
+
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+  }
+
+  body {
+    background: var(--page);
+    color: var(--text);
+    font: 500 13px/1.35 var(--font);
+  }
+
+  /* What the keyboard has reached. Inside its element, where no cut corner or scrolling list can hide it. */
+  :focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: -2px;
+  }
 }

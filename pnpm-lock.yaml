@@ -203,6 +203,9 @@ importers:
       '@fontsource/chakra-petch':
         specifier: 6.0.1
         version: 6.0.1
+      '@fontsource/jetbrains-mono':
+        specifier: 6.0.1
+        version: 6.0.1
       '@jitl/quickjs-wasmfile-release-sync':
         specifier: 0.32.0
         version: 0.32.0
@@ -319,6 +322,9 @@ packages:
 
   '@fontsource/chakra-petch@6.0.1':
     resolution: {integrity: sha512-d4Krnj4F4/M61a5+GzKh6HjOEmWXk0nsSBTrbv11YaT7YQ3PDy3wqcwTdieuebUcJ5FabipGKSmAvrrhahh1zw==}
+
+  '@fontsource/jetbrains-mono@6.0.1':
+    resolution: {integrity: sha512-MDLianKJH5ftjBiobI6ZkzSiAbdjudgtSSw2EcNQcktx0mAYdhfcVa1fQIE91Fd0Ii9BU7kYCO1LlPbAZr6PKQ==}
 
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
@@ -1375,6 +1381,8 @@ snapshots:
   '@dimforge/rapier3d-compat@0.21.0': {}
 
   '@fontsource/chakra-petch@6.0.1': {}
+
+  '@fontsource/jetbrains-mono@6.0.1': {}
 
   '@jitl/quickjs-ffi-types@0.32.0': {}
 

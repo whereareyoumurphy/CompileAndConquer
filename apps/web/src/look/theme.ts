@@ -1,22 +1,85 @@
+import "@fontsource/chakra-petch/latin-500.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
 
-// How a battle looks: its colours, its lettering and its sizes. The models are beside it in
-// art.ts, and what fills a glow or a streak in paint.ts. Nothing here knows a rule or reads a recording.
+// How the game looks: its colours, its lettering and a battle's sizes. The models are beside it in art.ts, what
+// fills a glow or a streak in paint.ts, the code editor's colours in editorTheme.ts, and the shapes of panels and
+// buttons in shapes.module.css. Nothing here knows a rule or reads a recording.
 
 /** The robots' colours, in the order robots are entered in. Chosen to stay apart for the most common kinds of colour blindness. */
 const ROBOT_COLOURS = ["#5ad7ff", "#ff4fa0", "#fff06a", "#168a45", "#b388ff", "#ff9f1c", "#3d5afe", "#ffffff"];
 
 export const colourOf = (robot: number) => ROBOT_COLOURS[robot % ROBOT_COLOURS.length]!;
 
-/** The lettering on the battle. It comes with the game, under the SIL Open Font Licence: see public/licences. */
-export const FONT = '"Chakra Petch", sans-serif';
+/** How light a colour is to the eye, from 0 to 1, as the WCAG measures it. */
+const lightness = (colour: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const part = parseInt(colour.slice(i, i + 2), 16) / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
 
+/** The colour for lettering on a robot's colour: dark or light, whichever stands out more from it. */
+export const letteringOn = (robot: number) => {
+  const [dark, back, light] = [COLOURS.ink, colourOf(robot), COLOURS.text].map((colour) => lightness(colour) + 0.05);
+  return back! / dark! > light! / back! ? COLOURS.ink : COLOURS.text;
+};
+
+/**
+ * The lettering of everything but code and logs, and that of code and logs. Both come with the game, under the SIL
+ * Open Font Licence: see public/licences.
+ */
+export const FONT = '"Chakra Petch", sans-serif';
+export const CODE_FONT = '"JetBrains Mono", Consolas, monospace';
+
+/**
+ * The colours of everything round the battle: the panels, buttons and words. The styles know each as a variable, so
+ * `panel` is `--panel` and `dangerText` is `--danger-text`. `text` and `dim` can be read on any of the
+ * backgrounds, and `faint` on all but `chosen` and `line`.
+ */
+export const INTERFACE = {
+  /** Behind the panels, and inside what is typed in. */
+  page: "#0a0f17",
+  panel: "#0f1723",
+  /** The strip along the top of a panel. */
+  head: "#131d2b",
+  /** A button, and a row the mouse is over. */
+  raised: "#172232",
+  /** What is chosen of a list, and the latest entry of a log. */
+  chosen: "#1d3347",
+  line: "#24364a",
+  /** The edge of what can be pressed or typed in. */
+  edge: "#35506b",
+  text: "#dbe7f2",
+  dim: "#93a9bf",
+  /** What is not reached yet. */
+  faint: "#7b8fa5",
+  /** What is pressed, chosen or to be pressed next, and dark lettering to go on it. */
+  highlight: "#b9e6ff",
+  ink: "#07101a",
+  /** The one thing there to be pressed, with the mouse over it. */
+  highlightHover: "#e4f6ff",
+  /** Laid over the line of a program that is highlighted. */
+  highlightFill: "#b9e6ff26",
+  /** The empty part of a bar. */
+  track: "#ffffff24",
+  warning: "#ffc53d",
+  /** Red is only ever for danger and errors. */
+  danger: "#ff5a4d",
+  dangerText: "#ff9a92",
+  dangerFill: "#2a1518",
+  dangerButton: "#8e1f1a",
+  dangerHover: "#a82822",
+};
+
+/** The colours of the battle itself. */
 export const COLOURS = {
   /** Around the arena. */
   page: "#0a0f17",
-  /** The outline round every solid thing, and the dark of a name tag. */
-  ink: "#060a11",
+  /** The outline round every solid thing, and dark lettering on a robot's colour. */
+  ink: "#03060b",
   floor: "#1a2433",
   /** The floor's plates: every other one is a shade lighter. */
   floorPlate: "#1d2838",
@@ -64,6 +127,10 @@ export const COLOURS = {
   gunDamage: "#ffffff",
   missileDamage: "#ffc53d",
 };
+
+/** The colour of a bar of health, by the fraction of it left. */
+export const healthColour = (left: number) =>
+  left > 0.6 ? COLOURS.healthy : left > 0.3 ? COLOURS.hurt : COLOURS.critical;
 
 /**
  * Smoke by what gave it off: its colour, how strongly it covers what is behind it at first, how high up it starts and

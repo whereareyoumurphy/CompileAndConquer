@@ -3,6 +3,7 @@ import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import TypeScriptWorker from "monaco-editor/language/typescript/ts.worker.js?worker";
 import { fetchSandbox } from "./fetchSandbox.ts";
+import { editorTheme } from "./look/editorTheme.ts";
 import { programProblems, type Problem } from "./problems.ts";
 import robotApi from "./robotApi.d.ts?raw";
 import { sourceLines } from "./sourceLines.ts";
@@ -49,6 +50,10 @@ typescriptDefaults.setDiagnosticsOptions({
   noSyntaxValidation: true,
   noSuggestionDiagnostics: true,
 });
+
+/** The name Monaco knows the game's own colours by. */
+export const THEME = "compile-and-conquer";
+monaco.editor.defineTheme(THEME, editorTheme);
 
 export { monaco };
 

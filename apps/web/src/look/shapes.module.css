@@ -1,0 +1,145 @@
+/* The shapes the game is built of, with two opposite corners cut off. */
+
+/* In a layer, so that what is built of a shape can change any of it, whichever of the two styles comes first in the bundle. */
+@layer shapes {
+  /* The line along each cut is laid over the corner it belongs to: a corner's own diagonal is 0.7071 of the cut long. */
+  .panel,
+  .button {
+    --cuts:
+      linear-gradient(225deg, var(--rim) calc(var(--cut) * 0.7071 + 1px), transparent 0),
+      linear-gradient(45deg, var(--rim) calc(var(--cut) * 0.7071 + 1px), transparent 0);
+    border: 1px solid var(--rim);
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--cut)) 0,
+      100% var(--cut),
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut))
+    );
+  }
+
+  .panel {
+    --cut: 12px;
+    --rim: var(--line);
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+  }
+
+  /* Over whatever fills the panel to its corners. */
+  .panel::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: 10;
+    background: var(--cuts);
+    pointer-events: none;
+  }
+
+  /*
+   * A panel that something may open out of, such as the code editor's menu, cannot be cut to shape. Its corners are
+   * painted over in the colour of the page instead, so it can only lie on the page itself.
+   */
+  .openPanel {
+    composes: panel;
+    --cuts:
+      linear-gradient(
+        225deg,
+        var(--page) calc(var(--cut) * 0.7071),
+        var(--rim) 0 calc(var(--cut) * 0.7071 + 1px),
+        transparent 0
+      ),
+      linear-gradient(
+        45deg,
+        var(--page) calc(var(--cut) * 0.7071),
+        var(--rim) 0 calc(var(--cut) * 0.7071 + 1px),
+        transparent 0
+      );
+    clip-path: none;
+  }
+
+  .button {
+    --cut: 6px;
+    --rim: var(--edge);
+    --fill: var(--raised);
+    flex: none;
+    height: 28px;
+    padding: 0 10px;
+    background: var(--cuts) border-box var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .button:hover:not(:disabled) {
+    --fill: var(--line);
+  }
+
+  .button[aria-pressed="true"],
+  .button[aria-pressed="true"]:hover,
+  .main,
+  .main:hover:not(:disabled) {
+    --fill: var(--highlight);
+    --rim: var(--highlight);
+    color: var(--ink);
+  }
+
+  /* The one thing on a screen that is there to be pressed. */
+  .main {
+    composes: button;
+    height: 32px;
+    padding: 0 18px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .main:hover:not(:disabled) {
+    --fill: var(--highlight-hover);
+  }
+
+  .button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* The mark of being reached by keyboard is as light as what is pressed, so there it is dark. */
+  .button[aria-pressed="true"]:focus-visible,
+  .main:focus-visible {
+    outline-color: var(--ink);
+    outline-offset: -4px;
+  }
+
+  /* Typed in, or a value shown in a box. */
+  .field {
+    height: 28px;
+    min-width: 0;
+    padding: 0 8px;
+    border: 1px solid var(--edge);
+    background: var(--page);
+    color: var(--text);
+    font: inherit;
+  }
+
+  .field::placeholder {
+    color: var(--dim);
+  }
+
+  /* A robot's number on its colour, as on its name tag in the arena. */
+  .badge {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    background: var(--robot);
+    color: var(--on-robot);
+    font-size: 12px;
+    font-weight: 700;
+  }
+}

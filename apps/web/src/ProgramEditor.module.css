@@ -8,7 +8,12 @@
 
 /* The line of the program that wrote the log entry last clicked. */
 .highlighted {
-  background: #4a3f12;
+  background: var(--highlight-fill);
+}
+
+/* And a bar beside it, between the line's number and its text. */
+.highlightedEdge {
+  background: linear-gradient(90deg, var(--highlight) 3px, transparent 0);
 }
 
 .code {
@@ -17,23 +22,35 @@
 }
 
 .problemsHead {
-  padding: 6px 12px;
-  border-top: 1px solid #263041;
-  border-bottom: 1px solid #263041;
-  background: #151b24;
-  color: #8b98a8;
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  color: var(--dim);
+}
+
+.problemsHead h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .noProblems {
-  height: 120px;
+  height: 96px;
   margin: 0;
-  padding: 8px 12px;
-  color: #8b98a8;
+  padding: 8px 14px;
+  color: var(--dim);
 }
 
 .problems {
   flex: none;
-  height: 120px;
+  height: 96px;
   overflow-y: auto;
   margin: 0;
   padding: 0;
@@ -45,21 +62,19 @@
   display: flex;
   gap: 8px;
   width: 100%;
-  padding: 3px 12px;
+  padding: 3px 14px;
   border: 0;
   background: transparent;
   color: inherit;
-  font:
-    12px ui-monospace,
-    Consolas,
-    monospace;
+  font: 12px var(--code-font);
+  font-variant-ligatures: none;
   text-align: left;
   cursor: pointer;
 }
 
 .syntax:hover,
 .type:hover {
-  background: #1a2230;
+  background: var(--raised);
 }
 
 .kind {
@@ -68,11 +83,11 @@
 }
 
 .syntax .kind {
-  color: #ff8b8b;
+  color: var(--danger-text);
 }
 
 .type .kind {
-  color: #ffb454;
+  color: var(--warning);
 }
 
 .message {
@@ -83,5 +98,5 @@
 
 .line {
   flex: none;
-  color: #6b7a8d;
+  color: var(--dim);
 }

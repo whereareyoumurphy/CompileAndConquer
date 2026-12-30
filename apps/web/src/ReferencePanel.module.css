@@ -4,7 +4,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #0f141b;
 }
 
 .bar {
@@ -13,20 +12,14 @@
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  border-bottom: 1px solid #263041;
-  background: #151b24;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
 }
 
 .search {
+  composes: field from "./look/shapes.module.css";
   flex: 1;
   min-width: 80px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid #3a4352;
-  border-radius: 6px;
-  background: #0d1117;
-  color: inherit;
-  font: inherit;
 }
 
 .body {
@@ -45,7 +38,7 @@
 .body h2 {
   margin: 22px 0 6px;
   padding-top: 6px;
-  border-top: 1px solid #263041;
+  border-top: 1px solid var(--line);
   font-size: 15px;
 }
 
@@ -55,12 +48,9 @@
 
 .body code {
   padding: 1px 4px;
-  border-radius: 4px;
-  background: #1d2433;
-  font:
-    12px ui-monospace,
-    Consolas,
-    monospace;
+  background: var(--raised);
+  font: 12px var(--code-font);
+  font-variant-ligatures: none;
 }
 
 .contents {
@@ -71,7 +61,7 @@
 }
 
 .contents a {
-  color: #4cc9f0;
+  color: var(--highlight);
   text-decoration: none;
 }
 
@@ -83,13 +73,10 @@
   overflow-x: auto;
   margin: 6px 0;
   padding: 10px 12px;
-  border: 1px solid #263041;
-  border-radius: 6px;
-  background: #0a0e13;
-  font:
-    12px/1.5 ui-monospace,
-    Consolas,
-    monospace;
+  border: 1px solid var(--line);
+  background: var(--page);
+  font: 12px/1.5 var(--code-font);
+  font-variant-ligatures: none;
 }
 
 .numbers,
@@ -102,13 +89,13 @@
 .numbers td,
 .members td {
   padding: 3px 14px 3px 0;
-  border-bottom: 1px solid #1d2433;
+  border-bottom: 1px solid var(--raised);
   text-align: left;
   vertical-align: baseline;
 }
 
 .numbers th {
-  color: #b9c4d2;
+  color: var(--text);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -118,10 +105,8 @@
 }
 
 .members td.value {
-  font:
-    12px ui-monospace,
-    Consolas,
-    monospace;
+  font: 12px var(--code-font);
+  font-variant-ligatures: none;
   text-align: right;
   white-space: nowrap;
 }
@@ -144,8 +129,8 @@
 .body .signature {
   display: block;
   padding: 4px 8px;
-  border-left: 3px solid #4cc9f0;
+  border-left: 3px solid var(--highlight);
   overflow-wrap: anywhere;
-  color: #e6edf3;
+  color: var(--text);
   font-size: 13px;
 }

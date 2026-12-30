@@ -20,14 +20,7 @@ interface Props {
 /** The choices of what to see, all in sight at once. */
 export function ViewBar({ view, onChange }: Props) {
   const button = (label: string, pressed: boolean, choose: () => void, title: string) => (
-    <button
-      key={label}
-      type="button"
-      className={`${styles.button} ${pressed ? styles.pressed : ""}`}
-      aria-pressed={pressed}
-      title={title}
-      onClick={choose}
-    >
+    <button key={label} type="button" className={styles.button} aria-pressed={pressed} title={title} onClick={choose}>
       {label}
     </button>
   );

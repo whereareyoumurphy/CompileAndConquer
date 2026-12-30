@@ -4,12 +4,8 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #0d1117;
-  color: #dbe2ea;
-  font:
-    13px system-ui,
-    "Segoe UI",
-    sans-serif;
+  gap: 8px;
+  padding: 8px;
 }
 
 .top {
@@ -18,16 +14,15 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  min-height: 46px;
-  padding: 6px 10px;
-  border-bottom: 1px solid #263041;
-  background: #151b24;
+  min-height: 32px;
 }
 
 .title {
   flex: 1;
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* Many messages scroll, so that they never crowd out the screen under them. */
@@ -37,14 +32,17 @@
   overflow-y: auto;
 }
 
+.messages:empty {
+  display: none;
+}
+
 .message {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  border-bottom: 1px solid #263041;
-  border-left: 4px solid #f85149;
-  background: #2a1516;
+  border-left: 4px solid var(--danger);
+  background: var(--danger-fill);
 }
 
 .message span {
@@ -55,11 +53,13 @@
 
 /* The code screen: the robots, the editor, and beside it the next battle over the last one's log or the reference. */
 .code {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 370px;
+  grid-template-columns: 210px minmax(0, 1fr) 370px;
   grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
 }
 
 /* The battle screen: the arena and what is beside it, over the chosen robot's readings. */
@@ -68,6 +68,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
 
 .code[hidden],
@@ -81,15 +82,12 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid #263041;
-  background: #111720;
+  gap: 8px;
 }
 
 .next {
+  composes: panel from "./look/shapes.module.css";
   flex: 0 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .nextHead,
@@ -99,12 +97,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid #263041;
+  padding: 5px 12px;
 }
 
 .nextHead {
-  background: #151b24;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
 }
 
 .nextHead h2 {
@@ -114,20 +112,17 @@
 
 /* Keeps room for a few lines however long the setup is, which scrolls to give it. */
 .beside {
+  composes: panel from "./look/shapes.module.css";
   flex: 1 0 200px;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid #263041;
 }
 
 .tabs {
   flex: none;
   display: flex;
   gap: 2px;
-  padding: 0 8px;
-  border-bottom: 1px solid #263041;
-  background: #151b24;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
 }
 
 .tab {
@@ -135,14 +130,18 @@
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
-  color: #8b98a8;
+  color: var(--dim);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
+.tab:hover {
+  color: var(--text);
+}
+
 .tab[aria-selected="true"] {
-  border-color: #b9e6ff;
+  border-color: var(--highlight);
   color: inherit;
 }
 
@@ -167,27 +166,7 @@
 }
 
 .run {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid #3fb950;
-  border-radius: 6px;
-  background: #238636;
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.run:disabled {
-  border-color: #3a4352;
-  background: #222a36;
-  color: #6b7a8d;
-  cursor: not-allowed;
-}
-
-.button:disabled {
-  opacity: 0.4;
-  cursor: default;
+  composes: main from "./look/shapes.module.css";
 }
 
 /* The arena with its controls, beside the robots and what happened. */
@@ -195,14 +174,15 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
 }
 
 .editorLoading {
   margin: 0;
   padding: 14px;
-  color: #8b98a8;
+  color: var(--dim);
 }
 
 .editorLoading p {
@@ -210,10 +190,7 @@
 }
 
 .stage {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  composes: panel from "./look/shapes.module.css";
 }
 
 /* The arena, and what is laid over it: never over the controls. */
@@ -227,6 +204,8 @@
 
 /* A card over the arena. */
 .result {
+  composes: panel from "./look/shapes.module.css";
+  --rim: var(--edge);
   position: absolute;
   top: 16px;
   left: 50%;
@@ -234,14 +213,8 @@
   z-index: 1;
   width: min(760px, calc(100% - 32px));
   max-height: calc(100% - 32px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #3a4a60;
-  border-radius: 8px;
-  background: rgba(13, 17, 23, 0.96);
 }
 
 .resultHead {
@@ -253,12 +226,14 @@
 
 .resultHead h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 700;
 }
 
+/* What gives way where the card has too little room, so that the choices under it stay in sight. */
 .resultTable {
-  flex: none;
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .result table {
@@ -270,21 +245,26 @@
 .result th,
 .result td {
   padding: 5px 12px 5px 0;
-  border-bottom: 1px solid #263041;
+  border-bottom: 1px solid var(--line);
   text-align: left;
 }
 
 .result th {
-  color: #8b98a8;
+  color: var(--dim);
   font-weight: 500;
 }
 
 .result tbody tr {
   cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
 
-.resultSelected {
-  background: #1a2230;
+.result tbody tr:hover {
+  background: var(--raised);
+}
+
+.result .resultSelected {
+  background: var(--chosen);
 }
 
 /* The robot's name is a button for the keyboard's sake, and looks like the text beside it but for the arrow. */
@@ -300,7 +280,7 @@
 .resultName::after {
   content: "▸" / "";
   margin-left: 6px;
-  color: #8b98a8;
+  color: var(--dim);
 }
 
 .resultName[aria-expanded="true"]::after {
@@ -309,6 +289,7 @@
 
 .result .resultDetails,
 .result .resultDetails tr {
+  background: transparent;
   cursor: default;
 }
 
@@ -326,11 +307,11 @@
   width: 10px;
   height: 10px;
   margin-right: 6px;
-  border-radius: 50%;
   background: var(--robot);
 }
 
 .result .choices {
+  flex: none;
   flex-wrap: wrap;
 }
 
@@ -366,14 +347,14 @@
 }
 
 .comment:hover {
-  background: #1a2230;
+  background: var(--raised);
 }
 
 .controls {
   flex: none;
-  padding: 8px 14px;
-  border-top: 1px solid #263041;
-  background: #151b24;
+  padding: 6px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--head);
 }
 
 .transport {
@@ -383,24 +364,32 @@
   gap: 8px;
 }
 
-.speed,
-.selectedSpeed {
-  padding: 3px 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
+.speed {
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--dim);
   font: inherit;
-  opacity: 0.65;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.selectedSpeed {
-  border-color: currentColor;
-  opacity: 1;
+.speed:hover {
+  color: var(--text);
 }
 
-/* The scrub bar, with a mark over it where each robot was destroyed. */
+.speed[aria-pressed="true"] {
+  background: var(--highlight);
+  color: var(--ink);
+}
+
+.speed[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -3px;
+}
+
+/* The scrub bar, with each robot's number over it where that robot was destroyed. */
 .scrub {
   position: relative;
   flex: 1;
@@ -413,60 +402,54 @@
 .scrub input {
   width: 100%;
   margin: 0;
-  accent-color: #4cc9f0;
 }
 
 .mark {
   position: absolute;
-  top: 0;
-  width: 3px;
-  height: 9px;
-  margin-left: -1.5px;
+  z-index: 1;
+  top: -2px;
+  width: 13px;
+  height: 11px;
+  margin-left: -6.5px;
   padding: 0;
   border: 0;
-  border-radius: 2px;
   background: var(--robot);
+  color: var(--on-robot);
+  font: 700 10px/11px var(--font);
+  text-align: center;
   cursor: pointer;
 }
 
-.play,
+.mark:focus-visible {
+  z-index: 2;
+  outline-offset: 1px;
+}
+
 .button {
-  height: 30px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pressed {
-  border-color: #b9e6ff;
-  color: #0d1117;
-  background: #b9e6ff;
+  composes: button from "./look/shapes.module.css";
 }
 
 .play {
-  width: 34px;
-}
-
-.button {
-  padding: 0 10px;
+  composes: button from "./look/shapes.module.css";
+  width: 32px;
+  padding: 0;
 }
 
 /* Takes what room is left in the top bar, and keeps to its end. */
 .seed {
   flex: 1;
   min-width: 130px;
+  color: var(--dim);
   text-align: right;
-  opacity: 0.65;
   overflow-wrap: anywhere;
 }
 
 .clock {
   min-width: 170px;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   text-align: right;
-  font-family: ui-monospace, Consolas, monospace;
 }
 
 .waiting {
@@ -488,12 +471,11 @@
 .progress {
   width: min(360px, 70vw);
   height: 10px;
-  accent-color: #4cc9f0;
 }
 
 .choices {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 
 .drawer {
@@ -501,44 +483,56 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid #263041;
-  background: #111720;
+  gap: 8px;
 }
 
 /* Every robot in the battle with its health. Choosing one shows its readings and log. */
 .roster {
+  composes: panel from "./look/shapes.module.css";
   flex: none;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 8px;
-  border-bottom: 1px solid #263041;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
 }
 
-.card,
-.selectedCard {
+.card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 8px;
-  padding: 6px 8px;
-  border: 1px solid #263041;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 7px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
   border-left: 3px solid var(--robot);
-  border-radius: 6px;
-  background: #0f141b;
+  background: var(--page);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.selectedCard {
-  border-color: #dbe2ea;
+.card:hover {
+  background: var(--raised);
+}
+
+.card[aria-pressed="true"] {
+  border-color: var(--text);
   border-left-color: var(--robot);
-  background: #1a2230;
+  background: var(--chosen);
 }
 
 .fallen {
-  opacity: 0.45;
+  border-left-color: var(--edge);
+  color: var(--dim);
+}
+
+.badge {
+  composes: badge from "./look/shapes.module.css";
+}
+
+.fallen .badge {
+  background: var(--line);
+  color: var(--dim);
 }
 
 .cardName {
@@ -549,89 +543,73 @@
 }
 
 .cardHealth {
-  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .cardBar {
   grid-column: 1 / -1;
-  height: 5px;
-  border-radius: 3px;
-  background: #263041;
-  overflow: hidden;
 }
 
-.cardBar i {
-  display: block;
-  height: 100%;
-  background: var(--robot);
+/* The commentary and the log. */
+.happened {
+  composes: panel from "./look/shapes.module.css";
+  flex: 1;
 }
 
 .foot {
+  composes: panel from "./look/shapes.module.css";
   flex: none;
-  display: flex;
+  flex-direction: row;
   align-items: center;
-  border-top: 1px solid #263041;
-  background: #111720;
 }
 
 .whom {
-  flex: none;
-  max-width: 200px;
-  padding-left: 14px;
+  flex: 0 0 150px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 16px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
 .readings {
   flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 14px;
-  margin: 8px 14px;
-  font:
-    12px ui-monospace,
-    Consolas,
-    monospace;
+  gap: 4px 20px;
+  margin: 9px 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .readings div {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .readings dt {
   flex: none;
-  width: 62px;
-  color: #8b98a8;
+  width: 54px;
+  color: var(--dim);
 }
 
 .readings dd {
+  flex: 1;
   min-width: 0;
   margin: 0;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
-/* The budget in whole units: one pip for each unit a program may use in a tick. */
-.pips {
-  display: inline-flex;
-  gap: 2px;
-  margin-right: 7px;
-  vertical-align: -1px;
-}
-
-.pips i {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: #263041;
-}
-
-.pips .pipUsed {
-  background: #4cc9f0;
-}
-
-.pips .pipSpent {
-  background: #ff8a5c;
+/* The bar takes what room the number leaves, and the number has enough that the bar keeps its length. */
+.barred dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, auto);
+  align-items: center;
+  gap: 8px;
 }
 
 .panelHead {
@@ -641,14 +619,14 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  border-bottom: 1px solid #263041;
-  color: #8b98a8;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
 }
 
 .empty {
   margin: 0;
   padding: 10px 12px;
-  color: #8b98a8;
+  color: var(--dim);
 }
 
 .log {
@@ -658,10 +636,8 @@
   margin: 0;
   padding: 0 0 24px;
   list-style: none;
-  font:
-    12px ui-monospace,
-    Consolas,
-    monospace;
+  font: 12px var(--code-font);
+  font-variant-ligatures: none;
 }
 
 .entry,
@@ -675,23 +651,22 @@
 
 .entry:hover,
 .gameNote:hover {
-  background: #1a2230;
+  background: var(--raised);
 }
 
 /* What the game noted, as against what the program wrote. */
 .gameNote {
-  color: #ffb454;
+  color: var(--warning);
 }
 
-/* Not reached yet at the moment being shown. */
+/* Not reached yet at the moment being shown. Dimmed by colour, so that it can still be read. */
 .future {
-  opacity: 0.35;
+  color: var(--faint);
 }
 
 /* The last entry written by the moment being shown. */
 .latest {
-  border-left-color: #e0a800;
-  background: #2b2610;
+  background: var(--chosen);
 }
 
 /* The tick is a button, but looks and copies like the text beside it, and stays level with its first line. */
@@ -706,7 +681,7 @@
   text-align: left;
   user-select: text;
   cursor: pointer;
-  color: #6b7a8d;
+  color: var(--dim);
 }
 
 .entryText {
@@ -718,44 +693,69 @@
 
 .entryLine {
   flex: none;
-  color: #6b7a8d;
+  color: var(--dim);
 }
 
 .refusal {
   margin: 0;
   padding: 6px 12px;
-  color: #ff8b8b;
+  color: var(--danger-text);
 }
 
 .smallButton {
-  flex: none;
-  padding: 1px 8px;
-  white-space: nowrap;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  composes: button from "./look/shapes.module.css";
+  --cut: 5px;
+  height: 24px;
+  padding: 0 8px;
 }
 
-.smallButton:disabled {
-  opacity: 0.4;
-  cursor: default;
+/* The robots list gives up its column, and waits behind a button: see RobotsPanel.module.css. The readings wrap. */
+@media (max-width: 1199px) {
+  .top {
+    gap: 6px;
+  }
+
+  /* So that everything along the top still fits on one line at 1024 pixels. */
+  .top .button {
+    padding: 0 7px;
+  }
+
+  .top .run {
+    padding: 0 12px;
+  }
+
+  .seed {
+    min-width: 90px;
+    font-size: 12px;
+  }
+
+  .code {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  .field {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .whom {
+    flex-basis: 110px;
+  }
+
+  .readings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
-/* In a narrow window each screen is stacked. The code screen scrolls; the battle fits the window. */
+/* In a narrower one still each screen is stacked. The code screen scrolls; the battle fits the window. */
 @media (max-width: 900px) {
   .code {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content 70vh max-content;
+    grid-template-rows: 70vh max-content;
     overflow-y: auto;
   }
 
   .side {
     grid-column: 1;
-    border-left: 0;
-    border-top: 1px solid #263041;
   }
 
   .beside {
@@ -766,11 +766,6 @@
   .field {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-
-  .drawer {
-    border-left: 0;
-    border-top: 1px solid #263041;
   }
 
   .readings {
