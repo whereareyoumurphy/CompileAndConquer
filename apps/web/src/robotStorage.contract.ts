@@ -124,5 +124,16 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
       });
       expect(await connect().read()).toEqual([robot("a", "Hunter")]);
     });
+
+    it("remembers no choice of radar to begin with, then the last it was handed, beside the setup", async () => {
+      const connect = newStore();
+      const storage = connect();
+      expect(await storage.readRadar()).toBeNull();
+      await storage.writeSetup({ arena: "Pillars" });
+      await storage.writeRadar("off");
+      await storage.writeRadar("chosen");
+      expect(await connect().readRadar()).toBe("chosen");
+      expect(await connect().readSetup()).toEqual({ arena: "Pillars" });
+    });
   });
 }

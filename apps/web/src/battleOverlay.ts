@@ -17,7 +17,7 @@ const isLight = (colour: string) => {
   return 0.3 * r! + 0.59 * g! + 0.11 * b! > 120;
 };
 
-/** Draws what goes over a battle: the name tags, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
+/** Draws what goes over a battle: the name tags if they are wanted, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
 export function drawOverlay(
   c: CanvasRenderingContext2D,
   scene: Scene,
@@ -25,6 +25,7 @@ export function drawOverlay(
   camera: BattleCamera,
   view: ViewSize,
   map: SmallMap | null,
+  tagged: boolean,
 ) {
   c.clearRect(0, 0, view.width, view.height);
   c.textBaseline = "middle";
@@ -49,8 +50,10 @@ export function drawOverlay(
   c.globalAlpha = 1;
 
   // The tags go over the numbers, which soon float out from behind them.
-  c.font = NAME_FONT;
-  for (const tag of nameTags(scene, startHealth, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
+  if (tagged) {
+    c.font = NAME_FONT;
+    for (const tag of nameTags(scene, startHealth, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
+  }
 
   if (map) drawMap(c, map);
 }

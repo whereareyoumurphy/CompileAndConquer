@@ -25,7 +25,7 @@ test("save a recording and open it again", async ({ page }, testInfo) => {
 
   // Nothing of the battle outlives the page, so what is shown next can only come from the file.
   await page.reload();
-  await expect(page.getByText("Run a battle and it plays here")).toBeVisible();
+  await expect(page.getByText("Run a battle and what your robot logged shows here")).toBeVisible();
 
   const choosing = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Load recording" }).click();

@@ -1,6 +1,6 @@
 import type { LogEntry } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { entriesReached, entryText } from "./logView.ts";
+import { entriesReached, entryText, logBesideCode } from "./logView.ts";
 
 const wrote = (tick: number, ...values: Extract<LogEntry, { values: unknown }>["values"]): LogEntry => ({
   tick,
@@ -48,5 +48,26 @@ describe("a log entry as a line of text", () => {
 
   it("shows a game note's message", () => {
     expect(entryText({ tick: 4, line: 9, note: "error", message: "TypeError: no" })).toBe("TypeError: no");
+  });
+});
+
+describe("the log shown beside the code", () => {
+  const mine = { robot: "a", version: "a-1" };
+
+  it("is the robot being watched, if that is one of the player's", () => {
+    expect(logBesideCode([mine, null, mine], 0)).toBe(0);
+    expect(logBesideCode([mine, null, mine], 2)).toBe(2);
+  });
+
+  it("is the first of the player's robots while a sample robot is watched, or none", () => {
+    expect(logBesideCode([null, mine, mine], 0)).toBe(1);
+    expect(logBesideCode([null, mine, mine], null)).toBe(1);
+  });
+
+  it("is the robot being watched, or the first, in a battle with none that is known to be the player's", () => {
+    expect(logBesideCode([null, null], 1)).toBe(1);
+    // A recording from a file does not say whose its robots are.
+    expect(logBesideCode([], 2)).toBe(2);
+    expect(logBesideCode([], null)).toBe(0);
   });
 });

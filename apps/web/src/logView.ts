@@ -18,6 +18,17 @@ export function entriesReached(log: readonly { tick: number }[], time: number): 
   return low;
 }
 
+/**
+ * Which robot's log is shown beside the code: the one being watched if it is the player's, or else the first
+ * of the player's. `sources` says which robots in the battle are, and is empty for a recording from a file,
+ * which does not say: then it is the one being watched, or the first.
+ */
+export function logBesideCode(sources: readonly (object | null)[], watched: number | null): number {
+  if (watched !== null && sources[watched]) return watched;
+  const first = sources.findIndex((source) => source !== null);
+  return first >= 0 ? first : (watched ?? 0);
+}
+
 /** An entry as one line: a game note's message, or a program's values with text as written and the rest as data. */
 export function entryText(entry: LogEntry): string {
   if ("note" in entry) return entry.message;

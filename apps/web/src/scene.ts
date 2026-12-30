@@ -7,6 +7,7 @@ import {
   type Weapon,
 } from "@compile-and-conquer/engine";
 import { effectsAt, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
+import type { RadarChoice } from "./radar.ts";
 
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
@@ -99,8 +100,8 @@ export interface Scene extends Effects {
 export interface SceneOptions {
   /** The robot being watched, by its place in the recording's list of robots. */
   selected?: number | null;
-  /** Show every robot's radar arc, not only the selected robot's. */
-  allScans?: boolean;
+  /** Whose radar arcs to show: only the selected robot's unless told otherwise. */
+  radar?: RadarChoice;
   /** Show where each robot has lately been. */
   trails?: boolean;
 }
@@ -121,6 +122,7 @@ const OUTLINE_STEP = 1;
  */
 export function sceneAt(recording: Recording, time: number, options: SceneOptions = {}): Scene {
   const selected = options.selected ?? null;
+  const radar = options.radar ?? "chosen";
   const { header, frames } = recording;
   const last = frames.length - 1;
   const t = Math.min(last, Math.max(0, time));
@@ -222,8 +224,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     // The scans of the tick now under way. Each was made from where its robot stood as the tick began.
     scans: (tick < last ? to.happened : [])
       .filter((happening) => happening.type === "scan")
-      // Only the selected robot's radar arc, unless all are asked for.
-      .filter((scan) => options.allScans || scan.robot === selected)
+      .filter((scan) => radar === "all" || (radar === "chosen" && scan.robot === selected))
       .map(({ robot, heading, width }) => {
         const { x, y } = from.robots[robot]!;
         const steps = Math.ceil(width / OUTLINE_STEP);

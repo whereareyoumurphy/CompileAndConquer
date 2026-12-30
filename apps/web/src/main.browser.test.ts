@@ -92,7 +92,7 @@ it("the app mounts: a player of version one starts as a new player, with their r
   );
 
   // The first battle's setup, not the one version one remembered.
-  const setup = document.querySelector("#root section[aria-label='Battle'] button[aria-expanded]");
+  const setup = document.querySelector("#root [aria-label='Battle setup'] button[aria-pressed='true']");
   expect(setup?.textContent).toContain("Open field");
   // What version one kept is still there, as it was.
   expect(await readVersionOne()).toEqual(versionOne);
