@@ -1,9 +1,9 @@
 import { Box3, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
-import { HOVER, robotModel } from "./art.ts";
+import { HOVER, robotModel, type Model } from "./art.ts";
 import { ROBOT_HEIGHT, ROBOT_SCALE, WALL_HEIGHT } from "./theme.ts";
 
-const { body, turret, waist } = robotModel("#5ad7ff");
+const { body, turret, waist } = robotModel("#5ad7ff", "none");
 const boxOf = (geometry: BufferGeometry) =>
   new Box3().setFromBufferAttribute(geometry.getAttribute("position") as never);
 
@@ -34,5 +34,36 @@ describe("the model of a robot", () => {
       expect(reach).toBeGreaterThan(14);
       expect(reach).toBeLessThan(22);
     }
+  });
+});
+
+describe("the model of a damaged robot", () => {
+  /** How bright a model is, all its corners taken together. */
+  const brightness = ({ solid }: Model) => {
+    const parts = Array.from(solid.getAttribute("color").array);
+    return parts.reduce((sum, part) => sum + part, 0) / parts.length;
+  };
+  const [whole, scorched, torn] = (["none", "scorched", "torn"] as const).map((wear) => robotModel("#5ad7ff", wear));
+
+  it("is darker the more it is hurt", () => {
+    for (const part of ["body", "turret"] as const) {
+      expect(brightness(scorched![part])).toBeLessThan(brightness(whole![part]) * 0.9);
+      expect(brightness(torn![part])).toBeLessThan(brightness(scorched![part]) * 0.9);
+    }
+  });
+
+  it("has lost a shoulder's armour when it is torn, and none of it before", () => {
+    const [left, right] = [
+      (model: typeof whole) => -boxOf(model!.turret.solid).min.x,
+      (model: typeof whole) => boxOf(model!.turret.solid).max.x,
+    ];
+    expect(left(scorched)).toBeCloseTo(left(whole), 6);
+    expect(left(torn)).toBeLessThan(left(whole) - 4);
+    expect(right(torn)).toBeCloseTo(right(whole), 6);
+  });
+
+  it("keeps the guns that show where its turret points", () => {
+    for (const model of [scorched, torn])
+      expect(boxOf(model!.turret.solid).min.z).toBeCloseTo(boxOf(whole!.turret.solid).min.z, 6);
   });
 });

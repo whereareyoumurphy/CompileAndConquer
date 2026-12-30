@@ -17,8 +17,8 @@ import {
 // A coat of it is one mesh however much is in it, so that putting it down afresh for every picture costs little.
 
 /** How a patch of paint is filled. Glows, rings and streaks add light to what is under them; the others cover it. */
-export type Fill = "flat" | "glow" | "ring" | "streak" | "shadow";
-const FILLS: Record<Fill, number> = { flat: 0, glow: 1, ring: 2, streak: 3, shadow: 4 };
+export type Fill = "flat" | "glow" | "ring" | "streak" | "shadow" | "smoke";
+const FILLS: Record<Fill, number> = { flat: 0, glow: 1, ring: 2, streak: 3, shadow: 4, smoke: 5 };
 
 /** A point in three.js's world. */
 type Point = readonly [x: number, y: number, z: number];
@@ -53,8 +53,10 @@ void main() {
   } else if (vPlace.z < 3.5) {
     strength = 1.5 * pow(max(0.0, 1.0 - length(vec2(vPlace.x, vPlace.y * vPlace.y))), 1.1);
     covers = 0.0;
-  } else {
+  } else if (vPlace.z < 4.5) {
     strength = smoothstep(1.0, 0.4, reach);
+  } else {
+    strength = smoothstep(1.0, 0.72, reach);
   }
   strength *= vColour.a * opacity;
   if (strength < 0.004) discard;

@@ -1,0 +1,200 @@
+import { distanceToObstacle, type Frame, type Recording } from "@compile-and-conquer/engine";
+
+// What a battle's damage and hits leave in the air: smoke, sparks and flashes. None of it is recorded. It is
+// worked out from what is, and scattered by numbers made from the tick and the robot rather than drawn at random,
+// so that a moment always has the same smoke in it.
+
+/** How worn a robot looks: scorched below 60% health, and with armour torn off below 30%. */
+export type Wear = "none" | "scorched" | "torn";
+
+/** What gave off some smoke, which decides how it looks. */
+export type SmokeSource = "missile" | "scorched" | "burning" | "blast";
+
+/** A puff of smoke. */
+export interface SceneSmoke {
+  source: SmokeSource;
+  x: number;
+  y: number;
+  /** 0 as it is given off, rising to 1 as it clears. */
+  age: number;
+}
+
+/** A spark in flight. */
+export interface SceneSpark {
+  x: number;
+  y: number;
+  /** The compass heading it flies along. */
+  heading: number;
+  /** 0 as it is struck, rising to 1 as it goes out. */
+  age: number;
+}
+
+/** The flash where a gun shot strikes something, or where a robot is destroyed. */
+export interface SceneImpact {
+  x: number;
+  y: number;
+  /** How far the flash reaches. */
+  radius: number;
+  /** 1 as it begins, fading to 0. */
+  strength: number;
+}
+
+export interface Effects {
+  smoke: SceneSmoke[];
+  sparks: SceneSpark[];
+  impacts: SceneImpact[];
+}
+
+/** Below these parts of the health it started with, a robot looks scorched, then torn. */
+const SCORCHED = 0.6;
+const TORN = 0.3;
+
+/** How long each kind of smoke takes to clear, in ticks. */
+const SMOKE_TICKS: Record<SmokeSource, number> = { missile: 36, scorched: 30, burning: 30, blast: 36 };
+/** How many ticks there are from one puff to the next from a damaged robot. */
+const PUFF_EVERY = { scorched: 3, burning: 2 };
+/** How far a robot's smoke, and a missile's, is scattered to either side of where it was given off. */
+const ROBOT_SCATTER = 6;
+const MISSILE_SCATTER = 2.5;
+const BLAST_PUFFS = 8;
+
+/** How long an impact's flash lasts, and how long sparks fly, in ticks. */
+const IMPACT_TICKS = 5;
+const SPARK_TICKS = 9;
+const SHOT_IMPACT_RADIUS = 20;
+const DESTROYED_RADIUS = 60;
+/** How often, in ticks, a robot that has lost armour may throw sparks, and how likely it is to each time. */
+const SPARKS_EVERY = 9;
+const SPARKS_CHANCE = 0.55;
+
+export function wearOf(health: number, startHealth: number): Wear {
+  if (health < TORN * startHealth) return "torn";
+  return health < SCORCHED * startHealth ? "scorched" : "none";
+}
+
+/** Where a shot in flight at the end of one frame ends in the next, and how far off that is: at whatever it strikes, or at a wall or the boundary, which no happening tells of. */
+export function shotEnd(arena: Recording["header"]["arena"], shot: Frame["projectiles"][number], next: Frame) {
+  for (const happening of next.happened) {
+    if ((happening.type !== "hit" && happening.type !== "blast") || happening.projectile !== shot.id) continue;
+    const { x, y } = happening;
+    return { x, y, reach: Math.hypot(x - shot.x, y - shot.y), told: true };
+  }
+  const reach = distanceToObstacle(arena, shot, shot.heading);
+  return { ...towards(shot, shot.heading, reach), reach, told: false };
+}
+
+/** The place some way from another along a compass heading. */
+function towards({ x, y }: { x: number; y: number }, heading: number, distance: number) {
+  const turn = (heading * Math.PI) / 180;
+  return { x: x + Math.sin(turn) * distance, y: y + Math.cos(turn) * distance };
+}
+
+/** A number from 0 up to 1 that is always the same for the same whole numbers, and looks random from one to the next. */
+function scatter(...of: number[]) {
+  let mixed = 0x9e3779b9;
+  for (const part of of) {
+    mixed = Math.imul(mixed ^ part, 0x85ebca6b);
+    mixed = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35);
+    mixed ^= mixed >>> 16;
+  }
+  return (mixed >>> 0) / 2 ** 32;
+}
+
+/** Fast at first, then slowing to a stop: how far along something thrown is, at an age from 0 to 1. */
+const thrown = (age: number) => 1 - (1 - age) ** 2;
+
+/** The smoke, sparks and flashes in the air at a moment of a recording, which must be within it. `time` is in ticks. */
+export function effectsAt({ header, frames }: Recording, time: number): Effects {
+  const { arena, ruleset } = header;
+  const smoke: SceneSmoke[] = [];
+  const sparks: SceneSpark[] = [];
+  const impacts: SceneImpact[] = [];
+
+  /** Goes through the frames of the last `ticks` ticks, oldest first, so that what is newer is drawn over what is older. */
+  const lately = (ticks: number, see: (frame: Frame, since: number) => void) => {
+    const tick = Math.floor(time);
+    for (let i = Math.max(0, tick - ticks + 1); i <= tick; i++) {
+      const since = time - i;
+      if (since < ticks) see(frames[i]!, since);
+    }
+  };
+  /** Sparks thrown from a place along a heading, up to `spread` degrees either side of it. */
+  const spray = (
+    from: { x: number; y: number },
+    { heading, spread, reach, count }: { heading: number; spread: number; reach: number; count: number },
+    age: number,
+    seed: readonly number[],
+  ) => {
+    for (let i = 0; i < count; i++) {
+      const way = heading + (2 * scatter(...seed, i, 0) - 1) * spread;
+      const far = reach * (0.35 + 0.65 * scatter(...seed, i, 1)) * thrown(age);
+      sparks.push({ ...towards(from, way, far), heading: way, age });
+    }
+  };
+
+  lately(SMOKE_TICKS.blast, (frame, since) => {
+    const age = since / SMOKE_TICKS.blast;
+    frame.happened.forEach((happening, which) => {
+      if (happening.type !== "blast" && happening.type !== "destroyed") return;
+      const middle = happening.type === "blast" ? happening : frame.robots[happening.robot]!;
+      for (let i = 0; i < BLAST_PUFFS; i++) {
+        const far = ruleset.blastRadius * 0.7 * scatter(frame.tick, which, i, 0) * (0.3 + 0.7 * thrown(age));
+        smoke.push({ source: "blast", ...towards(middle, 360 * scatter(frame.tick, which, i, 1), far), age });
+      }
+    });
+  });
+  lately(SMOKE_TICKS.missile, (frame, since) => {
+    for (const { id, weapon, x, y } of frame.projectiles) {
+      if (weapon !== "missile") continue;
+      const aside = (part: number) => (2 * scatter(id, frame.tick, part) - 1) * MISSILE_SCATTER;
+      smoke.push({ source: "missile", x: x + aside(0), y: y + aside(1), age: since / SMOKE_TICKS.missile });
+    }
+  });
+  lately(Math.max(SMOKE_TICKS.scorched, SMOKE_TICKS.burning), (frame, since) => {
+    frame.robots.forEach(({ x, y, health }, robot) => {
+      const wear = wearOf(health, ruleset.startHealth);
+      if (health === 0 || wear === "none") return;
+      const source = wear === "torn" ? "burning" : "scorched";
+      // Robots hurt alike do not all puff at once.
+      if ((frame.tick + robot) % PUFF_EVERY[source] !== 0 || since >= SMOKE_TICKS[source]) return;
+      const aside = (part: number) => (2 * scatter(robot, frame.tick, part) - 1) * ROBOT_SCATTER;
+      smoke.push({ source, x: x + aside(0), y: y + aside(1), age: since / SMOKE_TICKS[source] });
+    });
+  });
+
+  const shotStrikes = (at: { x: number; y: number }, back: number, since: number, seed: readonly number[]) => {
+    if (since < IMPACT_TICKS)
+      impacts.push({ x: at.x, y: at.y, radius: SHOT_IMPACT_RADIUS, strength: 1 - since / IMPACT_TICKS });
+    spray(at, { heading: back, spread: 60, reach: 34, count: 5 }, since / SPARK_TICKS, seed);
+  };
+  lately(SPARK_TICKS, (frame, since) => {
+    const age = since / SPARK_TICKS;
+    for (const happening of frame.happened) {
+      if (happening.type === "hit" && happening.weapon === "gun")
+        shotStrikes(happening, happening.bearing, since, [frame.tick, happening.projectile]);
+      else if (happening.type === "blast")
+        spray(happening, { heading: 0, spread: 180, reach: 1.3 * ruleset.blastRadius, count: 12 }, age, [
+          frame.tick,
+          happening.projectile,
+        ]);
+      else if (happening.type === "destroyed") {
+        const { x, y } = frame.robots[happening.robot]!;
+        if (since < IMPACT_TICKS) impacts.push({ x, y, radius: DESTROYED_RADIUS, strength: 1 - since / IMPACT_TICKS });
+        spray({ x, y }, { heading: 0, spread: 180, reach: 70, count: 16 }, age, [frame.tick, happening.robot]);
+      }
+    }
+    // A gun shot that is gone without having hit a robot has struck a wall or the boundary.
+    for (const shot of frames[frame.tick - 1]?.projectiles ?? []) {
+      if (shot.weapon !== "gun" || frame.projectiles.some(({ id }) => id === shot.id)) continue;
+      const end = shotEnd(arena, shot, frame);
+      if (!end.told) shotStrikes(end, shot.heading + 180, since, [frame.tick, shot.id]);
+    }
+    frame.robots.forEach(({ x, y, health }, robot) => {
+      if (health === 0 || wearOf(health, ruleset.startHealth) !== "torn") return;
+      if ((frame.tick + 4 * robot) % SPARKS_EVERY !== 0 || scatter(frame.tick, robot) > SPARKS_CHANCE) return;
+      spray({ x, y }, { heading: 0, spread: 180, reach: 30, count: 5 }, age, [frame.tick, robot]);
+    });
+  });
+
+  return { smoke, sparks, impacts };
+}

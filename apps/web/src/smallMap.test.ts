@@ -13,6 +13,7 @@ const robot = (x: number, y: number, rest: Partial<SceneRobot> = {}): SceneRobot
   health: 100,
   destroyed: false,
   flash: 0,
+  wear: "none",
   selected: false,
   ...rest,
 });
@@ -24,6 +25,9 @@ const sceneOf = (...robots: SceneRobot[]): Scene => ({
   scans: [],
   projectiles: [],
   blasts: [],
+  impacts: [],
+  smoke: [],
+  sparks: [],
   damages: [],
   trails: [],
 });
