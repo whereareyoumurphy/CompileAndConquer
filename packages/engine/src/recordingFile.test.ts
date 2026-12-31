@@ -45,6 +45,10 @@ describe("a recording file", () => {
 });
 
 describe("a file that is not a recording this game can play", () => {
+  // Until a release the format changes without a new version, so an older recording cannot be told from a damaged one.
+  const notWhole =
+    "This recording cannot be played. It was made with an earlier build of the game, or is damaged or incomplete.";
+
   it("is refused when it is not JSON", () => {
     expect(problemWith("")).toBe("This file is not a recording: it is not JSON.");
     expect(problemWith("tick,x,y\n1,2,3")).toBe("This file is not a recording: it is not JSON.");
@@ -175,8 +179,20 @@ describe("a file that is not a recording this game can play", () => {
     ["a ranking in which no robot is first", (c: any) => c.result.ranking.forEach((entry: any) => (entry.place += 1))],
     ["a private part that is not a list", (c: any) => (c.private = "secret")],
     ["a private part without a log", (c: any) => delete c.private[0].log],
-  ])("is refused as damaged when it has %s", (_, damage) => {
-    expect(problemWith(altered(damage))).toBe("This recording is damaged or incomplete, and cannot be played.");
+  ])("is refused when it has %s", (_, damage) => {
+    expect(problemWith(altered(damage))).toBe(notWhole);
+  });
+
+  it("is refused, and may be told of as older, when it was made before robots had energy and a shield", () => {
+    const older = altered((c) => {
+      for (const name of Object.keys(c.header.ruleset)) if (/energy|shield/i.test(name)) delete c.header.ruleset[name];
+      for (const frame of c.frames)
+        for (const robot of frame.robots)
+          for (const name of ["gunReload", "missileReload", "energy", "shieldHeading", "shieldWait"])
+            delete robot[name];
+      for (const statistics of c.result.statistics) delete statistics.shield;
+    });
+    expect(problemWith(older)).toBe(notWhole);
   });
 
   it("is still a recording with every private part left out", () => {

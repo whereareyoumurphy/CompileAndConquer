@@ -1,5 +1,4 @@
 import {
-  DAMAGED_RECORDING,
   readRecording,
   writeRecording,
   type LogEntry,
@@ -11,6 +10,8 @@ import { entryText } from "./logView.ts";
 /** The most a recording may unpack to, in bytes: 200 MB. A small file can unpack to more than a browser can hold. */
 const UNPACKED_LIMIT = 200 * 1024 * 1024;
 const TOO_LARGE = "This recording is too large to open.";
+/** Why a file that cannot be unpacked is refused. Whichever build made it, it was not saved like that. */
+const DAMAGED = "This recording is damaged or incomplete, and cannot be played.";
 
 /** A recording as the file it is saved in: always gzipped. */
 export function packRecording(recording: Recording): Promise<Blob> {
@@ -51,7 +52,7 @@ export async function openRecording(file: Blob): Promise<RecordingRead> {
   try {
     text = await unpack(bytes);
   } catch {
-    return { ok: false, problem: DAMAGED_RECORDING };
+    return { ok: false, problem: DAMAGED };
   }
   return text === null ? { ok: false, problem: TOO_LARGE } : readRecording(text);
 }
