@@ -170,6 +170,13 @@ describe("ramming", () => {
     ]);
   });
 
+  it("is told to two that charge into each other in the same order, whichever is listed first", () => {
+    const listening = `onHit(() => log("hit")); onShotLanded(() => log("landed")); onCollide(() => log("collide"));`;
+    const recording = battle([listening + charger(), listening + charger(back)], 70, SEED);
+    for (const robot of [0, 1])
+      expect(logged(recording, robot).map(([, what]) => what)).toEqual(["collide", "landed", "hit"]);
+  });
+
   describe("that takes the last of a robot's health", () => {
     const middle = { x: (first!.x + second!.x) / 2, y: (first!.y + second!.y) / 2 };
     /** Charges a place whenever it has the energy and is far enough off, and backs away in between. */

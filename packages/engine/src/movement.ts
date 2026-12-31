@@ -198,15 +198,15 @@ const isMover = (obstacle: Side | Wall | Mover): obstacle is Mover => typeof obs
 const contactOf = (obstacle: Side | Wall | Mover): Obstacle => (isMover(obstacle) ? obstacle.robot : obstacle);
 const isRobot = (obstacle: Obstacle): obstacle is Movable => typeof obstacle === "object" && "effort" in obstacle;
 
-/** A ramming, between robots on the move. */
-interface Impact extends Omit<Ramming, "robot" | "other"> {
+/** A ramming, with the robots in it as they are during the tick. */
+interface MoverRamming extends Omit<Ramming, "robot" | "other"> {
   by: Mover;
   into: Mover;
 }
 
 /** Moves every robot to the end of the tick, from one meeting to the next. Answers with every ramming on the way. */
-function moveTogether(movers: Mover[], arena: Arena, radius: number): Impact[] {
-  const impacts: Impact[] = [];
+function moveTogether(movers: Mover[], arena: Arena, radius: number): MoverRamming[] {
+  const rammings: MoverRamming[] = [];
   let now = 0;
   for (let meetings = 0; ; meetings++) {
     // The earliest thing to happen to anyone; everything that happens at that same moment is dealt with together.
@@ -225,7 +225,7 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number): Impact[] {
         if (at !== undefined && happens(at)) pairs.push([a, b]);
       }
     });
-    if (blocked.length === 0 && pairs.length === 0) return impacts;
+    if (blocked.length === 0 && pairs.length === 0) return rammings;
 
     now = earliest;
     const changed = new Set<Mover>();
@@ -239,7 +239,7 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number): Impact[] {
       changed.add(a).add(b);
     }
     // Before anything else about them changes: a robot that meets a wall at this very moment rams all the same.
-    impacts.push(...ram(pairs, now));
+    rammings.push(...ram(pairs, now));
     for (const mover of blocked) mover.robot.state.chargeTicks = 0;
 
     const steps = [...changed].map((mover) => {
@@ -282,9 +282,9 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number): Impact[] {
  * if it meets two at once it rams the one it closes on faster, or else the one further east, or north: never the one
  * listed first. A robot that is run into while it charges, but does not itself run into the other, charges on.
  */
-function ram(pairs: [Mover, Mover][], now: number): Impact[] {
+function ram(pairs: [Mover, Mover][], now: number): MoverRamming[] {
   const charging = ({ robot }: Mover) => robot.state.chargeTicks > 0;
-  const impacts: Impact[] = [];
+  const rammings: MoverRamming[] = [];
   const meetings = pairs.map(([a, b]) => {
     const from = positionAt(a, now);
     const to = positionAt(b, now);
@@ -300,13 +300,13 @@ function ram(pairs: [Mover, Mover][], now: number): Impact[] {
     const bRams = charging(b) && bInto > NO_SPEED;
     if (!aRams && !bRams) continue;
     const [by, into, bearing] = aRams ? [a, b, headingOf(nx, ny)] : [b, a, headingOf(0 - nx, 0 - ny)];
-    impacts.push({ by, into, mutual: aRams && bRams, closing, bearing: normaliseHeading(bearing), x, y });
+    rammings.push({ by, into, mutual: aRams && bRams, closing, bearing: normaliseHeading(bearing), x, y });
     for (const mover of aRams && bRams ? [a, b] : [by]) {
       mover.rammed = true;
       mover.robot.state.chargeTicks = 0;
     }
   }
-  return impacts;
+  return rammings;
 }
 
 /**

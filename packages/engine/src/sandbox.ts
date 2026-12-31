@@ -83,7 +83,7 @@ export interface Readings {
   energy: number;
   /** The compass heading the shield points along, or null while it is down. */
   shieldHeading: number | null;
-  /** Ticks until the shield can be raised again; 0 when nothing but energy could keep it down. */
+  /** Ticks until the shield can be raised again; 0 when nothing but energy or a charge could keep it down. */
   shieldWait: number;
   /** Ticks left of the charge under way; 0 when there is none. */
   chargeTicks: number;

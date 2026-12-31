@@ -228,8 +228,9 @@ export function ReferencePanel() {
             <p>
               A robot that runs into a wall or the boundary stops dead. One that runs into another robot slides round
               it: it loses only the part of its movement that points into the other, and never moves the other. Two that
-              meet exactly head-on both stop until one of them turns. None of this does any damage, unless one of them
-              is charging. A robot can be trapped in a corner, with another sitting in front of it.
+              meet exactly head-on both stop until one of them turns. None of this does any damage, unless a robot is
+              charging when it runs into another. A robot can be trapped in a corner, with another sitting in front of
+              it.
             </p>
             <p>
               <code>robot.speed</code> is how fast the robot is really moving in the direction it faces, so it drops
@@ -390,8 +391,8 @@ export function ReferencePanel() {
               suffers counts as damage dealt by nobody.
             </p>
             <p>
-              A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another only
-              bumps into, without running into it itself, carries on, and no harm is done.
+              A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another runs
+              into, without running into it itself, carries on, and no harm is done.
             </p>
 
             <h2 id="reference-Events">Events</h2>

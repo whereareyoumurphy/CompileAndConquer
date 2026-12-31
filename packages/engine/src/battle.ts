@@ -65,7 +65,7 @@ export interface RobotState {
   energy: number;
   /** The compass heading the shield points along, the middle of the half it covers; null while it is down. */
   shieldHeading: number | null;
-  /** Ticks until the shield can be raised again, if there is the energy for it. */
+  /** Ticks until the shield can be raised again, if there is the energy for it and no charge under way. */
   shieldWait: number;
   /** Ticks left of the charge under way; 0 when there is none. */
   chargeTicks: number;
@@ -307,7 +307,7 @@ interface Robot {
   /** The tick it was destroyed in; null while it stands. */
   destroyedAt: number | null;
   /** What took the last of its health; null while it has any. */
-  lastHit: Damage | null;
+  lastHit: Blow | null;
   statistics: RobotStatistics;
   /** What its program is to be told of at the start of its next turn. */
   events: ProgramEvent[];
@@ -317,8 +317,8 @@ interface Robot {
 interface RammingHit extends Omit<Hit, "projectile" | "weapon"> {
   weapon: "ramming";
 }
-/** Something that takes health from a robot. */
-type Damage = Hit | RammingHit;
+/** Anything that takes health from a robot. */
+type Blow = Hit | RammingHit;
 
 const ACCEPTED: Reply = { ok: true, reason: "", clamped: false };
 const CLAMPED: Reply = { ok: true, reason: "", clamped: true };
@@ -408,7 +408,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
   let landed = new Set<number>();
   /** Does damage to a robot, which nothing now stops, and counts it. */
-  const hurt = (hit: Damage) => {
+  const hurt = (hit: Blow) => {
     const target = robots[hit.robot]!;
     const owner = robots[hit.owner]!;
     const { bearing, x, y } = hit;
@@ -424,12 +424,16 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       target.statistics.damageToSelf += damage;
       return;
     }
-    const used = owner.statistics[hit.weapon === "ramming" ? "charge" : hit.weapon];
     owner.statistics.damageDealt += damage;
-    used.damage += damage;
-    if (hit.weapon === "ramming" || !landed.has(hit.projectile)) used.hit++;
-    if (hit.weapon !== "ramming") landed.add(hit.projectile);
     if (target.state.health === 0) owner.statistics.kills++;
+    if (hit.weapon === "ramming") {
+      owner.statistics.charge.damage += damage;
+      owner.statistics.charge.hit++;
+      return;
+    }
+    owner.statistics[hit.weapon].damage += damage;
+    if (!landed.has(hit.projectile)) owner.statistics[hit.weapon].hit++;
+    landed.add(hit.projectile);
   };
 
   try {
@@ -722,18 +726,22 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       const tell = (robot: number, event: ProgramEvent) => {
         if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
       };
+      const tellLanded = ({ by, robot, weapon, damage }: HitHappening) => {
+        // A shot or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
+        if (damage > 0 && by !== robot)
+          tell(by, { type: "shotLanded", event: { weapon, target: robots[robot]!.name, damage } });
+      };
+      // All that ramming did to others is told before what it cost anyone. Two that ram each other then hear of it in
+      // the same order, whichever is listed first.
+      const rammed = happened.filter((happening) => happening.type === "hit" && happening.weapon === "ramming");
       for (const happening of happened) {
+        if (happening === rammed[0]) rammed.forEach(tellLanded);
         if (happening.type === "collision") {
           tell(happening.robot, { type: "collide", event: { with: happening.with, bearing: happening.bearing } });
         } else if (happening.type === "hit" && happening.damage > 0) {
           const { weapon, damage, bearing } = happening;
           tell(happening.robot, { type: "hit", event: { weapon, damage, bearing } });
-          // A shot or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
-          if (happening.by !== happening.robot)
-            tell(happening.by, {
-              type: "shotLanded",
-              event: { weapon, target: robots[happening.robot]!.name, damage },
-            });
+          if (weapon !== "ramming") tellLanded(happening);
         } else if (happening.type === "shieldHit") {
           const { weapon, damage, bearing } = happening;
           tell(happening.robot, { type: "shieldHit", event: { weapon, damage, bearing } });

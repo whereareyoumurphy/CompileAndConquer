@@ -66,7 +66,7 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
   };
 }
 
-/** The shield in words: whether it is up, or could be, and what it is waiting for if not. `leastEnergy` is what raising it takes. */
+/** The shield in words: whether it is up, or could be, and what it is waiting for if not. A charge, which keeps it down too, has a reading of its own. `leastEnergy` is what raising it takes. */
 export function shieldText({ energy, shield }: Pick<Readings, "energy" | "shield">, leastEnergy: number): string {
   if (shield.up) return `up, ${Math.round(shield.heading) % 360}°`;
   if (shield.waitTicks > 0) return `waiting ${shield.waitTicks}`;
