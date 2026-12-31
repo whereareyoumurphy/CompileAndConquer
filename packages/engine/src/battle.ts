@@ -436,9 +436,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       for (const { robot } of inPlay) {
         const { state, targetSpeed, effort } = robot;
         state.speed = nextSpeed(state.speed, targetSpeed, rules);
-        // Asked for less, or to go the other way, a robot gives up leaning at once.
-        const leansOn = effort * targetSpeed > 0 && Math.abs(targetSpeed) >= Math.abs(effort);
-        robot.effort = leansOn ? nextSpeed(effort, targetSpeed, rules) : state.speed;
+        // Asked to stop, or to go the other way, a robot gives up leaning at once.
+        robot.effort = effort * targetSpeed > 0 ? nextSpeed(effort, targetSpeed, rules) : state.speed;
       }
       for (const collision of moveRobots(inPlay.map(({ robot }) => robot))) {
         const { other, bearing } = collision;

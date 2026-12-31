@@ -244,6 +244,17 @@ describe("a robot that runs into another robot", () => {
     expect(apart(frames[touched + 48]!.robots[0]!, b!)).toBeGreaterThan(60);
   });
 
+  it("goes on sliding when it is asked for a little less speed", () => {
+    const [a, b] = starts(6);
+    const heading = headingFrom(a!, b!) + (Math.asin(20 / apart(a!, b!)) * 180) / Math.PI;
+    const slowing = (tick: number) =>
+      `onTick(() => { turnTo(${heading}); if (battle.tick > ${SETTLED}) setSpeed(battle.tick > ${tick} ? 5 : 6); });`;
+    const touched = battle([slowing(999), ""], 200, 6).frames.findIndex((f) => f.happened.length > 0);
+    const { frames } = battle([slowing(touched), ""], touched + 1, 6);
+    // At 30° off its heading, a quarter of the 5 it has braked to is left, not of the 1.5 it had been held to.
+    expect(frames[touched + 1]!.robots[0]!.speed).toBeGreaterThan(1.25);
+  });
+
   it("speeds up from how fast it was really going once the robot in its way has gone", () => {
     // Head-on into the other, which waits and then backs straight out of the way.
     const [a, b] = starts(6);
@@ -298,9 +309,9 @@ describe("a robot that runs into another robot", () => {
     const programs = Array.from({ length: 8 }, (_, i) => milling(i));
     for (const arena of [openField, pillars, divide]) {
       const { frames } = battle(programs, 1500, 2, arena);
-      let bumps = 0;
+      let collisions = 0;
       for (const f of frames) {
-        bumps += f.happened.filter((h) => h.type === "collision" && h.with === "robot").length;
+        collisions += f.happened.filter((h) => h.type === "collision" && h.with === "robot").length;
         for (const robot of f.robots) {
           for (const wall of arena.walls) expect(distanceToWall(robot, wall)).toBeGreaterThanOrEqual(RADIUS - HAIR);
         }
@@ -311,7 +322,7 @@ describe("a robot that runs into another robot", () => {
         }
       }
       // The test means nothing unless robots really did meet.
-      expect(bumps).toBeGreaterThan(0);
+      expect(collisions).toBeGreaterThan(0);
     }
   });
 });

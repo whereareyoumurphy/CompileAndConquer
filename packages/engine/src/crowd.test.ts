@@ -86,3 +86,39 @@ describe("a crowd of robots", () => {
     });
   }
 });
+
+describe("a robot that was leaning on another", () => {
+  const robot = (x: number, y: number, heading: number, speed: number): Movable => ({
+    state: { x, y, heading, speed },
+    effort: speed,
+  });
+
+  it("is not sped up by a third that runs into it from behind once the first has gone", () => {
+    const move = startMovement(openField, defaultRuleset);
+    const leaning = robot(500, 500, 0, 6);
+    const inTheWay = robot(500, 541, 0, 0);
+    const behind = robot(500, 457, 0, 6);
+    move([leaning, inTheWay]);
+    expect(leaning).toMatchObject({ state: { speed: 0 }, effort: 6 });
+    // The one in the way is destroyed. The leaning robot has only its real speed to set off from.
+    leaning.state.speed = 0.5;
+    const collisions = move([leaning, behind]);
+    expect(collisions).toHaveLength(2);
+    expect(leaning.state.speed).toBe(0.5);
+    expect(leaning.effort).toBe(0.5);
+  });
+
+  it("does not take its effort over to another robot it then runs into", () => {
+    const move = startMovement(openField, defaultRuleset);
+    const leaning = robot(500, 500, 0, 6);
+    move([leaning, robot(500, 541, 0, 0)]);
+    leaning.state.speed = 0.5;
+    // This one stands 30° off its path, just out of touch: half of its real 0.5 is left along the surface.
+    const angle = Math.PI / 6;
+    const { x, y } = leaning.state;
+    const next = robot(x + 40.1 * Math.sin(angle), y + 40.1 * Math.cos(angle), 0, 0);
+    move([leaning, next]);
+    expect(leaning.state.speed).toBeCloseTo(0.125, 2);
+    expect(leaning.effort).toBe(0.5);
+  });
+});

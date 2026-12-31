@@ -1,3 +1,4 @@
+import { normaliseHeading } from "./angles.ts";
 import { cosDegrees, distance, headingOf, sinDegrees } from "./maths.ts";
 import type { Arena, Wall } from "./arena.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -77,9 +78,14 @@ interface Mover extends Step {
   robot: Movable;
   /** When the present step began, at `x, y`. */
   since: number;
-  /** The movement it is trying to make: its speed along its heading, or none once a wall or the boundary has stopped it. */
-  wantedX: number;
-  wantedY: number;
+  /** The way it faces, as a direction of length one. */
+  facing: { x: number; y: number };
+  /** The speed it is trying for along its heading: its effort while it leans on another robot, or else its speed. */
+  trying: number;
+  /** Whether other robots keep it from moving as it is trying to. */
+  heldBack: boolean;
+  /** What it was in contact with as the tick began. */
+  before: ReadonlySet<Obstacle>;
   /** The wall or side its present step ends at, and when. */
   ahead: { at: number; obstacle: Side | Wall } | undefined;
   /** What it has run into this tick, and when. */
@@ -101,9 +107,11 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
   return (robots) => {
     const movers = robots.map((robot): Mover => {
       const { x, y, heading, speed } = robot.state;
-      const dx = sinDegrees(heading) * speed;
-      const dy = cosDegrees(heading) * speed;
-      const mover = { robot, x, y, dx, dy, since: 0, wantedX: dx, wantedY: dy, ahead: undefined, met: new Map() };
+      const facing = { x: sinDegrees(heading), y: cosDegrees(heading) };
+      const [dx, dy] = [facing.x * speed, facing.y * speed];
+      const before = contacts.get(robot) ?? new Set<Obstacle>();
+      const tick = { since: 0, facing, trying: speed, heldBack: false, before, ahead: undefined, met: new Map() };
+      const mover: Mover = { robot, x, y, dx, dy, ...tick };
       setOff(mover, 0, dx, dy, arena, radius);
       return mover;
     });
@@ -113,27 +121,23 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
     const maxX = arena.width - radius;
     const maxY = arena.height - radius;
     for (const mover of movers) {
-      const { robot, dx, dy, wantedX, wantedY } = mover;
+      const { robot, dx, dy, facing, trying } = mover;
       const body = robot.state;
       const end = positionAt(mover, 1);
       body.x = Math.min(maxX, Math.max(radius, end.x));
       body.y = Math.min(maxY, Math.max(radius, end.y));
-      const stopped = [...mover.met.keys()].some((obstacle) => !isMover(obstacle));
-      const heldBack = !stopped && (dx !== wantedX || dy !== wantedY);
-      if (stopped || (dx === 0 && dy === 0)) body.speed = 0;
-      else if (heldBack) body.speed = dx * sinDegrees(body.heading) + dy * cosDegrees(body.heading);
-      else if (mover.met.size > 0) body.speed = robot.effort;
-      if (!heldBack) robot.effort = body.speed;
+      if (dx === 0 && dy === 0) body.speed = 0;
+      else body.speed = mover.heldBack ? dx * facing.x + dy * facing.y : trying;
+      robot.effort = mover.heldBack ? trying : body.speed;
     }
 
     const collisions: Collision[] = [];
     const nextContacts = new Map<Movable, Set<Obstacle>>();
     movers.forEach((mover, robot) => {
       const body = mover.robot.state;
-      const before = contacts.get(mover.robot) ?? new Set();
       const begun = [...mover.met]
         .map(([obstacle, at]) => ({ obstacle, at, bearing: bearingTo(body, obstacle) }))
-        .filter(({ obstacle }) => !before.has(isMover(obstacle) ? obstacle.robot : obstacle))
+        .filter(({ obstacle }) => !mover.before.has(contactOf(obstacle)))
         // In the order they happened, and never in the order robots are listed in.
         .sort((a, b) => a.at - b.at || a.bearing - b.bearing);
       for (const { obstacle, bearing } of begun) {
@@ -144,8 +148,8 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
       // A robot sliding round another leaves a sliver of space every tick, and closes it in the next:
       // they are in contact for as long as they meet every tick, or stay touching.
       const now = new Set<Obstacle>();
-      for (const obstacle of mover.met.keys()) now.add(isMover(obstacle) ? obstacle.robot : obstacle);
-      for (const obstacle of before) {
+      for (const obstacle of mover.met.keys()) now.add(contactOf(obstacle));
+      for (const obstacle of mover.before) {
         const there = !isRobot(obstacle) || robots.includes(obstacle);
         if (there && gapTo(body, obstacle, arena, radius) <= TOUCHING) now.add(obstacle);
       }
@@ -157,6 +161,8 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
 }
 
 const isMover = (obstacle: Side | Wall | Mover): obstacle is Mover => typeof obstacle === "object" && "met" in obstacle;
+/** What a robot has run into, as it is remembered from tick to tick. */
+const contactOf = (obstacle: Side | Wall | Mover): Obstacle => (isMover(obstacle) ? obstacle.robot : obstacle);
 const isRobot = (obstacle: Obstacle): obstacle is Movable => typeof obstacle === "object" && "effort" in obstacle;
 
 /** Moves every robot to the end of the tick, from one meeting to the next. */
@@ -185,25 +191,18 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number) {
     const changed = new Set<Mover>();
     for (const mover of blocked) {
       if (!mover.met.has(mover.ahead!.obstacle)) mover.met.set(mover.ahead!.obstacle, now);
-      mover.wantedX = 0;
-      mover.wantedY = 0;
       changed.add(mover);
     }
     for (const [a, b] of pairs) {
       if (!a.met.has(b)) a.met.set(b, now);
       if (!b.met.has(a)) b.met.set(a, now);
-      for (const mover of [a, b]) {
-        const { state, effort } = mover.robot;
-        // A robot that a wall or the boundary has stopped this tick stays stopped.
-        if (mover.wantedX !== 0 || mover.wantedY !== 0) {
-          mover.wantedX = sinDegrees(state.heading) * effort;
-          mover.wantedY = cosDegrees(state.heading) * effort;
-        }
-        changed.add(mover);
-      }
+      changed.add(a).add(b);
     }
 
     const steps = [...changed].map((mover) => {
+      // A robot that a wall or the boundary has stopped stays where it is.
+      if ([...mover.met.keys()].some((obstacle) => !isMover(obstacle)))
+        return { mover, x: 0, y: 0, trying: 0, heldBack: false };
       const at = positionAt(mover, now);
       const others = [...mover.met.keys()].filter(isMover).filter((other) => {
         // One it met earlier in the tick and has since slid clear of is no longer in the way.
@@ -211,15 +210,27 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number) {
         const met = pairs.some(([a, b]) => (a === mover && b === other) || (a === other && b === mover));
         return met || distance(there.x - at.x, there.y - at.y) <= 2 * radius + SLACK;
       });
-      if (others.length > 0 && meetings >= MOST_MEETINGS) return { mover, x: 0, y: 0 };
+      const { state, effort } = mover.robot;
+      if (others.length > 0 && meetings >= MOST_MEETINGS)
+        return { mover, x: 0, y: 0, trying: state.speed, heldBack: true };
       const directions = others.map((other) => {
         const there = positionAt(other, now);
         const apart = distance(there.x - at.x, there.y - at.y);
-        return { x: (there.x - at.x) / apart, y: (there.y - at.y) / apart };
+        return { x: (there.x - at.x) / apart, y: (there.y - at.y) / apart, contact: mover.before.has(other.robot) };
       });
-      return { mover, ...slide(mover.wantedX, mover.wantedY, directions) };
+      const { facing } = mover;
+      // It has its effort only against a robot it was in contact with already, and still presses on: not
+      // against one it has just run into, nor one that has run into it.
+      const leans = directions.some((n) => n.contact && (facing.x * n.x + facing.y * n.y) * effort > NO_SPEED);
+      const trying = leans ? effort : state.speed;
+      const wanted = { x: facing.x * trying, y: facing.y * trying };
+      const left = slide(wanted.x, wanted.y, directions);
+      return { mover, ...left, trying, heldBack: left.x !== wanted.x || left.y !== wanted.y };
     });
-    for (const { mover, x, y } of steps) setOff(mover, now, x, y, arena, radius);
+    for (const { mover, x, y, trying, heldBack } of steps) {
+      setOff(mover, now, x, y, arena, radius);
+      Object.assign(mover, { trying, heldBack });
+    }
   }
 }
 
@@ -270,8 +281,7 @@ function setOff(mover: Mover, now: number, dx: number, dy: number, arena: Arena,
 function bearingTo(body: Body, obstacle: Side | Wall | Mover): number {
   if (typeof obstacle === "number") return obstacle;
   const to = isMover(obstacle) ? obstacle.robot.state : nearestOn(obstacle, body);
-  const degrees = headingOf(to.x - body.x, to.y - body.y);
-  return degrees < 0 ? degrees + 360 : degrees;
+  return normaliseHeading(headingOf(to.x - body.x, to.y - body.y));
 }
 
 /** The point of a wall nearest to another point. */

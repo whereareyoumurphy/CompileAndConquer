@@ -292,7 +292,7 @@ describe("a program that goes wrong", () => {
     // Under way until tick 4, then idle: its orders are dropped and it brakes to a halt.
     expect(speeds(inTick)).toEqual([0, 0.5, 1, 1.5, 0.5, 0]);
 
-    // Three 8 MB pieces taken on tick 2 and then held: the robot is idle within a second of battle time.
+    // Three 8 MB pieces taken on tick 2 and then held: the robot is idle by the next time its memory is measured.
     const states = drive(
       60,
       `let big = null;
