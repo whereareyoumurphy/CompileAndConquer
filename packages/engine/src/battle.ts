@@ -128,21 +128,10 @@ export interface HitHappening {
 }
 
 /** A robot's shield stopping a gun shot, or the part of a blast that would have caught the robot. */
-export interface ShieldHitHappening {
+export interface ShieldHitHappening extends Omit<HitHappening, "type" | "damage"> {
   type: "shieldHit";
-  /** The robot whose shield it was. */
-  robot: number;
-  /** The robot whose shot it was: the same robot, when its shield stopped its own blast. */
-  by: number;
-  weapon: Weapon;
-  projectile: number;
   /** The damage it stopped: all that the shot would have done. */
   damage: number;
-  /** The compass heading, from the robot, that the shot came from. */
-  bearing: number;
-  /** Where the shot struck, or the centre of the blast. */
-  x: number;
-  y: number;
 }
 
 /** A robot's shield running out of energy, and so dropping. */
@@ -205,7 +194,7 @@ export interface WeaponStatistics {
 }
 
 export interface ShieldStatistics {
-  /** Hits stopped, counted once for each robot's shield that stopped some of a blast. */
+  /** Hits stopped: gun shots, and blasts that would have caught the robot. */
   hits: number;
   /** Damage stopped. It is nobody's damage dealt or taken. */
   damage: number;

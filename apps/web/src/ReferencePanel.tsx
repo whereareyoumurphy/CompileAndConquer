@@ -445,8 +445,8 @@ export function ReferencePanel() {
               If a program runs out of budget in a tick, or throws an error, its turn ends there. What it had already
               asked for that tick still counts, the robot carries on as it was, the game writes a note in the log, and
               the program runs again next tick with its variables as they were. If that happens during setup, or the
-              program holds more than {megabytes(rules.memoryCapBytes)} of memory, the robot sits idle for the rest of
-              the battle.
+              program holds more than {megabytes(rules.memoryCapBytes)} of memory, the robot sits idle, its shield down,
+              for the rest of the battle.
             </p>
             <p>
               Nothing a program leaves for later is run, such as what is given to a promise's <code>then</code>. The

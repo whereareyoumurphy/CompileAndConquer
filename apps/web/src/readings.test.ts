@@ -144,7 +144,7 @@ describe("the shield reading in words", () => {
     expect(shieldText({ energy: 9.8, shield: down }, 10)).toBe("needs 10 energy");
   });
 
-  it("names the energy it needs before the wait, which is over sooner", () => {
-    expect(shieldText({ energy: 0, shield: { ...down, waitTicks: 10 } }, 10)).toBe("needs 10 energy");
+  it("names the wait before the energy it needs, as a refusal does", () => {
+    expect(shieldText({ energy: 0, shield: { ...down, waitTicks: 10 } }, 10)).toBe("waiting 10");
   });
 });

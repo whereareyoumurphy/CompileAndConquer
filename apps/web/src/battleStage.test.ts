@@ -273,9 +273,15 @@ describe("a battle set out to be drawn", () => {
     const { camera } = battleCamera(pillars, { width: 1000, height: 800 });
     const show = (strength: number) => {
       stage.set(sceneOf({ robots: [robot({ shield: { heading: 0, strength } })] }), 0, false, camera);
-      return shownOn(stage);
+      const strengths: unknown[] = [];
+      stage.world.traverseVisible((thing) => {
+        if (thing instanceof Mesh && thing.material instanceof ShaderMaterial && thing.material.uniforms.strength)
+          strengths.push(thing.material.uniforms.strength.value);
+      });
+      return strengths;
     };
-    expect(show(0.5)).not.toEqual(show(1));
+    expect(show(1)).toEqual([1]);
+    expect(show(0.25)).toEqual([0.25]);
   });
 
   it("paints smoke, sparks and impacts where they are", () => {

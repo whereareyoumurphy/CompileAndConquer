@@ -203,8 +203,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   };
 
   const shieldOf = (robot: number): SceneShield | null => {
-    const { health, shieldHeading } = from.robots[robot]!;
-    if (health === 0) return null;
+    const { shieldHeading } = from.robots[robot]!;
     if (shieldHeading !== null) {
       const turn = angleBetween(shieldHeading, to.robots[robot]!.shieldHeading ?? shieldHeading);
       return { heading: normaliseHeading(shieldHeading + turn * part), strength: 1 };

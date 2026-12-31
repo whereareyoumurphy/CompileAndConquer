@@ -729,7 +729,7 @@ describe("the effects in a scene", () => {
 });
 
 describe("a shield in the scene", () => {
-  /** Alpha over ten ticks: its shield up from tick 1 to tick 3, turning, and lowered in tick 4. */
+  /** Alpha over 14 ticks: its shield up from tick 1 to tick 3, turning, and lowered in tick 4. */
   const shielded = (change: (frames: Recording["frames"]) => void = () => {}): Recording => {
     const headings = [null, 350, 2, 14];
     const frames = Array.from({ length: 15 }, (_, tick) => ({
@@ -770,11 +770,12 @@ describe("a shield in the scene", () => {
     expect(shieldAt(4, spent)).toEqual({ heading: 77, strength: 0.75 });
   });
 
-  it("is not there over a robot that has been destroyed", () => {
+  it("fades too over a robot destroyed while it was up", () => {
     const fallen = shielded((frames) => {
       for (const frame of frames.slice(4)) frame.robots[0]!.health = 0;
     });
-    expect(shieldAt(4, fallen)).toBeNull();
+    expect(shieldAt(6, fallen)).toEqual({ heading: 14, strength: 0.75 });
+    expect(shieldAt(12, fallen)).toBeNull();
   });
 
   it("comes with its robot's energy", () => {

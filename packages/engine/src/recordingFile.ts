@@ -101,9 +101,9 @@ export function readRecording(text: string): RecordingRead {
         isRobot(happening.robot) &&
         // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what; a hit
         // also by how much, and a shield that ran out by where it pointed.
-        ((happening.type !== "hit" && happening.type !== "shieldHit" && happening.type !== "destroyed") ||
+        (!["hit", "shieldHit", "destroyed"].includes(happening.type) ||
           (isRobot(happening.by) && typeof happening.weapon === "string")) &&
-        ((happening.type !== "hit" && happening.type !== "shieldHit") || areNumbers(happening, "damage")) &&
+        (!["hit", "shieldHit"].includes(happening.type) || areNumbers(happening, "damage")) &&
         (happening.type !== "shieldOut" || areNumbers(happening, "heading")),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED_RECORDING);

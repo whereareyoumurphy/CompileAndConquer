@@ -66,6 +66,6 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
 /** The shield in words: whether it is up, or could be, and what it is waiting for if not. `leastEnergy` is what raising it takes. */
 export function shieldText({ energy, shield }: Pick<Readings, "energy" | "shield">, leastEnergy: number): string {
   if (shield.up) return `up, ${Math.round(shield.heading) % 360}°`;
-  if (energy < leastEnergy) return `needs ${leastEnergy} energy`;
-  return shield.waitTicks > 0 ? `waiting ${shield.waitTicks}` : "ready";
+  if (shield.waitTicks > 0) return `waiting ${shield.waitTicks}`;
+  return energy < leastEnergy ? `needs ${leastEnergy} energy` : "ready";
 }
