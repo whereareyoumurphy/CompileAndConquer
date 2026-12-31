@@ -157,6 +157,18 @@ function parseError(program: string): (Error & { pos?: number }) | null {
   }
 }
 
+/** What Sucrase can blame in an arrow function's list of types of its own, once it has read the first name there. */
+const IN_OWN_TYPES = /[,>=]|extends\b/y;
+
+/**
+ * What comes before a function's result, up to its colon. There can be spaces and comments in between.
+ * Each comment can be matched in only one way, and there are limits on them, or some would take forever.
+ */
+const BEFORE_RESULT = /\)\s*(?:(?:\/\*(?:[^*]|\*(?!\/)){0,1000}\*\/|\/\/.{0,1000}$)\s*){0,10}:/gm;
+
+/** How many functions before a blamed place are tried, to find one whose result's type the place is in. */
+const MOST_RESULTS_TRIED = 10;
+
 /**
  * Why Sucrase could not convert a program. When a mistake is inside an arrow function with
  * its parameters in brackets, Sucrase gives up on the function as a whole and blames its
@@ -165,21 +177,47 @@ function parseError(program: string): (Error & { pos?: number }) | null {
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
   let mayRead = MOST_READ_FOR_LINE;
-  /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
-  const furtherIn = (from: number) => {
-    const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
-    for (const arrow of line.matchAll(/=>/g)) {
-      const body = from + arrow.index + 2;
-      // There can be many arrows on a line, each with the rest of the program to read.
-      mayRead -= program.length - body;
-      if (mayRead < 0) return null;
-      // Everything before the body becomes spaces, so that places in it stay what they were.
-      const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
-      const inner = readTo();
-      // If all that comes before the mistake can be read, the body ended there and is sound.
-      if (inner?.pos !== undefined && readTo(inner.pos)) return inner;
+  /** Where the types of the functions' results begin, each just after its colon. */
+  const results = [...program.matchAll(BEFORE_RESULT)].map((before) => before.index + before[0].length);
+  /**
+   * The arrow that ends a function's types, which are read from this place on, or null if none does.
+   * With the prefix, Sucrase can read them over any number of lines, and stops at the arrow. What is
+   * read counts towards the limit.
+   */
+  const arrowAfter = (prefix: string, typesStart: number): number | null => {
+    const stop = parseError(prefix + program.slice(typesStart))?.pos;
+    if (stop === undefined) return null;
+    const arrow = typesStart + stop - prefix.length;
+    mayRead -= arrow - typesStart;
+    return program.startsWith("=>", arrow) ? arrow : null;
+  };
+  /** The arrow of the function that Sucrase gave up on, or null if it blames something else at this place. */
+  const arrowOf = (blamed: number): number | null => {
+    // The place can be the colon before the function's result, or anywhere in the result's type.
+    // That type can have methods, with results of their own that end before the place or cannot be read.
+    const before = results.filter((typesStart) => typesStart <= blamed + 1).slice(-MOST_RESULTS_TRIED);
+    for (const typesStart of before.reverse()) {
+      // In a list of types nothing else is read, should this be no function but a conditional.
+      const arrow = arrowAfter("let f: A<() =>", typesStart);
+      if (arrow !== null && arrow > blamed) return arrow;
     }
-    return null;
+    if (program.startsWith("=>", blamed)) return blamed;
+    IN_OWN_TYPES.lastIndex = blamed;
+    return IN_OWN_TYPES.test(program) ? arrowAfter("function f<T", blamed) : null;
+  };
+  /** The mistake inside the function that is blamed, if there is one. */
+  const furtherIn = (from: number) => {
+    const arrow = arrowOf(from);
+    if (arrow === null) return null;
+    const body = arrow + 2;
+    // There can be many functions inside each other, each with the rest of the program to read.
+    mayRead -= program.length - body;
+    if (mayRead < 0) return null;
+    // Everything before the body becomes spaces, so that places in it stay what they were.
+    const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
+    const inner = readTo();
+    // If all that comes before the mistake can be read, the body ended there and is sound.
+    return inner?.pos !== undefined && readTo(inner.pos) ? inner : null;
   };
   let error = thrown;
   for (let inner: typeof error | null = error; inner?.pos !== undefined; inner = furtherIn(inner.pos)) error = inner;
