@@ -1,7 +1,7 @@
 import { loadSandbox } from "@compile-and-conquer/engine";
 import { expect, it } from "vitest";
-import { sampleNamed, sampleRobots } from "./sampleRobots.ts";
-import { oneOnOnes, without, type Mechanic, type Trialist } from "./sampleTrials.ts";
+import { sampleRobots } from "./sampleRobots.ts";
+import { oneOnOnes, sampleNamed, without, type Mechanic, type Trialist } from "./sampleTrials.ts";
 import { seedsFor, seedsUsed } from "./trialSeeds.ts";
 
 /** Battles against each opponent. */

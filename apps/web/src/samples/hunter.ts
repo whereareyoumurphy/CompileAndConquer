@@ -11,8 +11,12 @@ const EDGE = 70;
 const WATCH = 8;
 /** Ticks from one glance ahead for mines to the next. */
 const GLANCE_EVERY = 24;
-/** Ticks it takes to turn to face the other way. */
-const TURN_ROUND = 180 / rules.bodyTurnRate;
+/** Ticks it backs off for when it runs into a wall: time to turn round and get clear. */
+const BACK_OFF = 45;
+/** Raise the shield to a missile this near. */
+const MISSILE_NEAR = 80;
+/** With no more health than this, it goes for a repair. */
+const HURT = 75;
 
 /** The robot it is after, as the radar last reported it. */
 let target: RobotContact | null = null;
@@ -32,8 +36,8 @@ let patrol = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2, since: 0 };
 let side = 1;
 let wasHit = false;
 let bumped = false;
-/** The bearing of the last thing it ran into. */
-let against = 0;
+/** The way clear of the last wall it ran into, and the tick until which it goes that way. */
+let clear = { heading: 0, until: 0 };
 /** The name of a robot that was destroyed, until the tick handler has dealt with it. */
 let gone = "";
 /** When the next gun round is due, and the bearing it should come from. */
@@ -43,7 +47,7 @@ let repair: { x: number; y: number } | null = null;
 /** The last mine it saw. */
 let mine: { x: number; y: number } | null = null;
 
-/** A round has arrived, so the gun that fired it is reloading: expect the next when it is done. */
+/** A round has arrived. A gun fires again as soon as it has reloaded, so the next should be as long behind this one. */
 function expectNext(hit: { weapon: string; bearing: number }) {
   // The round arrived in the previous tick, which is when events are from.
   if (hit.weapon === "gun") due = { tick: battle.tick - 1 + rules.gunReload, bearing: hit.bearing };
@@ -63,7 +67,11 @@ onReplenished(() => {
 onCollide((bump) => {
   // A turn asked for here would be overwritten by the tick handler, so it is only remembered.
   bumped = true;
-  against = bump.bearing;
+  // It slides round a robot, but a wall holds it for as long as it keeps driving at it. This is told only once.
+  if (bump.with !== "robot") {
+    clear = { heading: bump.bearing + 150 + random() * 60, until: battle.tick + BACK_OFF };
+    repair = null;
+  }
 });
 
 onRobotDestroyed((destroyed) => {
@@ -77,11 +85,6 @@ function patrolElsewhere() {
     y: EDGE + random() * (battle.arenaHeight - 2 * EDGE),
     since: battle.tick,
   };
-}
-
-/** Sets off straight away from what it is up against: most other ways lead back into it. */
-function backAway() {
-  patrol = { ...pointAt(against + 180, 100), since: battle.tick };
 }
 
 /** The compass heading to aim along so that a shot at this speed meets the target where it is going. */
@@ -123,7 +126,7 @@ onTick(() => {
 
   if (seen.mines.length > 0) mine = pointAt(seen.mines[0].bearing, seen.mines[0].distance);
   for (const found of seen.replenishments) {
-    if (found.kind === "repair" && robot.health <= 75) repair = pointAt(found.bearing, found.distance);
+    if (found.kind === "repair" && robot.health <= HURT) repair = pointAt(found.bearing, found.distance);
   }
   // Somebody else got there first, or the drain took it away.
   if (repair && (battle.draining || distanceTo(repair.x, repair.y) < 15)) repair = null;
@@ -148,28 +151,25 @@ onTick(() => {
   }
 
   // Raise the shield just before something lands, and lower it straight after.
-  if (seen.missiles.length > 0 && seen.missiles[0].distance < 80) raiseShield(seen.missiles[0].bearing);
+  if (seen.missiles.length > 0 && seen.missiles[0].distance < MISSILE_NEAR) raiseShield(seen.missiles[0].bearing);
   else if (Math.abs(battle.tick - due.tick) <= 1) raiseShield(due.bearing);
   else if (robot.shield.up) lowerShield();
 
   if (!target) {
     // Search on the move, starting with the middle of the arena: the radar does not reach everywhere
-    // from any one place, and walls hide what is behind them. Somewhere that takes too long to get to
-    // is given up for somewhere else, and so is one with something in the way that still holds it when
-    // it has had time to turn.
-    const tried = battle.tick - patrol.since;
-    const stuck = robot.speed === 0 && tried > TURN_ROUND;
-    if (stuck) backAway();
-    else if (tried > 300 || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
+    // from any one place, and walls hide what is behind them. Somewhere with something in the way, or
+    // that takes too long to get to, is given up for somewhere else.
+    if (bumped || battle.tick - patrol.since > 300 || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
     bumped = false;
-    turnTo(headingTo(patrol.x, patrol.y));
+    turnTo(battle.tick < clear.until ? clear.heading : headingTo(patrol.x, patrol.y));
     setSpeed(rules.topSpeedForward);
     return;
   }
 
   // Where the target is, and from that and where it was a few ticks ago, how it is moving.
   const { x, y } = pointAt(target.bearing, target.distance);
-  if (lostFor === 0) {
+  // Only in a tick that saw it: a bearing from before a glance is out of date.
+  if (seen.robots.length > 0) {
     if (!before) before = { x, y, tick: battle.tick };
     else if (battle.tick - before.tick >= WATCH) {
       const ticks = battle.tick - before.tick;
@@ -186,7 +186,8 @@ onTick(() => {
   bumped = false;
   const nearEdge =
     robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
-  if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
+  if (battle.tick < clear.until) turnTo(clear.heading);
+  else if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
   else if (mine && mineAhead()) turnTo(roundMine(mine));
   else if (repair) turnTo(headingTo(repair.x, repair.y));
   else if (target.distance > CIRCLE_AT + 40) turnTo(target.bearing + side * 40);

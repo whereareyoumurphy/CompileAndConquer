@@ -12,20 +12,27 @@ const LOOK_ROUND_EVERY = 48;
 /** Ticks the target may go unseen: a look all the way round, and a few more. */
 const LOST_AFTER = 5 + 360 / rules.radarTurnRate;
 
+/** Ticks it backs off for when it runs into a wall: time to turn round and get clear. */
+const BACK_OFF = 45;
+/** With no more health than this, a repair does it much good. */
+const HURT = 85;
+/** With fewer gun rounds than this, so does ammunition. */
+const LOW_ON_ROUNDS = 80;
+
 /** The robot it is fighting, as the radar last reported it. */
 let target: RobotContact | null = null;
 /** The tick the target was last seen. */
 let seenAt = 0;
 /** Where the radar looks next when it looks round. */
 let look = 0;
-/** How much of a look round is left, in degrees. */
+/** How much of a look round is left, in degrees; none at 0 or below. */
 let toTurn = 0;
 /** Where the target was a few ticks ago, to compare with where it is now. */
 let before: { x: number; y: number; tick: number } | null = null;
 /** How far the target seems to move each tick. */
 let moving = { x: 0, y: 0 };
 /** The replenishment it is going for. */
-let stock: { x: number; y: number } | null = null;
+let replenishment: { x: number; y: number } | null = null;
 /** The mines it knows of. */
 let mines: { x: number; y: number }[] = [];
 /** Which way round it circles: 1 keeps the target on its left, -1 on its right. */
@@ -34,20 +41,27 @@ let side = 1;
 let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
 /** Whether it ran into something, until the tick handler has dealt with it. */
 let bumped = false;
+/** The way clear of the last wall it ran into, and the tick until which it goes that way. */
+let clear = { heading: 0, until: 0 };
 
 onReplenished((taken) => {
   log("took", taken.kind);
-  stock = null;
+  replenishment = null;
 });
 
-onCollide(() => {
+onCollide((bump) => {
   bumped = true;
+  // It slides round a robot, but a wall holds it for as long as it keeps driving at it. This is told only once.
+  if (bump.with !== "robot") {
+    clear = { heading: bump.bearing + 150 + random() * 60, until: battle.tick + BACK_OFF };
+    replenishment = null;
+  }
 });
 
 /** Whether a replenishment of this kind would do it much good. */
 function wanted(kind: ReplenishmentKind): boolean {
-  if (kind === "repair") return robot.health <= 85;
-  return robot.gun.ammo < 80 || robot.mine.ammo < rules.mineAmmo;
+  if (kind === "repair") return robot.health <= HURT;
+  return robot.gun.ammo < LOW_ON_ROUNDS || robot.mine.ammo < rules.mineAmmo;
 }
 
 /** Works out how the target is moving from where it was a few ticks ago. */
@@ -99,7 +113,10 @@ function searchHeading(): number {
 onTick(() => {
   // One scan a tick has to do for everything: mostly the target, and now and then a look all the way
   // round for replenishments and mines, which ends back at the target.
-  if (target && battle.tick % LOOK_ROUND_EVERY === 0) toTurn = 360;
+  if (target && battle.tick % LOOK_ROUND_EVERY === 0) {
+    look = target.bearing;
+    toTurn = 360;
+  }
   let seen: ScanResult;
   if (target && toTurn <= 0) seen = scan(target.bearing, 25);
   else {
@@ -115,17 +132,19 @@ onTick(() => {
     seenAt = battle.tick;
     watch(target);
   } else if (battle.tick - seenAt > LOST_AFTER) target = null;
-  for (const found of seen.replenishments) if (wanted(found.kind)) stock = pointAt(found.bearing, found.distance);
+  for (const found of seen.replenishments)
+    if (wanted(found.kind)) replenishment = pointAt(found.bearing, found.distance);
   for (const found of seen.mines) remember(pointAt(found.bearing, found.distance));
   // Somebody else got there first, or the drain took it away.
-  if (stock && (battle.draining || distanceTo(stock.x, stock.y) < 15)) stock = null;
+  if (replenishment && (battle.draining || distanceTo(replenishment.x, replenishment.y) < 15)) replenishment = null;
 
   // Going round steadily is easy to aim ahead of, so change direction when nobody expects it.
   if (bumped || random() < 0.02) side = -side;
   const nearEdge =
     robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
   let course: number;
-  if (stock) course = headingTo(stock.x, stock.y);
+  if (battle.tick < clear.until) course = clear.heading;
+  else if (replenishment) course = headingTo(replenishment.x, replenishment.y);
   else if (!target) course = searchHeading();
   else if (nearEdge) course = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2);
   else course = target.bearing + side * (target.distance > KEEP_AT ? 60 : 120);

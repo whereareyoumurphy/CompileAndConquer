@@ -13,6 +13,11 @@ const WATCH = 8;
 /** Ticks from one glance ahead for mines to the next. */
 const GLANCE_EVERY = 96;
 
+/** Ticks it backs off for when it runs into a wall: time to turn round and get clear. */
+const BACK_OFF = 45;
+/** Raise the shield to a missile this near. */
+const MISSILE_NEAR = 80;
+
 /** The robot it is fighting, as the radar last reported it. */
 let target: RobotContact | null = null;
 /** Ticks since the target was last seen. */
@@ -27,6 +32,8 @@ let side = 1;
 let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
 /** Whether it ran into something, until the tick handler has dealt with it. */
 let bumped = false;
+/** The way clear of the last wall it ran into, and the tick until which it goes that way. */
+let clear = { heading: 0, until: 0 };
 /** Where the target was a few ticks ago, to compare with where it is now. */
 let before: { x: number; y: number; tick: number } | null = null;
 /** How far the target seems to move each tick. */
@@ -36,7 +43,7 @@ let due = { tick: -100, bearing: 0 };
 /** The last mine it saw. */
 let mine: { x: number; y: number } | null = null;
 
-/** A round has arrived, so the gun that fired it is reloading: expect the next when it is done. */
+/** A round has arrived. A gun fires again as soon as it has reloaded, so the next should be as long behind this one. */
 function expectNext(hit: { weapon: string; bearing: number }) {
   // The round arrived in the previous tick, which is when events are from.
   if (hit.weapon === "gun") due = { tick: battle.tick - 1 + rules.gunReload, bearing: hit.bearing };
@@ -46,8 +53,12 @@ function expectNext(hit: { weapon: string; bearing: number }) {
 onHit(expectNext);
 onShieldHit(expectNext);
 
-onCollide(() => {
+onCollide((bump) => {
   bumped = true;
+  // It slides round a robot, but a wall holds it for as long as it keeps driving at it. This is told only once.
+  if (bump.with !== "robot") {
+    clear = { heading: bump.bearing + 150 + random() * 60, until: battle.tick + BACK_OFF };
+  }
 });
 
 /** Works out how the target is moving from where it was a few ticks ago. */
@@ -115,7 +126,7 @@ onTick(() => {
   }
 
   // Raise the shield just before something lands, and lower it straight after.
-  if (seen.missiles.length > 0 && seen.missiles[0].distance < 80) raiseShield(seen.missiles[0].bearing);
+  if (seen.missiles.length > 0 && seen.missiles[0].distance < MISSILE_NEAR) raiseShield(seen.missiles[0].bearing);
   else if (Math.abs(battle.tick - due.tick) <= 1) raiseShield(due.bearing);
   else if (robot.shield.up) lowerShield();
 
@@ -123,7 +134,8 @@ onTick(() => {
   if (bumped || random() < 0.02) side = -side;
   const nearEdge =
     robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
-  if (!target) turnTo(searchHeading());
+  if (battle.tick < clear.until) turnTo(clear.heading);
+  else if (!target) turnTo(searchHeading());
   else if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
   else if (mine && mineAhead()) turnTo(roundMine(mine));
   else if (target.distance > KEEP_AT) turnTo(target.bearing + side * 60);

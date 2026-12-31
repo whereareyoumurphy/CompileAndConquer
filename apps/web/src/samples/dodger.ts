@@ -41,15 +41,18 @@ function sidestep(bearing: number, ticks: number) {
   hurryUntil = battle.tick + ticks;
 }
 
+/** Works out how the target is moving from where it was a few ticks ago. */
+function watch(found: Contact) {
+  const now = pointAt(found.bearing, found.distance);
+  const ticks = before ? battle.tick - before.tick : 0;
+  if (before && ticks < WATCH) return;
+  if (before) moving = { x: (now.x - before.x) / ticks, y: (now.y - before.y) / ticks };
+  before = { ...now, tick: battle.tick };
+}
+
 /** The compass heading to aim along so that a gun round meets the target where it is going. */
 function aimAhead(found: Contact): number {
   const now = pointAt(found.bearing, found.distance);
-  if (!before) before = { ...now, tick: battle.tick };
-  else if (battle.tick - before.tick >= WATCH) {
-    const ticks = battle.tick - before.tick;
-    moving = { x: (now.x - before.x) / ticks, y: (now.y - before.y) / ticks };
-    before = { ...now, tick: battle.tick };
-  }
   const flight = found.distance / rules.gunSpeed;
   return headingTo(now.x + moving.x * flight, now.y + moving.y * flight);
 }
@@ -84,6 +87,7 @@ onTick(() => {
   setSpeed(battle.tick < hurryUntil ? rules.topSpeedForward : 4);
 
   if (target) {
+    watch(target);
     const aim = aimAhead(target);
     aimTo(aim);
     // The nearer a target is, the wider it looks, and the less exact the aim has to be.

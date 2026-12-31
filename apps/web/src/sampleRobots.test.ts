@@ -1,7 +1,7 @@
 import { loadSandbox, openField, pillars, runBattle, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { sampleNamed, sampleRobots } from "./sampleRobots.ts";
-import { oneOnOnes, TIME_LIMIT, type Outcome, type Trialist } from "./sampleTrials.ts";
+import { sampleRobots } from "./sampleRobots.ts";
+import { oneOnOnes, sampleNamed, TIME_LIMIT, type Outcome, type Trialist } from "./sampleTrials.ts";
 import { seedsFor, seedsUsed } from "./trialSeeds.ts";
 
 const sandbox = await loadSandbox();
@@ -104,4 +104,27 @@ describe("the Hunter", () => {
       expect(result.ended, `seed ${seed}`).toBe("last-robot-standing");
     }
   }, 600_000);
+});
+
+describe("a sample robot that moves", () => {
+  // Walls hold a robot that keeps driving at them, and it is told of running into one only once.
+  it.each(["Bull", "Guard", "Scavenger", "Hunter"])(
+    "does not stay against a wall: %s is never still for 5 seconds in Pillars",
+    (name) => {
+      const robots = [sampleNamed(name), sampleNamed("Dodger")];
+      const stuck: string[] = [];
+      for (const seed of seedsFor(10)) {
+        const { frames } = runBattle({ arena: pillars, robots, seed, timeLimit: TIME_LIMIT }, sandbox);
+        let still = 0;
+        for (const [tick, { robots: states }] of frames.entries()) {
+          const at = states[0]!;
+          const before = frames[tick - 1]?.robots[0];
+          still = before && at.health > 0 && at.x === before.x && at.y === before.y ? still + 1 : 0;
+          if (still === 120) stuck.push(`seed ${seed}, until tick ${tick} at least`);
+        }
+      }
+      expect(stuck, seedsUsed(10)).toEqual([]);
+    },
+    600_000,
+  );
 });

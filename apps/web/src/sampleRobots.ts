@@ -28,14 +28,7 @@ export const sampleRobots: SampleRobot[] = [
   { name: "Wall-hugger", description: "Circles the edge, firing inwards.", ...wallHugger },
   { name: "Dodger", description: "Wanders, sidesteps missiles and aims ahead.", ...dodger },
   { name: "Bull", description: "Lines up and charges, then circles while its energy comes back.", ...bull },
-  { name: "Guard", description: "Raises its shield just as a shot is about to land.", ...guard },
+  { name: "Guard", description: "Works out when the next shot is due, and shields itself for that moment.", ...guard },
   { name: "Scavenger", description: "Fetches replenishments and leaves mines behind it.", ...scavenger },
   { name: "Hunter", description: "Locks on, shields, fetches repairs and picks a weapon by distance.", ...hunter },
 ].map((sample, i) => ({ level: i + 1, ...sample }));
-
-/** The sample robot of this name. */
-export function sampleNamed(name: string): SampleRobot {
-  const sample = sampleRobots.find((candidate) => candidate.name === name);
-  if (!sample) throw new Error(`There is no sample robot called "${name}".`);
-  return sample;
-}

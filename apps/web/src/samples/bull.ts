@@ -12,6 +12,9 @@ const CHARGE_PACE = 8;
 /** Ticks between the two sightings that the target's movement is worked out from. */
 const WATCH = 6;
 
+/** Ticks it backs off for when it runs into a wall: time to turn round and get clear. */
+const BACK_OFF = 45;
+
 /** The robot it is after, as the radar last reported it. */
 let target: RobotContact | null = null;
 /** Ticks since the target was last seen. */
@@ -22,13 +25,19 @@ let look = 0;
 let search = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2 };
 /** Whether it ran into something, until the tick handler has dealt with it. */
 let bumped = false;
+/** The way clear of the last wall it ran into, and the tick until which it goes that way. */
+let clear = { heading: 0, until: 0 };
 /** Where the target was a few ticks ago, to compare with where it is now. */
 let before: { x: number; y: number; tick: number } | null = null;
 /** How far the target seems to move each tick. */
 let moving = { x: 0, y: 0 };
 
-onCollide(() => {
+onCollide((bump) => {
   bumped = true;
+  // It slides round a robot, but a wall holds it for as long as it keeps driving at it. This is told only once.
+  if (bump.with !== "robot") {
+    clear = { heading: bump.bearing + 150 + random() * 60, until: battle.tick + BACK_OFF };
+  }
 });
 
 onShotLanded((shot) => {
@@ -80,7 +89,8 @@ onTick(() => {
 
   setSpeed(rules.topSpeedForward);
   if (!target) {
-    turnTo(searchHeading());
+    const course = searchHeading();
+    turnTo(battle.tick < clear.until ? clear.heading : course);
     bumped = false;
     return;
   }
@@ -88,13 +98,14 @@ onTick(() => {
 
   const nearEdge =
     robot.x < EDGE || robot.y < EDGE || robot.x > battle.arenaWidth - EDGE || robot.y > battle.arenaHeight - EDGE;
-  if (robot.energy >= rules.chargeCost && target.distance > NEAREST) {
+  if (battle.tick < clear.until) turnTo(clear.heading);
+  else if (robot.energy >= rules.chargeCost && target.distance > NEAREST) {
     // A charge cannot be steered, so line up first with where the target will be.
     const course = headOff(target, CHARGE_PACE);
     turnTo(course);
     if (target.distance < FURTHEST && Math.abs(angleBetween(robot.heading, course)) < 6) charge();
   } else if (nearEdge) turnTo(headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2));
-  // Too close for a run-up, or waiting for energy: circle, drawing away a little.
+  // Too close for a run-up, or waiting for energy: circle, drawing away if it is near.
   else turnTo(target.bearing + (target.distance < 120 ? 130 : 90));
 
   const aim = headOff(target, rules.gunSpeed);

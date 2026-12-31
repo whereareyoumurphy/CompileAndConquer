@@ -149,7 +149,7 @@ They are defined in [.github/workflows/nightly.yml](.github/workflows/nightly.ym
 
 ### When the sample robots fail on fresh seeds
 
-The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 20 with the robots as they are now. Scavenger beats Guard in about 63% of battles, and will win no more than half of 50 about one night in 25. Spinner beats Sitting Duck in about 69%, and will about one night in 200. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
+The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 25 with the robots as they are now. Spinner beats Sitting Duck in about 64% of battles, and will win no more than half of 50 about one night in 35. Scavenger beats Guard in about 68%, and will about one night in 120. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
 
 ## Using the game
 
