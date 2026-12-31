@@ -42,6 +42,21 @@
   font-size: 15px;
 }
 
+.body h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+
+/* Steps in order, or points one after another. */
+.points {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.points li {
+  margin: 4px 0;
+}
+
 .body p {
   margin: 6px 0;
 }
@@ -63,6 +78,12 @@
 .contents a {
   color: var(--highlight);
   text-decoration: none;
+}
+
+/* Among other words, so it cannot be told as a link by its colour alone. */
+.sample {
+  color: var(--highlight);
+  text-decoration: underline;
 }
 
 .contents a:hover {

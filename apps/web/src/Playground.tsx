@@ -284,6 +284,12 @@ export function Playground({ armoury, remembered }: Props) {
     setScreen("code");
   };
 
+  /** Opens a sample robot's program in the editor, to be read. */
+  const openSample = (sample: string) => {
+    setSelection({ robot: null, version: null, sample });
+    setHighlight(null);
+  };
+
   /** The way to show a line of a robot's program in the editor, or undefined for a robot that is not, or is no longer, one of the player's. */
   const lineShower = (robot: number | null) => {
     const source = phase.is === "watching" && robot !== null ? phase.sources[robot] : null;
@@ -440,7 +446,7 @@ export function Playground({ armoury, remembered }: Props) {
               onOpen={setBeside}
               tabs={[
                 { name: "log", title: "Last battle's log", content: lastLog },
-                { name: "reference", title: "Reference", content: <ReferencePanel /> },
+                { name: "reference", title: "Reference", content: <ReferencePanel onSample={openSample} /> },
               ]}
             />
           </section>
