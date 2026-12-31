@@ -213,7 +213,7 @@ The Playground has two screens, one for code and one for the battle.
 
 Messages, such as why a file was refused, appear under the top bar on either screen and stay until you dismiss them.
 
-Your robots are kept only in the browser you made them in. Use **Back up** in the robot list to save them to a file, and **Import** to bring them back.
+Your robots are kept only in the browser you made them in. Use **Back up** in the robot list to save them to a file, and **Import** to bring them back, or to bring them to another computer. A robot is recognised wherever it goes, even if it was renamed. One that is the same as yours is skipped; for any that differ you are asked once whether to **Replace** yours or **Keep both**. You are also told which versions cannot fight, and on which line: those cannot be added to a battle.
 
 ## How the game looks
 

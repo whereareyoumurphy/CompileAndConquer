@@ -6,6 +6,7 @@ import {
   setupRefusal,
   setupSummary,
   tidySetup,
+  versionToAdd,
   withOwn,
   withoutOwn,
   withSampleCount,
@@ -42,6 +43,28 @@ describe("a new player's first battle", () => {
       "Sitting Duck",
       "Spinner",
     ]);
+  });
+});
+
+describe("the version of a robot that can be added to a battle", () => {
+  const mine = robot("a", "Stalker", 3);
+  const barred = (...versions: number[]) =>
+    new Map(versions.map((number) => [`a-v${number}`, { message: "SyntaxError", line: 1 }]));
+
+  it("is the one asked for, or the latest", () => {
+    expect(versionToAdd(mine, null, barred())).toEqual({ robot: "a", version: null });
+    expect(versionToAdd(mine, "a-v1", barred())).toEqual({ robot: "a", version: "a-v1" });
+    expect(versionToAdd(mine, "deleted", barred())).toEqual({ robot: "a", version: null });
+  });
+
+  it("is never one that cannot fight: a sound one takes its place, the newest if the latest cannot", () => {
+    expect(versionToAdd(mine, "a-v1", barred(1))).toEqual({ robot: "a", version: null });
+    expect(versionToAdd(mine, null, barred(3))).toEqual({ robot: "a", version: "a-v2" });
+    expect(versionToAdd(mine, null, barred(2, 3))).toEqual({ robot: "a", version: "a-v1" });
+  });
+
+  it("is none when no version can fight", () => {
+    expect(versionToAdd(mine, null, barred(1, 2, 3))).toBeNull();
   });
 });
 

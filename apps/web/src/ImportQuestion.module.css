@@ -1,0 +1,76 @@
+/* Over the whole screen, which waits for the answer. */
+.question {
+  composes: panel from "./look/shapes.module.css";
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  color: var(--text);
+  --rim: var(--highlight);
+}
+
+.question::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.question h2 {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.question p {
+  flex: none;
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.matches {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+}
+
+.matches li {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.matches li + li {
+  border-top: 1px solid var(--line);
+}
+
+.matches strong,
+.matches span {
+  display: block;
+}
+
+.matches span {
+  color: var(--dim);
+}
+
+.matches .older {
+  color: var(--highlight);
+}
+
+.answers {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.button {
+  composes: button from "./look/shapes.module.css";
+}

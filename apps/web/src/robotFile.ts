@@ -1,3 +1,4 @@
+import { kindOfFile, kindOfText, WRONG_BUTTON } from "./fileKind.ts";
 import { slug } from "./recordingFile.ts";
 import type { Robot } from "./robotStorage.ts";
 
@@ -26,8 +27,8 @@ const isTime = (value: unknown): value is string => typeof value === "string" &&
 
 /**
  * Reads the text of a robot file. A file is refused unless every robot in it is whole. The
- * ids in the file are passed on as they are (empty where it has none), for the armoury to
- * replace: an imported robot is always a new robot.
+ * ids in the file are passed on as they are (empty where it has none): the armoury knows a
+ * robot it already has by them.
  */
 export function readRobots(text: string): RobotsRead {
   const refuse = (problem: string): RobotsRead => ({ ok: false, problem });
@@ -38,6 +39,7 @@ export function readRobots(text: string): RobotsRead {
   } catch {
     return refuse("This file is not a robot file: it is not JSON.");
   }
+  if (kindOfText(text) === "recording") return refuse(WRONG_BUTTON.import);
   if (!isObject(file) || !("robotsFormatVersion" in file)) return refuse("This file is not a robot file.");
   if (file.robotsFormatVersion === 1) return refuse(VERSION_ONE);
   if (file.robotsFormatVersion !== ROBOTS_FORMAT_VERSION) {
@@ -85,6 +87,21 @@ export function readRobots(text: string): RobotsRead {
     });
   }
   return { ok: true, robots };
+}
+
+/** The most a robot file may be, in bytes: 10 MB. */
+const FILE_LIMIT = 10 * 1024 * 1024;
+
+/**
+ * The text of a file chosen to be imported, or why it is refused before all of it is read.
+ * Throws only if the file itself cannot be read.
+ */
+export async function openRobotFile(file: Blob): Promise<{ ok: true; text: string } | { ok: false; problem: string }> {
+  // Asked first, since a recording may be gzipped, or over the limit.
+  if ((await kindOfFile(file)) === "recording") return { ok: false, problem: WRONG_BUTTON.import };
+  if (file.size > FILE_LIMIT)
+    return { ok: false, problem: "This file is too large to import. A robot file can be up to 10 MB." };
+  return { ok: true, text: await file.text() };
 }
 
 /** The name one robot's file is downloaded under. */
