@@ -14,8 +14,12 @@ export function writeRecording(recording: Recording): string {
 const NOT_JSON = "This file is not a recording: it is not JSON.";
 const NOT_A_RECORDING = "This file is not a recording: it has no header with a format version.";
 const VERSION_ONE = "This recording was made under the first version's rules, and this game can no longer play it.";
-/** Why a recording that is not whole is refused. */
-export const DAMAGED_RECORDING = "This recording is damaged or incomplete, and cannot be played.";
+/**
+ * Why a recording without all it should hold is refused. Until a release the format changes without a new version,
+ * so one from an earlier build cannot be told from one that is damaged.
+ */
+const NOT_WHOLE =
+  "This recording cannot be played. It was made with an earlier build of the game, or is damaged or incomplete.";
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields =>
@@ -54,22 +58,22 @@ export function readRecording(text: string): RecordingRead {
     !areNumbers(arena, "width", "height") ||
     !isList(arena.walls)
   )
-    return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
   if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height")))
-    return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
   if (
     !isObject(header.ruleset) ||
     !areNumbers(header.ruleset, "startHealth", "startEnergy", "shieldLeastEnergy") ||
     !areNumbers(header, "seed", "timeLimit")
   )
-    return refuse(DAMAGED_RECORDING);
-  if (!isList(robots) || robots.length === 0) return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
+  if (!isList(robots) || robots.length === 0) return refuse(NOT_WHOLE);
   if (
     !robots.every(
       (robot) => isObject(robot) && typeof robot.name === "string" && areNumbers(robot, "x", "y", "heading"),
     )
   )
-    return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
 
   const isRobot = (index: unknown) =>
     Number.isInteger(index) && (index as number) >= 0 && (index as number) < robots.length;
@@ -106,15 +110,15 @@ export function readRecording(text: string): RecordingRead {
         (!["hit", "shieldHit"].includes(happening.type) || areNumbers(happening, "damage")) &&
         (happening.type !== "shieldOut" || areNumbers(happening, "heading")),
     );
-  if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED_RECORDING);
+  if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(NOT_WHOLE);
 
   if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1)
-    return refuse(DAMAGED_RECORDING);
-  if (!isList(result.ranking) || result.ranking.length !== robots.length) return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
+  if (!isList(result.ranking) || result.ranking.length !== robots.length) return refuse(NOT_WHOLE);
   if (!result.ranking.every((entry) => isObject(entry) && isRobot(entry.robot) && Number.isInteger(entry.place)))
-    return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
   // The result names who came first, so some robot must have.
-  if (!result.ranking.some((entry) => isObject(entry) && entry.place === 1)) return refuse(DAMAGED_RECORDING);
+  if (!result.ranking.some((entry) => isObject(entry) && entry.place === 1)) return refuse(NOT_WHOLE);
   const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit", "damage");
   const isStatistics = (statistics: unknown) =>
     isObject(statistics) &&
@@ -128,7 +132,7 @@ export function readRecording(text: string): RecordingRead {
     result.statistics.length !== robots.length ||
     !result.statistics.every(isStatistics)
   )
-    return refuse(DAMAGED_RECORDING);
+    return refuse(NOT_WHOLE);
 
   const parts = file.private ?? robots.map(() => null);
   const isPart = (part: unknown) =>
@@ -143,7 +147,7 @@ export function readRecording(text: string): RecordingRead {
           (typeof entry.message === "string" || isList(entry.values)),
       ) &&
       isList(part.budgetUsed));
-  if (!isList(parts) || parts.length !== robots.length || !parts.every(isPart)) return refuse(DAMAGED_RECORDING);
+  if (!isList(parts) || parts.length !== robots.length || !parts.every(isPart)) return refuse(NOT_WHOLE);
 
   return { ok: true, recording: { header, frames, result, private: parts } as unknown as Recording };
 }
