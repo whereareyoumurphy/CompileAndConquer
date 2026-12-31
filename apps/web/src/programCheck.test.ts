@@ -548,6 +548,13 @@ describe("a program with a long list", () => {
     ["comparisons with a number", listOf("a < 1", 4000)],
     ["comparisons of numbers", listOf("1 < 2", 4000)],
     ["comparisons of names", listOf("i < n", 4000)],
+    ["comparisons one way, then the other", `[${"i < n, ".repeat(4000)}${"n > i, ".repeat(4000)}]`],
+    ["comparisons one way, then shifts the other", `[${"i < n, ".repeat(4000)}${"n >> i, ".repeat(2000)}]`],
+    [
+      "comparisons both ways inside 3 default values",
+      within("(a = ", `[${"i < n, ".repeat(1000)}${"n > i, ".repeat(1000)}]`, ") => 1")(3),
+    ],
+    ["shifts, then generic functions", `[${"1 << 3, ".repeat(4000)}${"<T>(x: T) => x, ".repeat(500)}]`],
     ["shifts, then something greater", `[${"1 << 3, ".repeat(4000)}5 > 2]`],
     ["shifts, then something greater in brackets", `[${"1 << 3, ".repeat(4000)}5 > (2)]`],
     ["shifts inside 3 default values", within("(a = ", listOf("1 << 3", 1000), ") => 1")(3)],
@@ -558,23 +565,35 @@ describe("a program with a long list", () => {
   });
 
   it("is refused with the line, and not for nesting, when it still takes too long to check", () => {
-    // Each `<` seems to begin a function's type, whose end is the arrow. No such program can be read.
-    const program = `let a = 1;\nconst list = [${"1 << 3, ".repeat(20_000)}1 > (a) => b, 1];`;
+    // The `+` has Sucrase go back at every entry. That is quick each time, but there are too many.
+    const program = `let i = 1, n = 2;\nconst list = ${listOf("i < n + 1", 60_000)};`;
     const start = performance.now();
     const { line, message } = check(program).refusal!;
     expect(performance.now() - start).toBeLessThan(5000);
     expect({ line, message }).toEqual({ line: 2, message: expect.stringContaining("too long to check") });
   });
 
-  it("can fight with types among its comparisons, wherever they are", () => {
+  it("does what it says with types among its comparisons, wherever they are", () => {
     const less = (count: number) => "i < n, ".repeat(count);
-    for (const list of [
-      `${less(100)}a<b>, ${less(400)}a<b>, 5`,
-      `${`${less(100)}a<b>, `.repeat(5)}5 > 2`,
-      `${less(150)}${"a<b>, ".repeat(4000)}5`,
-      `${less(100)}a<${within("b<", "1", " >")(300)}>, ${less(400)}5`,
-    ])
-      expect(check(`let i = 1, n = 2, a = 1, b = 2;\nconst list = [${list}];`).refusal).toBeNull();
+    const deep = within("b<", "1", " >")(300);
+    // Each with how many entries it has, and how many of them are true.
+    const lists: [string, number, number][] = [
+      [`${less(100)}a<b>, ${less(400)}a<b>, 5`, 503, 500],
+      [`${`${less(100)}a<b>, `.repeat(5)}5 > 2`, 506, 501],
+      [`${less(150)}${"a<b>, ".repeat(4000)}5`, 4151, 150],
+      [`${less(100)}a<${deep}>, ${less(400)}5`, 502, 500],
+      [`${less(300)}${"n > i, ".repeat(300)}a<b>, 5`, 602, 600],
+    ];
+    for (const [list, length, areTrue] of lists) {
+      const program = `let i = 1, n = 2, a = 1;\nconst x: any[] = [${list}];\nlog(x.length, x.filter((y) => y === true).length);`;
+      expect(logged(program)).toEqual([[3, length, areTrue]]);
+    }
+  });
+
+  it("can have deep types in a default value, which Sucrase reads as two things", () => {
+    const deep = within("C<", "D", ">")(201);
+    const program = `const f = <T,>(x: number) => x;\nlog(f<(a = (b: ${deep}) => 1) => void>(5));`;
+    expect(logged(program)).toEqual([[2, 5]]);
   });
 
   it("can have types inside each other as deep as it likes", () => {

@@ -116,7 +116,7 @@ const MOST_REREAD = {
   nested: 3_000_000,
   /**
    * In all. It goes back at nearly every `<`, `<<` and arrow function, so a long list has it go back
-   * often, if not far. This is enough for well over 10,000 such entries.
+   * often, if not far. This is enough for about 20,000 entries such as `i < n + 1`.
    */
   inAll: 10_000_000,
 };
