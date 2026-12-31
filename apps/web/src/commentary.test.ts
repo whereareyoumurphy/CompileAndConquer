@@ -4,6 +4,17 @@ import { commentary, destructions } from "./commentary.ts";
 
 const robot = { x: 100, y: 100, heading: 0, turretHeading: 0, speed: 0, health: 100, gunAmmo: 100, missileAmmo: 8 };
 const names = ["Hunter", "Dodger", "Spinner"];
+/** Hunter dealt the most damage. */
+const statistics = [70, 20, 5].map((damageDealt) => ({
+  health: 50,
+  damageDealt,
+  damageTaken: 50,
+  damageToSelf: 0,
+  kills: 0,
+  gun: { fired: 0, hit: 0, damage: 0 },
+  missile: { fired: 0, hit: 0, damage: 0 },
+  ticksSurvived: 0,
+}));
 
 /** A recording in which the given things happened, tick by tick from tick 1. Only what happened matters here. */
 function recordingOf(
@@ -32,7 +43,7 @@ function recordingOf(
       robots: names.map((name) => ({ name, x: 100, y: 100, heading: 0 })),
     },
     frames,
-    result: { ended, ticks: happened.length, ranking, statistics: [] },
+    result: { ended, ticks: happened.length, ranking, statistics },
     private: [],
   };
 }
@@ -116,7 +127,7 @@ describe("the commentary on a battle", () => {
       "Hunter's missile hits Spinner (-100)",
       "Dodger is badly damaged",
       "Hunter destroys Spinner with its missile",
-      "Time is up: Hunter wins",
+      "Time is up: Hunter wins on damage dealt",
     ]);
   });
 
@@ -143,7 +154,11 @@ describe("the commentary on a battle", () => {
     expect(commentary(standing).at(-1)).toEqual({ tick: 1, robot: 0, text: "Hunter is the last robot standing" });
 
     const timeUp = recordingOf([[], []]);
-    expect(commentary(timeUp).at(-1)).toEqual({ tick: 2, robot: 0, text: "Time is up: Hunter wins" });
+    expect(commentary(timeUp).at(-1)).toEqual({ tick: 2, robot: 0, text: "Time is up: Hunter wins on damage dealt" });
+
+    const level = structuredClone(timeUp);
+    for (const robot of level.result.statistics) robot.damageDealt = 70;
+    expect(commentary(level).at(-1)).toEqual({ tick: 2, robot: 0, text: "Time is up: Hunter wins on health" });
 
     const shared = recordingOf([[], []], "time-limit", [
       { robot: 0, place: 1 },

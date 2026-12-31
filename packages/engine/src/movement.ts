@@ -8,183 +8,323 @@ export interface Body {
   y: number;
   /** Compass heading in degrees. */
   heading: number;
-  /** Units per tick; set to zero by a collision. */
+  /** Units per tick along the heading. A collision lowers it to how fast the robot is really moving that way. */
   speed: number;
+}
+
+/** A robot as movement knows it. */
+export interface Movable {
+  state: Body;
+  /**
+   * The speed it is working at. This is its speed, except while it leans on another robot: it then slides with
+   * this, and its speed is only what is left of it in the direction it faces. Once clear it has only its speed.
+   */
+  effort: number;
 }
 
 /**
  * How far something must push into an obstacle before it counts as running into it.
  * Sines and cosines of right angles come out a hair off zero, and without this slack a
  * robot resting against an obstacle could not drive along it. Contact is still made
- * at the true surface, so nothing ever overlaps by more than this.
+ * at the true surface, so nothing ever overlaps by more than about this.
  */
 const SLACK = 1e-9;
 
-/**
- * The least a robot must travel in a tick, before it is stopped, to count as running into
- * something. One already pressed against an obstacle and still pushing does not run into it again.
- */
-const RUN_UP = 1e-6;
+/** How near an obstacle a robot must stay for its contact with it to go on. */
+const TOUCHING = 1e-6;
 
-/** A robot running into something. */
+/** Speeds into a surface below this are rounding, not movement. */
+const NO_SPEED = 1e-12;
+
+/** Two robots meet exactly head-on when no more than this part of a robot's movement is left to slide with. */
+const HEAD_ON = 1e-6;
+
+/**
+ * Meetings worked out one by one in a tick. A robot in a narrowing gap can touch its two sides in turn
+ * ever faster without end; after this many, robots that touch another stay where they are until the next tick.
+ */
+const MOST_MEETINGS = 200;
+
+/** A robot running into something: the start of a contact, which is not reported again until it has ended. */
 export interface Collision {
   /** The robot it happened to, by its place in the list of bodies. */
   robot: number;
   with: "wall" | "boundary" | "robot";
   /** The other robot, by its place in the list, when it ran into one. */
   other?: number;
-  /** The compass heading from the robot to what it ran into. */
+  /** The compass heading from the robot to what it ran into, at the end of the tick. */
   bearing: number;
 }
 
-/** A robot's planned movement for one tick: from `x, y`, along `dx, dy`, as far as `travel` (0 to 1) of the way. */
-interface Plan {
-  body: Body;
+/** A side of the boundary, by the compass heading towards it. */
+type Side = 0 | 90 | 180 | 270;
+/** Something a robot can be in contact with. */
+type Obstacle = Side | Wall | Movable;
+
+/** A straight movement from `x, y` along `dx, dy`. */
+interface Step {
   x: number;
   y: number;
   dx: number;
   dy: number;
-  travel: number;
-  collided: boolean;
-  /** The wall or boundary side that cut the step short, and how far along the step it did. */
-  obstacle?: { at: number; with: "wall" | "boundary"; wall?: Wall; bearing?: number };
-  /** The robots it ran into, or that ran into it. */
-  met: Plan[];
 }
 
 /**
- * Moves every robot one tick at its current speed. A robot that runs into the boundary,
- * a wall or another robot stops dead where they touch; in a robot-to-robot collision both
- * stop. All robots move at once, so the outcome does not depend on their order.
+ * A robot during one tick. It moves steadily along its step until it touches something, and
+ * from there along another. Times run from 0 to 1, and `dx, dy` is what a whole tick would cover.
  */
-export function moveRobots(bodies: Body[], arena: Arena, rules: Ruleset): Collision[] {
-  const radius = rules.robotRadius;
-  const plans = bodies.map((body): Plan => {
-    const plan: Plan = {
-      body,
-      x: body.x,
-      y: body.y,
-      dx: sinDegrees(body.heading) * body.speed,
-      dy: cosDegrees(body.heading) * body.speed,
-      travel: 1,
-      collided: false,
-      met: [],
-    };
-    if (body.speed !== 0) {
-      const boundary = travelToBoundary(plan, arena, radius);
-      if (boundary.at < 1) plan.obstacle = { at: boundary.at, with: "boundary", bearing: boundary.bearing };
-      for (const wall of arena.walls) {
-        const at = travelToWall(plan, wall, radius);
-        if (at < (plan.obstacle?.at ?? 1)) plan.obstacle = { at, with: "wall", wall };
-      }
-      plan.travel = plan.obstacle?.at ?? 1;
-      plan.collided = plan.travel < 1;
-    }
-    return plan;
-  });
-
-  // Robot against robot: take the earliest meeting of any pair, stop both there, and look
-  // again, since stopping them changes what happens later in the tick.
-  for (let guard = plans.length * plans.length * 4; guard > 0; guard--) {
-    let earliest: { a: Plan; b: Plan; at: number } | undefined;
-    for (let i = 0; i < plans.length; i++) {
-      for (let j = i + 1; j < plans.length; j++) {
-        const at = meeting(plans[i]!, plans[j]!, 2 * radius);
-        if (at !== undefined && (earliest === undefined || at < earliest.at))
-          earliest = { a: plans[i]!, b: plans[j]!, at };
-      }
-    }
-    if (!earliest) break;
-    for (const plan of [earliest.a, earliest.b]) {
-      plan.travel = Math.min(plan.travel, earliest.at);
-      plan.collided = true;
-    }
-    // It is a collision for both if either was moving until they touched.
-    const { a, b, at } = earliest;
-    if (
-      Math.max(distance(a.dx, a.dy) * Math.min(a.travel, at), distance(b.dx, b.dy) * Math.min(b.travel, at)) > RUN_UP
-    ) {
-      a.met.push(b);
-      b.met.push(a);
-    }
-  }
-
-  const maxX = arena.width - radius;
-  const maxY = arena.height - radius;
-  for (const plan of plans) {
-    plan.body.x = Math.min(maxX, Math.max(radius, plan.x + plan.dx * plan.travel));
-    plan.body.y = Math.min(maxY, Math.max(radius, plan.y + plan.dy * plan.travel));
-    if (plan.collided) plan.body.speed = 0;
-  }
-
-  // What each robot ran into, now that everything is where it stopped.
-  const compass = (dx: number, dy: number) => {
-    const degrees = headingOf(dx, dy);
-    return degrees < 0 ? degrees + 360 : degrees;
-  };
-  const collisions: Collision[] = [];
-  plans.forEach((plan, robot) => {
-    const { body, obstacle } = plan;
-    // A wall or boundary ahead was not reached if a robot stopped this one first.
-    if (obstacle && plan.travel === obstacle.at && distance(plan.dx, plan.dy) * plan.travel > RUN_UP) {
-      if (obstacle.wall) {
-        const { x, y, width, height } = obstacle.wall;
-        const nearestX = Math.min(Math.max(body.x, x), x + width);
-        const nearestY = Math.min(Math.max(body.y, y), y + height);
-        collisions.push({ robot, with: "wall", bearing: compass(nearestX - body.x, nearestY - body.y) });
-      } else {
-        collisions.push({ robot, with: "boundary", bearing: obstacle.bearing! });
-      }
-    }
-    for (const other of new Set(plan.met)) {
-      collisions.push({
-        robot,
-        with: "robot",
-        other: plans.indexOf(other),
-        bearing: compass(other.body.x - body.x, other.body.y - body.y),
-      });
-    }
-  });
-  return collisions;
+interface Mover extends Step {
+  robot: Movable;
+  /** When the present step began, at `x, y`. */
+  since: number;
+  /** The movement it is trying to make: its speed along its heading, or none once a wall or the boundary has stopped it. */
+  wantedX: number;
+  wantedY: number;
+  /** The wall or side its present step ends at, and when. */
+  ahead: { at: number; obstacle: Side | Wall } | undefined;
+  /** What it has run into this tick, and when. */
+  met: Map<Side | Wall | Mover, number>;
 }
 
-/** How much of its step a robot can make before its edge meets the boundary, and the compass heading to the side it meets. */
-function travelToBoundary(plan: Plan, arena: Arena, radius: number): { at: number; bearing: number } {
-  const along = (position: number, step: number, min: number, max: number) => {
-    const end = position + step;
-    if (end > max + SLACK) return Math.max(0, (max - position) / step);
-    if (end < min - SLACK) return Math.max(0, (min - position) / step);
+/**
+ * Movement for one battle. Call what it returns once a tick, with the robots in play, to move them
+ * all at their present speeds; it remembers from tick to tick which of them are in contact with what.
+ *
+ * A wall or the boundary stops a robot dead. A robot that touches another keeps only the part of
+ * its movement that does not point into it, and so slides round; it never moves the other.
+ * All robots move at once, so the outcome does not depend on the order they are listed in.
+ */
+export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[]) => Collision[] {
+  const radius = rules.robotRadius;
+  let contacts = new Map<Movable, Set<Obstacle>>();
+
+  return (robots) => {
+    const movers = robots.map((robot): Mover => {
+      const { x, y, heading, speed } = robot.state;
+      const dx = sinDegrees(heading) * speed;
+      const dy = cosDegrees(heading) * speed;
+      const mover = { robot, x, y, dx, dy, since: 0, wantedX: dx, wantedY: dy, ahead: undefined, met: new Map() };
+      setOff(mover, 0, dx, dy, arena, radius);
+      return mover;
+    });
+
+    moveTogether(movers, arena, radius);
+
+    const maxX = arena.width - radius;
+    const maxY = arena.height - radius;
+    for (const mover of movers) {
+      const { robot, dx, dy, wantedX, wantedY } = mover;
+      const body = robot.state;
+      const end = positionAt(mover, 1);
+      body.x = Math.min(maxX, Math.max(radius, end.x));
+      body.y = Math.min(maxY, Math.max(radius, end.y));
+      const stopped = [...mover.met.keys()].some((obstacle) => !isMover(obstacle));
+      const heldBack = !stopped && (dx !== wantedX || dy !== wantedY);
+      if (stopped || (dx === 0 && dy === 0)) body.speed = 0;
+      else if (heldBack) body.speed = dx * sinDegrees(body.heading) + dy * cosDegrees(body.heading);
+      else if (mover.met.size > 0) body.speed = robot.effort;
+      if (!heldBack) robot.effort = body.speed;
+    }
+
+    const collisions: Collision[] = [];
+    const nextContacts = new Map<Movable, Set<Obstacle>>();
+    movers.forEach((mover, robot) => {
+      const body = mover.robot.state;
+      const before = contacts.get(mover.robot) ?? new Set();
+      const begun = [...mover.met]
+        .map(([obstacle, at]) => ({ obstacle, at, bearing: bearingTo(body, obstacle) }))
+        .filter(({ obstacle }) => !before.has(isMover(obstacle) ? obstacle.robot : obstacle))
+        // In the order they happened, and never in the order robots are listed in.
+        .sort((a, b) => a.at - b.at || a.bearing - b.bearing);
+      for (const { obstacle, bearing } of begun) {
+        if (isMover(obstacle)) collisions.push({ robot, with: "robot", other: movers.indexOf(obstacle), bearing });
+        else collisions.push({ robot, with: typeof obstacle === "number" ? "boundary" : "wall", bearing });
+      }
+
+      // A robot sliding round another leaves a sliver of space every tick, and closes it in the next:
+      // they are in contact for as long as they meet every tick, or stay touching.
+      const now = new Set<Obstacle>();
+      for (const obstacle of mover.met.keys()) now.add(isMover(obstacle) ? obstacle.robot : obstacle);
+      for (const obstacle of before) {
+        const there = !isRobot(obstacle) || robots.includes(obstacle);
+        if (there && gapTo(body, obstacle, arena, radius) <= TOUCHING) now.add(obstacle);
+      }
+      nextContacts.set(mover.robot, now);
+    });
+    contacts = nextContacts;
+    return collisions;
+  };
+}
+
+const isMover = (obstacle: Side | Wall | Mover): obstacle is Mover => typeof obstacle === "object" && "met" in obstacle;
+const isRobot = (obstacle: Obstacle): obstacle is Movable => typeof obstacle === "object" && "effort" in obstacle;
+
+/** Moves every robot to the end of the tick, from one meeting to the next. */
+function moveTogether(movers: Mover[], arena: Arena, radius: number) {
+  let now = 0;
+  for (let meetings = 0; ; meetings++) {
+    // The earliest thing to happen to anyone; everything that happens at that same moment is dealt with together.
+    let earliest = 1;
+    let blocked: Mover[] = [];
+    let pairs: [Mover, Mover][] = [];
+    const happens = (at: number) => {
+      if (at > earliest || at >= 1) return false;
+      if (at < earliest) [earliest, blocked, pairs] = [at, [], []];
+      return true;
+    };
+    for (const mover of movers) if (mover.ahead && happens(mover.ahead.at)) blocked.push(mover);
+    movers.forEach((a, i) => {
+      for (const b of movers.slice(i + 1)) {
+        const at = meeting(a, b, now, 2 * radius);
+        if (at !== undefined && happens(at)) pairs.push([a, b]);
+      }
+    });
+    if (blocked.length === 0 && pairs.length === 0) return;
+
+    now = earliest;
+    const changed = new Set<Mover>();
+    for (const mover of blocked) {
+      if (!mover.met.has(mover.ahead!.obstacle)) mover.met.set(mover.ahead!.obstacle, now);
+      mover.wantedX = 0;
+      mover.wantedY = 0;
+      changed.add(mover);
+    }
+    for (const [a, b] of pairs) {
+      if (!a.met.has(b)) a.met.set(b, now);
+      if (!b.met.has(a)) b.met.set(a, now);
+      for (const mover of [a, b]) {
+        const { state, effort } = mover.robot;
+        // A robot that a wall or the boundary has stopped this tick stays stopped.
+        if (mover.wantedX !== 0 || mover.wantedY !== 0) {
+          mover.wantedX = sinDegrees(state.heading) * effort;
+          mover.wantedY = cosDegrees(state.heading) * effort;
+        }
+        changed.add(mover);
+      }
+    }
+
+    const steps = [...changed].map((mover) => {
+      const at = positionAt(mover, now);
+      const others = [...mover.met.keys()].filter(isMover).filter((other) => {
+        // One it met earlier in the tick and has since slid clear of is no longer in the way.
+        const there = positionAt(other, now);
+        const met = pairs.some(([a, b]) => (a === mover && b === other) || (a === other && b === mover));
+        return met || distance(there.x - at.x, there.y - at.y) <= 2 * radius + SLACK;
+      });
+      if (others.length > 0 && meetings >= MOST_MEETINGS) return { mover, x: 0, y: 0 };
+      const directions = others.map((other) => {
+        const there = positionAt(other, now);
+        const apart = distance(there.x - at.x, there.y - at.y);
+        return { x: (there.x - at.x) / apart, y: (there.y - at.y) / apart };
+      });
+      return { mover, ...slide(mover.wantedX, mover.wantedY, directions) };
+    });
+    for (const { mover, x, y } of steps) setOff(mover, now, x, y, arena, radius);
+  }
+}
+
+/**
+ * What is left of a movement when the parts of it that point in some directions, each of length
+ * one, are taken away: the nearest movement to it that points in none of them.
+ */
+function slide(x: number, y: number, into: { x: number; y: number }[]): { x: number; y: number } {
+  const clear = (a: number, b: number) => into.every((n) => a * n.x + b * n.y <= NO_SPEED);
+  if (clear(x, y)) return { x, y };
+  let best = { x: 0, y: 0 };
+  let most = HEAD_ON * distance(x, y);
+  for (const n of into) {
+    const along = x * n.x + y * n.y;
+    if (along <= NO_SPEED) continue;
+    const left = { x: x - along * n.x, y: y - along * n.y };
+    const length = distance(left.x, left.y);
+    if (!clear(left.x, left.y) || length < most) continue;
+    // Two as good as each other are told apart by where they lead, not by which was looked at first.
+    if (length > most || left.x > best.x || (left.x === best.x && left.y > best.y)) best = left;
+    most = length;
+  }
+  return best;
+}
+
+/** Where a robot on its present step is at a time in the tick. */
+function positionAt({ x, y, dx, dy, since }: Mover, time: number): { x: number; y: number } {
+  return { x: x + dx * (time - since), y: y + dy * (time - since) };
+}
+
+/** Starts a robot on a new step from where it is at a time in the tick, and finds the wall or side it ends at. */
+function setOff(mover: Mover, now: number, dx: number, dy: number, arena: Arena, radius: number) {
+  Object.assign(mover, positionAt(mover, now), { dx, dy, since: now, ahead: undefined });
+  if (dx === 0 && dy === 0) return;
+  const left = 1 - now;
+  const step: Step = { x: mover.x, y: mover.y, dx: dx * left, dy: dy * left };
+  const boundary = travelToBoundary(step, arena, radius);
+  let travel = boundary.at;
+  let obstacle: Side | Wall = boundary.side;
+  for (const wall of arena.walls) {
+    const at = travelToWall(step, wall, radius);
+    if (at < travel) [travel, obstacle] = [at, wall];
+  }
+  if (travel < 1) mover.ahead = { at: now + travel * left, obstacle };
+}
+
+/** The compass heading from a robot to what it ran into. */
+function bearingTo(body: Body, obstacle: Side | Wall | Mover): number {
+  if (typeof obstacle === "number") return obstacle;
+  const to = isMover(obstacle) ? obstacle.robot.state : nearestOn(obstacle, body);
+  const degrees = headingOf(to.x - body.x, to.y - body.y);
+  return degrees < 0 ? degrees + 360 : degrees;
+}
+
+/** The point of a wall nearest to another point. */
+function nearestOn({ x, y, width, height }: Wall, to: { x: number; y: number }): { x: number; y: number } {
+  return { x: Math.min(Math.max(to.x, x), x + width), y: Math.min(Math.max(to.y, y), y + height) };
+}
+
+/** How much space there is between a robot's edge and an obstacle. */
+function gapTo(body: Body, obstacle: Obstacle, arena: Arena, radius: number): number {
+  if (obstacle === 0) return arena.height - radius - body.y;
+  if (obstacle === 90) return arena.width - radius - body.x;
+  if (obstacle === 180) return body.y - radius;
+  if (obstacle === 270) return body.x - radius;
+  if (isRobot(obstacle)) return distance(obstacle.state.x - body.x, obstacle.state.y - body.y) - 2 * radius;
+  const nearest = nearestOn(obstacle, body);
+  return distance(nearest.x - body.x, nearest.y - body.y) - radius;
+}
+
+/** How much of its step a robot can make before its edge meets the boundary, and the side it meets. */
+function travelToBoundary(step: Step, arena: Arena, radius: number): { at: number; side: Side } {
+  const along = (position: number, change: number, min: number, max: number) => {
+    const end = position + change;
+    if (end > max + SLACK) return Math.max(0, (max - position) / change);
+    if (end < min - SLACK) return Math.max(0, (min - position) / change);
     return 1;
   };
-  const acrossAt = along(plan.x, plan.dx, radius, arena.width - radius);
-  const upAt = along(plan.y, plan.dy, radius, arena.height - radius);
-  return acrossAt <= upAt
-    ? { at: acrossAt, bearing: plan.dx > 0 ? 90 : 270 }
-    : { at: upAt, bearing: plan.dy > 0 ? 0 : 180 };
+  const acrossAt = along(step.x, step.dx, radius, arena.width - radius);
+  const upAt = along(step.y, step.dy, radius, arena.height - radius);
+  return acrossAt <= upAt ? { at: acrossAt, side: step.dx > 0 ? 90 : 270 } : { at: upAt, side: step.dy > 0 ? 0 : 180 };
 }
 
 /** How much of its step a robot can make before its edge meets a wall; 1 if it does not. */
-function travelToWall(plan: Plan, wall: Wall, radius: number): number {
+function travelToWall(step: Step, wall: Wall, radius: number): number {
   // It runs into the wall only if it would push in past the slack; it then stops at the true surface.
-  if (entryInto(plan, wall, radius - SLACK) === undefined) return 1;
-  return entryInto(plan, wall, radius) ?? 0;
+  if (entryInto(step, wall, radius - SLACK) === undefined) return 1;
+  return entryInto(step, wall, radius) ?? 0;
 }
 
 /**
- * When a point moving along a plan's step first comes within `reach` of a wall, as a
+ * When a point moving along a step first comes within `reach` of a wall, as a
  * fraction of the step (0 if it starts that close); undefined if it never does.
  * "Within reach of a rectangle" is the rectangle grown by `reach` with rounded corners:
  * two overlapping rectangles and a circle on each corner.
  */
-function entryInto(plan: Plan, wall: Wall, reach: number): number | undefined {
+function entryInto(step: Step, wall: Wall, reach: number): number | undefined {
   const { x, y, width, height } = wall;
   const entries = [
-    entryIntoBox(plan, x - reach, y, x + width + reach, y + height),
-    entryIntoBox(plan, x, y - reach, x + width, y + height + reach),
-    entryIntoCircle(plan, x, y, reach),
-    entryIntoCircle(plan, x + width, y, reach),
-    entryIntoCircle(plan, x, y + height, reach),
-    entryIntoCircle(plan, x + width, y + height, reach),
+    entryIntoBox(step, x - reach, y, x + width + reach, y + height),
+    entryIntoBox(step, x, y - reach, x + width, y + height + reach),
+    entryIntoCircle(step, x, y, reach),
+    entryIntoCircle(step, x + width, y, reach),
+    entryIntoCircle(step, x, y + height, reach),
+    entryIntoCircle(step, x + width, y + height, reach),
   ].filter((entry) => entry !== undefined);
   return entries.length > 0 ? Math.min(...entries) : undefined;
 }
@@ -194,12 +334,12 @@ function entryFromSpan(enters: number, leaves: number): number | undefined {
   return enters < leaves && leaves > 0 && enters <= 1 ? Math.max(0, enters) : undefined;
 }
 
-function entryIntoBox(plan: Plan, minX: number, minY: number, maxX: number, maxY: number): number | undefined {
+function entryIntoBox(from: Step, minX: number, minY: number, maxX: number, maxY: number): number | undefined {
   let enters = -Infinity;
   let leaves = Infinity;
   for (const [position, step, min, max] of [
-    [plan.x, plan.dx, minX, maxX],
-    [plan.y, plan.dy, minY, maxY],
+    [from.x, from.dx, minX, maxX],
+    [from.y, from.dy, minY, maxY],
   ] as const) {
     if (step === 0) {
       if (position <= min || position >= max) return undefined;
@@ -213,8 +353,8 @@ function entryIntoBox(plan: Plan, minX: number, minY: number, maxX: number, maxY
   return entryFromSpan(enters, leaves);
 }
 
-function entryIntoCircle(plan: Plan, centreX: number, centreY: number, radius: number): number | undefined {
-  const span = spanWithin(plan.x - centreX, plan.y - centreY, plan.dx, plan.dy, radius);
+function entryIntoCircle(step: Step, centreX: number, centreY: number, radius: number): number | undefined {
+  const span = spanWithin(step.x - centreX, step.y - centreY, step.dx, step.dy, radius);
   return span && entryFromSpan(span.enters, span.leaves);
 }
 
@@ -237,31 +377,21 @@ function spanWithin(
 }
 
 /**
- * When two robots, each following its plan, first touch: as a fraction of the tick.
- * Undefined if they do not run into each other this tick.
+ * When two robots, each on its present step, next run into each other: a time in the tick, no
+ * earlier than `now`. Undefined if they do not before it ends.
  */
-function meeting(a: Plan, b: Plan, touching: number): number | undefined {
-  // Each robot moves steadily until its own stopping point, so the tick splits into stretches
-  // of steady relative motion: both moving, then at most one.
-  const first = Math.min(a.travel, b.travel);
-  const last = Math.max(a.travel, b.travel);
-  for (const [from, to] of [
-    [0, first],
-    [first, last],
-  ] as const) {
-    if (to <= from) continue;
-    const moving = (plan: Plan) => (plan.travel > from ? 1 : 0);
-    const at = (plan: Plan, t: number) => Math.min(t, plan.travel);
-    const x = b.x + b.dx * at(b, from) - (a.x + a.dx * at(a, from));
-    const y = b.y + b.dy * at(b, from) - (a.y + a.dy * at(a, from));
-    const dx = b.dx * moving(b) - a.dx * moving(a);
-    const dy = b.dy * moving(b) - a.dy * moving(a);
-    // They run into each other only if closing and pushing in past the slack; they then stop at true contact.
-    const closing = x * dx + y * dy < 0;
-    const pushes = closing ? spanWithin(x, y, dx, dy, touching - SLACK) : undefined;
-    if (!pushes || !(pushes.enters < to - from && pushes.leaves > 0)) continue;
-    const contact = spanWithin(x, y, dx, dy, touching);
-    return from + Math.max(0, Math.min(contact ? contact.enters : 0, to - from));
-  }
-  return undefined;
+function meeting(a: Mover, b: Mover, now: number, touching: number): number | undefined {
+  const from = positionAt(a, now);
+  const to = positionAt(b, now);
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const dx = b.dx - a.dx;
+  const dy = b.dy - a.dy;
+  // They run into each other only if closing and pushing in past the slack; they then meet at true contact.
+  if (x * dx + y * dy >= -4 * NO_SPEED * touching) return undefined;
+  const left = 1 - now;
+  const pushes = spanWithin(x, y, dx, dy, touching - SLACK);
+  if (!pushes || pushes.enters >= left || pushes.leaves <= 0) return undefined;
+  const contact = spanWithin(x, y, dx, dy, touching);
+  return now + Math.max(0, contact ? contact.enters : 0);
 }

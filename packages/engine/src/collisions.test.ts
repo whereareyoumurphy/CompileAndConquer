@@ -155,7 +155,7 @@ describe("a robot that runs into a wall", () => {
 const starts = (seed: number) => battle(["", ""], 0, seed).header.robots;
 
 describe("a robot that runs into another robot", () => {
-  it("stops dead touching it, and the robot it hit does not move", () => {
+  it("stops where they touch when it meets it square on, and the robot it hit does not move", () => {
     const [a, b] = starts(1);
     const charge = fullSpeedOn(headingFrom(a!, b!));
     const { frames } = battle([charge, ""], 300);
@@ -170,12 +170,12 @@ describe("a robot that runs into another robot", () => {
     expect(frames[touched]!.robots[0]!.speed).toBe(0);
   });
 
-  it("stops both when they meet head-on, neither gaining from running first", () => {
+  it("stops both when they meet exactly head-on until one turns, neither gaining from running first", () => {
     for (const seed of [1, 2, 3]) {
       const [a, b] = starts(seed);
-      const { frames } = battle([fullSpeedOn(headingFrom(a!, b!)), fullSpeedOn(headingFrom(b!, a!))], 200, seed);
+      const { frames } = battle([fullSpeedOn(headingFrom(a!, b!)), fullSpeedOn(headingFrom(b!, a!))], 4000, seed);
       for (const f of frames) expect(apart(f.robots[0]!, f.robots[1]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
-      const [endA, endB] = frames[200]!.robots;
+      const [endA, endB] = frames[4000]!.robots;
       expect(apart(endA!, endB!)).toBeCloseTo(2 * RADIUS, 5);
       expect(endA!.speed).toBe(0);
       expect(endB!.speed).toBe(0);
@@ -188,7 +188,7 @@ describe("a robot that runs into another robot", () => {
     }
   });
 
-  it("stops the robot it catches up with, too", () => {
+  it("does not hold back the robot it catches up with", () => {
     // A battle where the two start close, with open ground beyond for the one in front to run into.
     const seed = [...Array(200).keys()].find((s) => {
       const [a, b] = starts(s);
@@ -204,10 +204,76 @@ describe("a robot that runs into another robot", () => {
       seed,
     );
     for (const f of frames) expect(apart(f.robots[0]!, f.robots[1]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
-    const caught = frames.findIndex((f) => apart(f.robots[0]!, f.robots[1]!) < 2 * RADIUS + HAIR);
+    const caught = frames.findIndex((f) => f.happened.some((h) => h.type === "collision"));
     expect(caught).toBeGreaterThan(SETTLED);
     expect(frames[caught - 1]!.robots.map((r) => r.speed)).toEqual([6, 1]);
-    expect(frames[caught]!.robots.map((r) => r.speed)).toEqual([0, 0]);
+    expect(frames[caught]!.robots.map((r) => r.speed)).toEqual([0, 1]);
+  });
+
+  it("keeps the part of its movement that does not point into it, and slides round", () => {
+    for (const side of [1, -1]) {
+      const [a, b] = starts(6);
+      // Aimed to pass 20 from the other's centre, it touches with that centre 30° off its heading.
+      const heading = headingFrom(a!, b!) + (side * Math.asin(20 / apart(a!, b!)) * 180) / Math.PI;
+      const { frames } = battle([fullSpeedOn(heading), ""], 200, 6);
+      for (const f of frames) {
+        expect(apart(f.robots[0]!, f.robots[1]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
+        expect(f.robots[1]).toEqual(frames[0]!.robots[1]);
+      }
+      const touched = frames.findIndex((f) => f.happened.some((h) => h.type === "collision" && h.with === "robot"));
+      expect(frames[touched - 1]!.robots[0]!.speed).toBe(6);
+      // Half its speed is left along the surface, and half of that is in the direction it faces.
+      expect(frames[touched]!.robots[0]!.speed).toBeCloseTo(1.5, 6);
+      // It gets past, and is back at full speed once clear.
+      const past = frames.slice(touched).find((f) => apart(f.robots[0]!, f.robots[1]!) > 60)!;
+      expect(past).toBeDefined();
+      const [x, y] = [past.robots[0]!.x - b!.x, past.robots[0]!.y - b!.y];
+      const radians = (heading * Math.PI) / 180;
+      expect(x * Math.sin(radians) + y * Math.cos(radians)).toBeGreaterThan(0);
+      expect(frames.slice(touched).some((f) => f.robots[0]!.speed === 6)).toBe(true);
+    }
+  });
+
+  it("does not stick to a robot it leans on nearly square on, but gets past within two seconds", () => {
+    const [a, b] = starts(6);
+    // 10° off: the other's centre is 7 to one side of its path.
+    const heading = headingFrom(a!, b!) + (Math.asin(7 / apart(a!, b!)) * 180) / Math.PI;
+    const { frames } = battle([fullSpeedOn(heading), ""], 200, 6);
+    const touched = frames.findIndex((f) => f.happened.some((h) => h.type === "collision"));
+    expect(frames[touched]!.robots[0]!.speed).toBeLessThan(0.5);
+    expect(apart(frames[touched + 48]!.robots[0]!, b!)).toBeGreaterThan(60);
+  });
+
+  it("speeds up from how fast it was really going once the robot in its way has gone", () => {
+    // Head-on into the other, which waits and then backs straight out of the way.
+    const [a, b] = starts(6);
+    const ahead = headingFrom(a!, b!);
+    const leaves = `onTick(() => { turnTo(${ahead + 180}); setSpeed(battle.tick > 100 ? -3 : 0); });`;
+    const { frames } = battle([fullSpeedOn(ahead), leaves], 112, 6);
+    expect(frames[100]!.robots[0]!.speed).toBe(0);
+    // It follows at 0.5 more a tick, never leaping to the 6 it was asking for all along.
+    for (let tick = 101; tick <= 112; tick++) {
+      const [was, is] = [frames[tick - 1]!.robots[0]!.speed, frames[tick]!.robots[0]!.speed];
+      expect(is - was, `tick ${tick}`).toBeLessThanOrEqual(0.5 + 1e-9);
+    }
+    expect(frames[104]!.robots[0]!.speed).toBeGreaterThan(1);
+  });
+
+  it("reads as its speed how fast it is really going in the direction it faces, all the way round", () => {
+    const [a, b] = starts(6);
+    const heading = headingFrom(a!, b!) + (Math.asin(20 / apart(a!, b!)) * 180) / Math.PI;
+    const { frames } = battle([fullSpeedOn(heading), ""], 200, 6);
+    const touched = frames.findIndex((f) => f.happened.some((h) => h.type === "collision"));
+    const radians = (heading * Math.PI) / 180;
+    let slowed = 0;
+    for (let tick = touched + 1; tick < touched + 40; tick++) {
+      const [was, is] = [frames[tick - 1]!.robots[0]!, frames[tick]!.robots[0]!];
+      const went = (is.x - was.x) * Math.sin(radians) + (is.y - was.y) * Math.cos(radians);
+      // A tick in which it closes a sliver of space before sliding on covers that sliver as well.
+      expect(Math.abs(went - is.speed)).toBeLessThan(0.1);
+      if (is.speed < 5) slowed++;
+    }
+    expect(slowed).toBeGreaterThan(5);
   });
 
   it("lets two robots that are touching drive apart again", () => {
@@ -234,14 +300,13 @@ describe("a robot that runs into another robot", () => {
       const { frames } = battle(programs, 1500, 2, arena);
       let bumps = 0;
       for (const f of frames) {
+        bumps += f.happened.filter((h) => h.type === "collision" && h.with === "robot").length;
         for (const robot of f.robots) {
           for (const wall of arena.walls) expect(distanceToWall(robot, wall)).toBeGreaterThanOrEqual(RADIUS - HAIR);
         }
         for (let i = 0; i < 8; i++) {
           for (let j = i + 1; j < 8; j++) {
-            const gap = apart(f.robots[i]!, f.robots[j]!);
-            expect(gap).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
-            if (gap < 2 * RADIUS + HAIR) bumps++;
+            expect(apart(f.robots[i]!, f.robots[j]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
           }
         }
       }

@@ -6,7 +6,7 @@ const sandbox = await loadSandbox();
 
 /** The battles of one rung of the ladder, and the time limit a battle has unless the player changes it. */
 const BATTLES = 50;
-const TIME_LIMIT = 5400;
+const TIME_LIMIT = 4320;
 
 /** Every pull request is checked on the seeds from 1 on. The nightly checks set FIRST_SEED, for battles not seen before. */
 const FIRST_SEED = Number(import.meta.env.FIRST_SEED || 1);

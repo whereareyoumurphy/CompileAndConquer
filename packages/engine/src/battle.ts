@@ -4,7 +4,7 @@ import { validateArena } from "./arenaRules.ts";
 import { scan } from "./radar.ts";
 import { seededRandom, type Random } from "./random.ts";
 import type { LogEntry } from "./log.ts";
-import { moveRobots } from "./movement.ts";
+import { startMovement } from "./movement.ts";
 import { rankRobots } from "./ranking.ts";
 import { RECORDING_FORMAT_VERSION } from "./recordingFile.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
@@ -52,7 +52,7 @@ export interface RobotState {
   heading: number;
   /** The compass heading the turret points along, whichever way the body faces. */
   turretHeading: number;
-  /** Units per tick; negative in reverse. */
+  /** Units per tick in the direction it faces, as it is really moving; negative in reverse. */
   speed: number;
   /** Nothing left means the robot has been destroyed: it stays in the list where it fell. */
   health: number;
@@ -70,7 +70,7 @@ export interface ScanHappening {
   width: number;
 }
 
-/** A robot running into a wall, the boundary or another robot. Each robot in a robot-to-robot collision has its own. */
+/** A robot running into a wall, the boundary or another robot, as contact begins. Each robot in a robot-to-robot collision has its own. */
 export interface CollisionHappening {
   type: "collision";
   robot: number;
@@ -236,6 +236,8 @@ interface Robot {
   targetHeading: number;
   targetTurretHeading: number;
   targetSpeed: number;
+  /** The speed it is working at: more than its speed only while it leans on another robot. */
+  effort: number;
   /** Whether the one scan allowed this tick has been made. */
   scanned: boolean;
   /** Where this robot's radar error comes from: a stream of its own, so no scan shifts another robot's. */
@@ -292,6 +294,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       targetHeading: start.heading,
       targetTurretHeading: start.heading,
       targetSpeed: 0,
+      effort: 0,
       scanned: false,
       radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
       gun: { ammo: rules.gunAmmo, reload: 0, firing: false },
@@ -312,6 +315,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     };
   });
   const standing = () => robots.filter((robot) => robot.destroyedAt === null);
+  const moveRobots = startMovement(arena, rules);
   const programs: ProgramInstance[] = [];
   let projectiles: Projectile[] = [];
   let nextProjectile = 1;
@@ -428,13 +432,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         state.turretHeading = turnTowards(state.turretHeading, robot.targetTurretHeading, rules.turretTurnRate);
       }
 
-      // 3. Speeds change, robots move, collisions are resolved.
-      for (const { robot } of inPlay) robot.state.speed = nextSpeed(robot.state.speed, robot.targetSpeed, rules);
-      for (const collision of moveRobots(
-        inPlay.map(({ robot }) => robot.state),
-        arena,
-        rules,
-      )) {
+      // 3. Speeds change, robots move, slide round each other and stop at walls.
+      for (const { robot } of inPlay) {
+        const { state, targetSpeed, effort } = robot;
+        state.speed = nextSpeed(state.speed, targetSpeed, rules);
+        // Asked for less, or to go the other way, a robot gives up leaning at once.
+        const leansOn = effort * targetSpeed > 0 && Math.abs(targetSpeed) >= Math.abs(effort);
+        robot.effort = leansOn ? nextSpeed(effort, targetSpeed, rules) : state.speed;
+      }
+      for (const collision of moveRobots(inPlay.map(({ robot }) => robot))) {
         const { other, bearing } = collision;
         const robot = inPlay[collision.robot]!.i;
         if (other === undefined) happened.push({ type: "collision", robot, with: collision.with, bearing });

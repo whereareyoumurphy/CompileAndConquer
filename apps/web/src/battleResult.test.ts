@@ -23,7 +23,7 @@ function recordingOf(result: Recording["result"], names = ["Stalker", "Dodger", 
       quickjsVersion: "none: written by hand",
       arena: openField,
       seed: 1,
-      timeLimit: 5400,
+      timeLimit: 4320,
       robots: names.map((name) => ({ name, x: 100, y: 100, heading: 0 })),
     },
     frames: [],
@@ -35,14 +35,14 @@ function recordingOf(result: Recording["result"], names = ["Stalker", "Dodger", 
 describe("the result of a battle", () => {
   const recording = recordingOf({
     ended: "last-robot-standing",
-    ticks: 4830,
+    ticks: 3864,
     ranking: [
       { robot: 1, place: 1 },
       { robot: 0, place: 2 },
       { robot: 2, place: 3 },
     ],
     statistics: [
-      statistics(4830, {
+      statistics(3864, {
         health: 0,
         damageDealt: 145.25,
         damageTaken: 100,
@@ -51,7 +51,7 @@ describe("the result of a battle", () => {
         gun: { fired: 60, hit: 21, damage: 105 },
         missile: { fired: 4, hit: 2, damage: 40.25 },
       }),
-      statistics(4830, {
+      statistics(3864, {
         health: 34.5,
         damageDealt: 154.75,
         damageTaken: 65.5,
@@ -59,7 +59,7 @@ describe("the result of a battle", () => {
         gun: { fired: 91, hit: 48, damage: 100 },
         missile: { fired: 8, hit: 3, damage: 54.75 },
       }),
-      statistics(1170, { health: 0, damageDealt: 20, damageTaken: 100 }),
+      statistics(936, { health: 0, damageDealt: 20, damageTaken: 100 }),
     ],
   });
 
@@ -120,13 +120,13 @@ describe("the result of a battle", () => {
   it("gives robots that could not be separated the same place", () => {
     const drawn = recordingOf({
       ended: "time-limit",
-      ticks: 5400,
+      ticks: 4320,
       ranking: [
         { robot: 0, place: 1 },
         { robot: 2, place: 1 },
         { robot: 1, place: 3 },
       ],
-      statistics: [statistics(5400), statistics(900), statistics(5400)],
+      statistics: [statistics(4320), statistics(720), statistics(4320)],
     });
     expect(resultRows(drawn).map(({ place, name }) => `${place} ${name}`)).toEqual([
       "1st Stalker",
@@ -140,29 +140,50 @@ describe("the result of a battle", () => {
     const timed = recordingOf(
       {
         ended: "time-limit",
-        ticks: 1800,
+        ticks: 1440,
         ranking: [
           { robot: 0, place: 1 },
           { robot: 1, place: 2 },
         ],
-        statistics: [statistics(1800), statistics(1800)],
+        statistics: [statistics(1440, { health: 20, damageDealt: 35 }), statistics(1440, { damageDealt: 30 })],
       },
       ["Stalker", "Dodger"],
     );
-    expect(resultHeadline(timed)).toBe("Time ran out after 1:00: Stalker wins");
+    expect(resultHeadline(timed)).toBe("Time ran out after 1:00: Stalker wins on damage dealt");
     const none = recordingOf(
       {
         ended: "last-robot-standing",
-        ticks: 620,
+        ticks: 496,
         ranking: [
           { robot: 0, place: 1 },
           { robot: 1, place: 1 },
         ],
-        statistics: [statistics(620), statistics(620)],
+        statistics: [statistics(496), statistics(496)],
       },
       ["Stalker", "Dodger"],
     );
     expect(resultHeadline(none)).toBe("No robot was left standing after 0:20");
+  });
+
+  it("says a win was on health when the runner-up had dealt as much damage", () => {
+    const won = (second: Partial<RobotStatistics>) =>
+      resultHeadline(
+        recordingOf(
+          {
+            ended: "time-limit",
+            ticks: 1440,
+            ranking: [
+              { robot: 1, place: 1 },
+              { robot: 0, place: 2 },
+            ],
+            statistics: [statistics(1440, second), statistics(1440, { health: 80, damageDealt: 40 })],
+          },
+          ["Stalker", "Dodger"],
+        ),
+      );
+    expect(won({ health: 60, damageDealt: 40 })).toBe("Time ran out after 1:00: Dodger wins on health");
+    // A robot that was destroyed is not one it had to be separated from.
+    expect(won({ health: 0, damageDealt: 40 })).toBe("Time ran out after 1:00: Dodger wins on damage dealt");
   });
 
   it("counts places past the third as they are said", () => {
@@ -170,9 +191,9 @@ describe("the result of a battle", () => {
     const eight = recordingOf(
       {
         ended: "time-limit",
-        ticks: 30,
+        ticks: 24,
         ranking: names.map((_, robot) => ({ robot, place: robot + 1 })),
-        statistics: names.map(() => statistics(30)),
+        statistics: names.map(() => statistics(24)),
       },
       names,
     );

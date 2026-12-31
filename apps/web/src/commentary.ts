@@ -1,4 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
+import { wonOn } from "./battleResult.ts";
 import { wearOf, WEARS, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
@@ -69,7 +70,7 @@ export function commentary(recording: Recording): Comment[] {
     comments.push({
       tick: ticks,
       robot: sole,
-      text: `Time is up: ${sole === null ? `${listed(first.map(name))} share first place` : `${name(sole)} wins`}`,
+      text: `Time is up: ${sole === null ? `${listed(first.map(name))} share first place` : `${name(sole)} wins on ${wonOn(recording.result)}`}`,
     });
   }
   return comments;

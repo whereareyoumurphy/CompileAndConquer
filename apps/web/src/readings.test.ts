@@ -47,18 +47,18 @@ describe("a robot's readings at a tick of a recording", () => {
     }
   });
 
-  it("count a weapon's reload down from the tick it fired: 10 ticks for the gun, 60 for the missile", () => {
+  it("count a weapon's reload down from the tick it fired: 20 ticks for the gun, 120 for the missile", () => {
     // The gun first fires in tick 1 and the missile in tick 3.
     expect(readingsAt(recording, 0, 0)).toMatchObject({
       gun: { ammo: 100, reloadTicks: 0 },
       missile: { ammo: 8, reloadTicks: 0 },
     });
-    expect(readingsAt(recording, 0, 1).gun).toEqual({ ammo: 99, reloadTicks: 9 });
-    expect(readingsAt(recording, 0, 10).gun).toEqual({ ammo: 99, reloadTicks: 0 });
-    expect(readingsAt(recording, 0, 11).gun).toEqual({ ammo: 98, reloadTicks: 9 });
-    expect(readingsAt(recording, 0, 3).missile).toEqual({ ammo: 7, reloadTicks: 59 });
-    expect(readingsAt(recording, 0, 62).missile).toEqual({ ammo: 7, reloadTicks: 0 });
-    expect(readingsAt(recording, 0, 63).missile).toEqual({ ammo: 6, reloadTicks: 59 });
+    expect(readingsAt(recording, 0, 1).gun).toEqual({ ammo: 99, reloadTicks: 19 });
+    expect(readingsAt(recording, 0, 20).gun).toEqual({ ammo: 99, reloadTicks: 0 });
+    expect(readingsAt(recording, 0, 21).gun).toEqual({ ammo: 98, reloadTicks: 19 });
+    expect(readingsAt(recording, 0, 3).missile).toEqual({ ammo: 7, reloadTicks: 119 });
+    expect(readingsAt(recording, 0, 122).missile).toEqual({ ammo: 7, reloadTicks: 0 });
+    expect(readingsAt(recording, 0, 123).missile).toEqual({ ammo: 6, reloadTicks: 119 });
   });
 
   it("give the budget the program used in that tick out of what a tick allows, in whole units", () => {

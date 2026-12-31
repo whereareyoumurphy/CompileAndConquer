@@ -93,7 +93,7 @@ describe("the robot-destroyed event", () => {
     const listener = `onRobotDestroyed((gone) => { if (gone.name === "Robot 2" && Object.keys(gone).join() === "name") aimBy(5); });`;
     const recording = battle(
       [shooter(three.bearing(0, 1), "gun") + listener.replace("aimBy(5)", "turnBy(5)"), "", listener],
-      300,
+      500,
       SEED,
     );
     const [end] = ticksOf(recording, "destroyed");
@@ -106,7 +106,7 @@ describe("the collided event", () => {
   /** Program text: head for a compass heading flat out, and point the turret along the bearing of anything of this kind run into. */
   const runInto = (heading: number, kind: string) =>
     `let bumped = false; onCollide((bump) => { if (bump.with === "${kind}" && Object.keys(bump).sort().join() === "bearing,with") { bumped = true; aimTo(bump.bearing); } });
-     onTick(() => { turnTo(${heading}); if (!bumped) aimTo(${heading} + 180); setSpeed(6); });`;
+     onTick(() => { turnTo(${heading}); if (!bumped) aimTo(${heading} + 180); setSpeed(bumped ? 0 : 6); });`;
 
   it("tells a robot it ran into the boundary, and the bearing of the side it met", () => {
     for (const heading of [0, 90, 180, 270]) {
@@ -151,9 +151,38 @@ describe("the collided event", () => {
     // The same between robots: with seed 6 the first drives into the second and keeps pushing.
     const six = field(2, 6);
     const rammed = battle([`onTick(() => { turnTo(${six.bearing(0, 1)}); setSpeed(6); });`, ""], 200, 6);
-    const met = ticksOf(rammed, "collision");
-    expect(met).toHaveLength(1);
-    expect(rammed.frames[met[0]!]!.happened.filter((h) => h.type === "collision")).toHaveLength(2);
+    // Each of the two is told once. (It works its way past in the end, and goes on to the boundary.)
+    const met = rammed.frames.flatMap((f) => f.happened.filter((h) => h.type === "collision" && h.with === "robot"));
+    expect(met).toMatchObject([{ robot: 0 }, { robot: 1 }]);
+  });
+
+  it("comes once for a whole slide round another robot, and again after separating", () => {
+    // Aimed to pass 20 from the other's centre, it slides round it and off; then it turns back and does it again.
+    const six = field(2, 6);
+    const [a, b] = six.starts;
+    const off = (Math.asin(20 / Math.hypot(a!.x - b!.x, a!.y - b!.y)) * 180) / Math.PI;
+    const heading = six.bearing(0, 1) + off;
+    const recording = battle(
+      [`onTick(() => { turnTo(${heading}); setSpeed(battle.tick < 120 ? 6 : 0); });`, ""],
+      120,
+      6,
+    );
+    expect(ticksOf(recording, "collision")).toHaveLength(1);
+    // From the far side, straight back at it.
+    const back = `const x = ${b!.x}, y = ${b!.y}; onTick(() => {
+      if (battle.tick < 110) { turnTo(${heading}); setSpeed(6); return; }
+      turnTo(headingTo(x, y)); setSpeed(Math.abs(angleBetween(robot.heading, headingTo(x, y))) < 1 ? 6 : 0); });`;
+    expect(ticksOf(battle([back, ""], 300, 6), "collision")).toHaveLength(2);
+  });
+
+  it("comes to a robot that arrived exactly at the boundary without being stopped, once it pushes", () => {
+    // From x 980, 1.5 a tick brings it to exactly 20: touching, and not yet stopped by anything.
+    const exact = `onTick(() => { turnTo(battle.tick <= 250 ? 90 : 270); setSpeed(battle.tick <= 250 ? 6 : robot.heading === 270 ? 1.5 : 0); });`;
+    const recording = battle([exact], 1000);
+    expect(recording.frames[250]!.robots[0]!.x).toBe(980);
+    const landed = recording.frames.find((f) => f.tick > 250 && f.robots[0]!.x === 20)!;
+    expect(landed.robots[0]!.speed).toBe(1.5);
+    expect(ticksOf(recording, "collision").slice(1)).toEqual([landed.tick + 1]);
   });
 
   it("tells both robots of a collision between them, each with the bearing of the other", () => {
@@ -166,9 +195,9 @@ describe("the collided event", () => {
       { robot: 0, with: "robot", other: 1 },
       { robot: 1, with: "robot", other: 0 },
     ]);
-    // Where they came to rest, touching: each points its turret at the other's centre.
+    // Where they came to rest, side by side: each points its turret at the other's centre.
     const [a, b] = recording.frames[120]!.robots;
-    expect(Math.hypot(a!.x - b!.x, a!.y - b!.y)).toBeCloseTo(40, 6);
+    expect(Math.hypot(a!.x - b!.x, a!.y - b!.y)).toBeCloseTo(40, 3);
     const towardsB = normaliseHeading((Math.atan2(b!.x - a!.x, b!.y - a!.y) * 180) / Math.PI);
     expect(angleBetween(a!.turretHeading, towardsB)).toBeCloseTo(0, 6);
     expect(angleBetween(b!.turretHeading, towardsB + 180)).toBeCloseTo(0, 6);
@@ -182,7 +211,7 @@ describe("events", () => {
     const b = three.bearing(0, 1);
     const orderly = `let order = [], seenInTick = ""; onShotLanded(() => { order.push("landed"); }); onRobotDestroyed(() => { order.push("destroyed"); });
       onTick(() => { aimTo(${b}); if (aimedAt(${b}, 0.001)) fire("gun"); if (order.join() === "landed,destroyed") turnBy(5); order = []; });`;
-    const recording = battle([orderly, "", ""], 300, SEED);
+    const recording = battle([orderly, "", ""], 500, SEED);
     const [end] = ticksOf(recording, "destroyed");
     expect(turnedOn(recording, 0)).toEqual([end! + 1]);
   });
@@ -192,8 +221,8 @@ describe("events", () => {
     const three = field(3, SEED);
     const counter = `let calls = 0; onHit(() => { calls++; }); onTick(() => { if (calls === 2) aimBy(5); calls = 0; });`;
     const b2 = three.bearing(2, 1);
-    // The third fires every 11 ticks against the first's 10, so their shots drift into step.
-    const offbeat = `onTick(() => { aimTo(${b2}); if (aimedAt(${b2}, 0.001) && battle.tick % 11 === 0) fire("gun"); });`;
+    // The third fires every 21 ticks against the first's 20, so their shots drift into step.
+    const offbeat = `onTick(() => { aimTo(${b2}); if (aimedAt(${b2}, 0.001) && battle.tick % 21 === 0) fire("gun"); });`;
     const recording = battle([shooter(three.bearing(0, 1), "gun"), counter, offbeat], 200, SEED);
     const doubles = recording.frames
       .filter((f) => f.happened.filter((h) => h.type === "hit").length === 2)

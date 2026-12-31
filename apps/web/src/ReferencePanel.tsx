@@ -170,9 +170,10 @@ export function ReferencePanel() {
             <pre className={styles.example}>{starterProgram}</pre>
             <p>
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
-              the tick before. Then bodies and turrets turn, robots move, shots fired leave their turrets, shots in
-              flight move and do their damage, and robots with no health left are destroyed. No robot gains from its
-              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
+              the tick before. Then bodies and turrets turn, robots move and slide round each other, shots fired leave
+              their turrets, shots in flight move and do their damage, and robots with no health left are destroyed. No
+              robot gains from its program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND}{" "}
+              ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -223,8 +224,14 @@ export function ReferencePanel() {
               </tbody>
             </table>
             <p>
-              A robot that runs into a wall, the boundary or another robot stops dead. It takes no damage. When two
-              robots collide, both stop.
+              A robot that runs into a wall or the boundary stops dead. One that runs into another robot slides round
+              it: it loses only the part of its movement that points into the other, and never moves the other. Two that
+              meet exactly head-on both stop until one of them turns. None of this does any damage. A robot can be
+              trapped in a corner, with another sitting in front of it.
+            </p>
+            <p>
+              <code>robot.speed</code> is how fast the robot is really moving in the direction it faces, so it drops
+              while the robot slides. Once clear, the robot speeds up again from there.
             </p>
 
             <h2 id="reference-The radar">The radar</h2>
@@ -289,8 +296,8 @@ export function ReferencePanel() {
               the one that fired it included. Ammo is never topped up.
             </p>
             <p>
-              The last robot standing wins. If time runs out, the robots left are ranked by health, then by damage done
-              to others.
+              The last robot standing wins. If time runs out, the robots left are ranked by the damage they did to
+              others, then by health. Robots level on both share a place.
             </p>
 
             <h2 id="reference-Events">Events</h2>
@@ -298,6 +305,10 @@ export function ReferencePanel() {
               An event tells of something that happened in the tick before: your robot was hit, it ran into something,
               one of its shots landed, or a robot was destroyed. Event handlers run at the start of your program's turn,
               in the order things happened, before the tick handler.
+            </p>
+            <p>
+              Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round
+              another robot, is not told again until the two have separated and touched again.
             </p>
             <p>
               An order given in an event handler is overwritten if the tick handler then sets the same thing. The
