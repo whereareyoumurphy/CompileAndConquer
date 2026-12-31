@@ -37,7 +37,7 @@ describe("start positions", () => {
     }
   });
 
-  it("are where the robots stand, at rest, unharmed, fully armed and with the turret aligned with the body, in the first frame", () => {
+  it("are where the robots stand, at rest, unharmed, fully armed and with the turret and the radar aligned with the body, in the first frame", () => {
     const { header, frames } = battle(eight, 0, 3);
     expect(frames[0]!.robots).toEqual(
       header.robots.map(({ x, y, heading }) => ({
@@ -45,6 +45,7 @@ describe("start positions", () => {
         y,
         heading,
         turretHeading: heading,
+        radarHeading: heading,
         speed: 0,
         health: 100,
         gunAmmo: 100,

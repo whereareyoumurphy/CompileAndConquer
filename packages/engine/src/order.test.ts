@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normaliseHeading } from "./angles.ts";
 import type { Happening } from "./battle.ts";
 import { headingOf } from "./maths.ts";
-import { battle } from "./testing.ts";
+import { battle, pointRadar } from "./testing.ts";
 
 /** Does something on each of the given ticks, and something else on every tick. */
 const onTicks = (doing: Record<number, string>, always = "") =>
@@ -24,18 +24,37 @@ const along = ({ x, y }: { x: number; y: number }, heading: number, far: number)
 const closeTo = ({ x, y }: { x: number; y: number }) => ({ x: expect.closeTo(x, 6), y: expect.closeTo(y, 6) });
 
 // The steps of a tick, in the order the spec lists them. Each test holds one step to coming after the one before it.
-// The radar's turn, part of step 1, has no test here until there is a radar that turns: see issue #108.
 // That 9 comes after 8 is held by the test in replenishments.test.ts of a robot destroyed as it would have taken one.
 describe("within a tick", () => {
+  it("1. the radar turns as a scan is made, which answers from there, before 3. bodies and turrets turn", () => {
+    const { frames, private: own } = battle(
+      [onTicks({ 5: "turnBy(-6); aimBy(-12); log(robot.radarHeading, scan(robot.heading + 90, 10).heading);" })],
+      5,
+    );
+    const [before, after] = [frames[4]!.robots[0]!, frames[5]!.robots[0]!];
+    const heading = expect.closeTo(normaliseHeading(before.heading + 30), 9);
+    expect(own[0]!.log).toMatchObject([{ values: [before.heading, heading] }]);
+    expect(frames[5]!.happened).toEqual([{ type: "scan", robot: 0, heading, width: 10 }]);
+    // The turns of the body and the turret in the same tick do not carry it with them.
+    expect(after).toMatchObject({
+      heading: expect.closeTo(normaliseHeading(before.heading - 6), 9),
+      turretHeading: expect.closeTo(normaliseHeading(before.heading - 12), 9),
+      radarHeading: heading,
+    });
+  });
+
   it("1. every program runs against the same snapshot, 2. and only then do shields go up", () => {
-    const raising = onTicks({ 5: "raiseShield(0);" });
+    const raising = onTicks({ 7: "raiseShield(0);" });
     const looking = (heading: number) =>
-      onTicks({
-        5: `log(scan(${heading}, 10).robots[0].shieldUp);`,
-        6: `log(scan(${heading}, 10).robots[0].shieldUp);`,
-      });
+      onTicks(
+        {
+          7: `log(scan(${heading}, 10).robots[0].shieldUp);`,
+          8: `log(scan(${heading}, 10).robots[0].shieldUp);`,
+        },
+        pointRadar(heading),
+      );
     const seen = (programs: string[], robot: number) =>
-      battle(programs, 6, SEED).private[robot]!.log.map((entry) => "values" in entry && entry.values[0]);
+      battle(programs, 8, SEED).private[robot]!.log.map((entry) => "values" in entry && entry.values[0]);
     expect(seen([looking(aim), raising], 0)).toEqual([false, true]);
     expect(seen([raising, looking(back)], 1)).toEqual([false, true]);
   });

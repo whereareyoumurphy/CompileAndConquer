@@ -8,8 +8,8 @@ let look: number = 0;
 onTick(() => {
   const seen = scan(look, 30);
   if (seen.robots.length === 0) {
-    // Nothing there: look a little further round next tick.
-    look = (look + 30) % 360;
+    // Nothing there: look a little further round next tick, on from where the radar got to.
+    look = seen.heading + 30;
     return;
   }
 

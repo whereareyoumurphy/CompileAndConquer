@@ -62,6 +62,8 @@ export interface RobotState {
   heading: number;
   /** The compass heading the turret points along, whichever way the body faces. */
   turretHeading: number;
+  /** The compass heading the radar points along, whichever way the body and turret face. Only a scan turns it. */
+  radarHeading: number;
   /** Units per tick in the direction it faces, as it is really moving; negative in reverse. */
   speed: number;
   /** Nothing left means the robot has been destroyed: it stays in the list where it fell. */
@@ -84,7 +86,7 @@ export interface RobotState {
   chargeTicks: number;
 }
 
-/** A scan a robot made: where its radar looked, and how wide. It is made from where the robot stood as the tick began. */
+/** A scan a robot made: where its radar had turned to and looked, and how wide. It is made from where the robot stood as the tick began. */
 export interface ScanHappening {
   type: "scan";
   /** Which robot, by its place in the recording's list of robots. */
@@ -411,10 +413,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   const random = seededRandom(setup.seed);
   const starts = startPositions(setup.robots.length, arena, rules, random);
   const robots: Robot[] = starts.map((start, i) => {
-    // The turret starts aligned with the body.
+    // The turret and the radar start aligned with the body.
     const state = {
       ...start,
       turretHeading: start.heading,
+      radarHeading: start.heading,
       speed: 0,
       health: rules.startHealth,
       gunAmmo: rules.gunAmmo,
@@ -594,13 +597,20 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             },
             scan(heading, width) {
               if (heading === undefined || !Number.isFinite(heading) || width === undefined || Number.isNaN(width)) {
-                return refusedScan("bad-value");
+                return refusedScan("bad-value", robot.state.radarHeading);
               }
-              if (robot.scanned) return refusedScan("already-scanned");
+              if (robot.scanned) return refusedScan("already-scanned", robot.state.radarHeading);
               robot.scanned = true;
               const arc = Math.min(rules.radarArcMax, Math.max(rules.radarArcMin, width));
+              // The radar turns as the scan is made, as far as it can towards the heading asked for, and looks from there.
+              const radarHeading = turnTowards(
+                robot.state.radarHeading,
+                normaliseHeading(heading),
+                rules.radarTurnRate,
+              );
+              robot.state.radarHeading = radarHeading;
               // A scan is answered at once, from the snapshot every program sees this tick.
-              const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
+              const look = { x: robot.readings.x, y: robot.readings.y, heading: radarHeading, width: arc };
               const others = standing()
                 .filter((other) => other !== robot)
                 .map((other) => ({
@@ -612,11 +622,12 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               const missiles = projectiles.filter(
                 (projectile) => projectile.weapon === "missile" && projectile.owner !== i,
               );
-              happened.push({ type: "scan", robot: i, heading: look.heading, width: arc });
+              happened.push({ type: "scan", robot: i, heading: radarHeading, width: arc });
               return {
                 ok: true,
                 reason: "",
                 clamped: arc !== width,
+                heading: radarHeading,
                 ...scan(look, others, missiles, mines, replenishment, arena, rules, robot.radarRandom),
               };
             },

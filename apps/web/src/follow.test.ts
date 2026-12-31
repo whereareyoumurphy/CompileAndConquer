@@ -37,6 +37,7 @@ function battle(
         y,
         heading: 0,
         turretHeading: 0,
+        radarHeading: 0,
         speed: 0,
         health: tick >= (destroyed[i] ?? Infinity) ? 0 : 100,
         gunAmmo: 100,

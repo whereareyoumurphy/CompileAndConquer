@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { divide } from "./arena.ts";
 import type { HitHappening, Recording } from "./battle.ts";
-import { battle, inSetup } from "./testing.ts";
+import { battle, inSetup, pointRadar } from "./testing.ts";
 
 interface Point {
   x: number;
@@ -334,7 +334,7 @@ describe("a mine on radar", () => {
   const looking = (far: number, width = 20) => {
     const program = `${GO} ${onTicks(
       { 1: "layMine();", 200: `const seen = scan(180, ${width}); log(seen.mines, robot.y - ${start.y});` },
-      `if (battle.tick > 1) go(${place(along(start, 0, far))});`,
+      `${pointRadar(180, 200)} if (battle.tick > 1) go(${place(along(start, 0, far))});`,
     )}`;
     const [[, mines, distance]] = logged(battle([program], 200)) as [[number, { distance: number }[], number]];
     return { mines, distance };
@@ -358,7 +358,7 @@ describe("a mine on radar", () => {
         125: "layMine();",
         240: "log(scan(180, 20).mines.map(({ distance }) => Math.round(distance / 50)));",
       },
-      `if (battle.tick > 1) go(battle.tick <= 125 ? ${place(along(start, 0, 100))} : ${place(along(start, 0, 250))});`,
+      `${pointRadar(180, 240)} if (battle.tick > 1) go(battle.tick <= 125 ? ${place(along(start, 0, 100))} : ${place(along(start, 0, 250))});`,
     )}`;
     expect(logged(battle([program], 240))).toEqual([[240, [3, 5]]]);
   });
@@ -370,7 +370,7 @@ describe("a mine on radar", () => {
         battle(
           [
             `${GO} ${onTicks({ 250: "layMine();" }, `go({ x: 660, y: 200 });`)}`,
-            `${GO} ${onTicks({ 260: "log(scan(90, 20).mines.length);" }, `go({ x: 540, y: 200 });`)}`,
+            `${GO} ${onTicks({ 260: "log(scan(90, 20).mines.length);" }, `${pointRadar(90, 260)} go({ x: 540, y: 200 });`)}`,
           ],
           260,
           2,

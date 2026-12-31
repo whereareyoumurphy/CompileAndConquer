@@ -57,8 +57,7 @@ function patrolElsewhere() {
 
 /** Sets off straight away from what it is up against: most other ways lead back into it. */
 function backAway() {
-  const away = ((against + 180) * Math.PI) / 180;
-  patrol = { x: robot.x + Math.sin(away) * 100, y: robot.y + Math.cos(away) * 100, since: battle.tick };
+  patrol = { ...pointAt(against + 180, 100), since: battle.tick };
 }
 
 /** The compass heading to aim along so that a shot at this speed meets the target where it is going. */
@@ -87,7 +86,8 @@ onTick(() => {
     lostFor = lostFor + 1;
     if (lostFor > 3) target = null;
   } else {
-    look = (look + 45) % 360;
+    // The radar turns only so far in a tick, so the search steps on from where it really looked.
+    look = seen.heading + 45;
   }
 
   const middle = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2);
@@ -107,9 +107,7 @@ onTick(() => {
   }
 
   // Where the target is, and from that and where it was a few ticks ago, how it is moving.
-  const radians = (target.bearing * Math.PI) / 180;
-  const x = robot.x + Math.sin(radians) * target.distance;
-  const y = robot.y + Math.cos(radians) * target.distance;
+  const { x, y } = pointAt(target.bearing, target.distance);
   if (lostFor === 0) {
     if (!before) before = { x, y, tick: battle.tick };
     else if (battle.tick - before.tick >= WATCH) {

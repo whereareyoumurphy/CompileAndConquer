@@ -33,6 +33,22 @@ describe("the helpers a program is given", () => {
     expect(inTick(near(`distanceTo(500, 500)`, Math.hypot(500 - x, 500 - y)))).toBe(true);
   });
 
+  it("pointAt gives the point a bearing and a distance from the robot lead to", () => {
+    const at = (call: string, dx: number, dy: number) =>
+      inTick(
+        `(() => { const p = ${call}; return Object.keys(p).join() === "x,y" && ${near("p.x - robot.x", dx)} && ${near("p.y - robot.y", dy)}; })()`,
+      );
+    expect(at(`pointAt(0, 100)`, 0, 100)).toBe(true);
+    expect(at(`pointAt(90, 50)`, 50, 0)).toBe(true);
+    expect(at(`pointAt(180, 50)`, 0, -50)).toBe(true);
+    expect(at(`pointAt(-90, 50)`, -50, 0)).toBe(true);
+    expect(at(`pointAt(30, 200)`, 100, 100 * Math.sqrt(3))).toBe(true);
+    // The way there and how far, from the helpers that go the other way.
+    expect(inTick(near(`headingTo(pointAt(217, 80).x, pointAt(217, 80).y)`, 217))).toBe(true);
+    expect(inTick(near(`distanceTo(pointAt(217, 80).x, pointAt(217, 80).y)`, 80))).toBe(true);
+    expect(inSetup(near(`pointAt(90, 50).x - robot.x`, 50))).toBe(true);
+  });
+
   it("aimedAt says whether the turret is within so many degrees of a heading", () => {
     // The turret starts aligned with the body.
     expect(inTick(`aimedAt(${heading}, 0)`)).toBe(true);

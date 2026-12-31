@@ -358,10 +358,11 @@ function paintWashes(paint: Paint, scene: Scene) {
       for (const quarter of [0, 90, 180, 270])
         paint.line(ring(x, y, 24, 0.9, quarter + 15, quarter + 75), 3, COLOURS.spot, 0.3);
   }
-  for (const { robot, outline } of scene.scans) {
+  for (const { robot, outline, strength } of scene.scans) {
     const [origin, ...rim] = outline.map(({ x, y }) => over(x, y, 1));
-    for (let i = 1; i < rim.length; i++) paint.triangle(origin!, rim[i - 1]!, rim[i]!, colourOf(robot), 0.17);
-    paint.line([origin!, ...rim, origin!], 2.5, colourOf(robot), 0.75);
+    for (let i = 1; i < rim.length; i++)
+      paint.triangle(origin!, rim[i - 1]!, rim[i]!, colourOf(robot), 0.17 * strength);
+    paint.line([origin!, ...rim, origin!], 2.5, colourOf(robot), 0.75 * strength);
   }
   for (const { robot, points } of scene.trails) {
     const path = points.map(({ x, y }) => over(x, y, 1.2));

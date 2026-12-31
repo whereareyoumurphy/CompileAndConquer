@@ -100,7 +100,7 @@ export function readRecording(text: string): RecordingRead {
     frame.robots.every(
       (robot) =>
         isObject(robot) &&
-        areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health") &&
+        areNumbers(robot, "x", "y", "heading", "turretHeading", "radarHeading", "speed", "health") &&
         areNumbers(
           robot,
           "gunAmmo",

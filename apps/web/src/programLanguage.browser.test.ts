@@ -44,6 +44,8 @@ describe("the problems the editor finds in a program", () => {
         aimTo(seen.robots[0]?.bearing ?? seen.missiles[0]?.bearing ?? 0);
         if (aimedAt(robot.heading, 2) && robot.gun.ready && robot.missile.reloadTicks === 0 && budgetLeft() > 1) fire("gun");
         if (seen.wallSeen && seen.wallDistance < distanceTo(0, 0) && random() < 0.5 && robot.health > 0) fire("missile");
+        const { x, y } = pointAt(seen.heading, rules.radarTurnRate);
+        log(x, y, robot.radarHeading);
         log(battle.tick, robot.name, robot.x, robot.y, robot.speed, robot.missile.ammo, reply.clamped);
       });`;
     expect(await problemsWith(everything)).toEqual([]);

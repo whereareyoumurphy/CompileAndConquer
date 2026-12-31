@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Recording } from "./battle.ts";
 import { headingOf } from "./maths.ts";
-import { battle, drive, inSetup } from "./testing.ts";
+import { battle, drive, inSetup, pointRadar } from "./testing.ts";
 
 /** Does something on each of the given ticks. */
 const onTicks = (doing: Record<number, string>) =>
@@ -208,10 +208,10 @@ describe("a robot whose shield is up", () => {
   });
 
   it("is seen by a scan to have it up, as things stood when the tick began, but not which way it points", () => {
-    const looking = `onTick(() => { const { robots } = scan(${aim}, 20); log(robots[0].shieldUp, Object.keys(robots[0]).sort()); });`;
-    const recording = battle([looking, onTicks({ 2: "raiseShield(0);", 4: "lowerShield();" })], 5, SEED);
+    const looking = `onTick(() => { ${pointRadar(aim)} if (battle.tick < 7) return; const { robots } = scan(${aim}, 20); log(robots[0].shieldUp, Object.keys(robots[0]).sort()); });`;
+    const recording = battle([looking, onTicks({ 8: "raiseShield(0);", 10: "lowerShield();" })], 11, SEED);
     const parts = ["bearing", "distance", "name", "shieldUp"];
-    expect(logged(recording, 0)).toEqual([1, 2, 3, 4, 5].map((tick) => [tick, tick === 3 || tick === 4, parts]));
+    expect(logged(recording, 0)).toEqual([7, 8, 9, 10, 11].map((tick) => [tick, tick === 9 || tick === 10, parts]));
   });
 });
 

@@ -71,7 +71,7 @@ let watching = "";
 onTick(() => {
   const seen = scan(look, SLICE);
   if (seen.robots.length === 0) {
-    look = (look + SLICE) % 360;
+    look = seen.heading + SLICE;
     return;
   }
   const target = seen.robots[0];
@@ -109,7 +109,7 @@ let look = 0;
 onTick(() => {
   const seen = scan(look, 45);
   if (seen.robots.length === 0) {
-    look = (look + 45) % 360;
+    look = seen.heading + 45;
     setSpeed(2);
     return;
   }

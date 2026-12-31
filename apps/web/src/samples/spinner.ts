@@ -7,8 +7,8 @@ let look = 0;
 onTick(() => {
   const seen = scan(look, SLICE);
   if (seen.robots.length === 0) {
-    // Nothing here: try the next slice.
-    look = (look + SLICE) % 360;
+    // Nothing here: try the next slice, on from where the radar really looked.
+    look = seen.heading + SLICE;
     return;
   }
 

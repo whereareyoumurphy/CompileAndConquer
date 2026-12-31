@@ -33,10 +33,12 @@ onTick(() => {
   setSpeed(5);
 
   // Going clockwise, the middle of the arena is always to the right.
-  const seen = target ? scan(target.bearing, 20) : scan(course + SLICE / 2 + sweep, SLICE);
+  const look = course + SLICE / 2 + sweep;
+  const seen = target ? scan(target.bearing, 20) : scan(look, SLICE);
   if (seen.robots.length === 0) {
+    // The radar takes time to turn: go on to the next slice only once it has got to this one.
+    if (!target && Math.abs(angleBetween(seen.heading, look)) < 1) sweep = (sweep + SLICE) % 180;
     target = null;
-    sweep = (sweep + SLICE) % 180;
     aimTo(course + 90);
     return;
   }

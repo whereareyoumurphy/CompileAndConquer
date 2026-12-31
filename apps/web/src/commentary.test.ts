@@ -7,6 +7,7 @@ const robot = {
   y: 100,
   heading: 0,
   turretHeading: 0,
+  radarHeading: 0,
   speed: 0,
   health: 100,
   gunAmmo: 100,
