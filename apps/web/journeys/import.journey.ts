@@ -109,3 +109,74 @@ test("a robot file opened as a recording is pointed to Import", async ({ page })
   await choose(page, "Load recording", robotFile("friend", "Stalker", ""));
   await expect(message(page, "Bring it in with Import.")).toBeVisible();
 });
+
+test("what is typed while a robot is being replaced does not undo it", async ({ page }) => {
+  // So many versions, each new to the game, that checking them takes a while.
+  const versions = (said: string) =>
+    Array.from({ length: 150 }, (_, i) => `// ${said} ${i + 1}.\n${`log(${i}, [1, 2, 3].length);\n`.repeat(150)}`);
+  await openGame(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", ...versions("Before")));
+  await expect(editor(page).getByText("// Before 150.")).toBeVisible();
+  await choose(page, "Import", robotFile("friend", "Stalker", ...versions("After")));
+  await page.getByRole("dialog").getByRole("button", { name: "Replace" }).click();
+  await editor(page).getByRole("textbox").focus();
+  await page.keyboard.type("typed", { delay: 20 });
+  await expect(editor(page).getByText("// After 150.")).toBeVisible();
+  // As it is kept, not only as it is shown.
+  await page.reload();
+  await mine(page)
+    .getByRole("button", { name: /^Stalker/ })
+    .click();
+  await expect(editor(page).getByText("// After 150.")).toBeVisible();
+});
+
+test("an import that brings nothing in leaves the editor as it is", async ({ page }) => {
+  const file = robotFile("friend", "Stalker", "// As it was sent.\nonTick(() => {});\n");
+  await openGame(page);
+  await choose(page, "Import", file);
+  await expect(editor(page).getByText("// As it was sent.")).toBeVisible();
+  await writeProgram(page, "// Changed here.\n");
+  // The editor may have taken the program in more than one step.
+  const pressUntil = (keys: string, text: string) =>
+    expect(async () => {
+      await page.keyboard.press(keys);
+      await expect(editor(page).getByText(text)).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+  await pressUntil("ControlOrMeta+Z", "// As it was sent.");
+  await choose(page, "Import", file);
+  await expect(message(page, "Skipped Stalker")).toBeVisible();
+  // What was undone can still be done again.
+  await editor(page).getByRole("textbox").focus();
+  await pressUntil("ControlOrMeta+Shift+Z", "// Changed here.");
+});
+
+test("an answer given the moment the question appears is acted on", async ({ page }) => {
+  await openGame(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", "// First.\n"));
+  await expect(editor(page).getByText("// First.")).toBeVisible();
+  await page.evaluate(() => {
+    const watching = new MutationObserver(() => {
+      const answer = [...document.querySelectorAll("dialog button")].find((button) => button.textContent === "Replace");
+      if (!answer) return;
+      watching.disconnect();
+      (answer as HTMLButtonElement).click();
+    });
+    watching.observe(document.body, { childList: true, subtree: true });
+  });
+  await choose(page, "Import", robotFile("friend", "Stalker", "// Second.\n"));
+  await expect(editor(page).getByText("// Second.")).toBeVisible();
+});
+
+test("a robot that cannot fight is never offered for a battle, even as it arrives", async ({ page }) => {
+  await openGame(page);
+  const offered = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      for (const option of document.querySelectorAll<HTMLOptionElement>("[aria-label='Robot to add'] option"))
+        if (option.textContent?.startsWith("Wreck")) seen.push(option.disabled ? "barred" : "offered");
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+    return seen;
+  });
+  await choose(page, "Import", robotFile("friend", "Wreck", "setSpeed(3;"));
+  await expect.poll(() => offered.evaluate((seen) => [...new Set(seen)])).toEqual(["barred"]);
+});

@@ -164,6 +164,12 @@ export function Playground({ armoury, remembered }: Props) {
     };
   }, [robots]);
 
+  /** Takes in what was found of some robots, in place of what was known of the same versions. */
+  const noteChecked = (checked: readonly Robot[], found: Refusals) => {
+    const ids = new Set(checked.flatMap(({ versions }) => versions.map(({ id }) => id)));
+    setRefusals((had) => new Map([...[...had].filter(([id]) => !ids.has(id)), ...found]));
+  };
+
   // What was chosen is kept as chosen; what is shown and run leaves out robots deleted since.
   // With a sample robot's program on show there is no robot in the editor: none of the player's enters unasked.
   const edited = shown(robots, selection);
@@ -413,7 +419,7 @@ export function Playground({ armoury, remembered }: Props) {
             samples={sampleRobots}
             checkVersions={checkVersions}
             refusals={refusals}
-            onRefusals={(found) => setRefusals((had) => new Map([...had, ...found]))}
+            onChecked={noteChecked}
             selection={selection}
             onSelect={(next) => {
               setSelection(next);

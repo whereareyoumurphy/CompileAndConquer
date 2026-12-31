@@ -40,8 +40,8 @@ interface Props {
   checkVersions: VersionChecks;
   /** Which versions of the player's robots are known to be unable to fight. */
   refusals: Refusals;
-  /** Told which versions of robots just imported cannot fight. */
-  onRefusals: (found: Refusals) => void;
+  /** Told of robots just imported, and which of their versions cannot fight. */
+  onChecked: (robots: readonly Robot[], found: Refusals) => void;
   /** Told the robots whenever they are read or change. */
   onRobots?: (robots: Robot[]) => void;
   /** Told what the player should know, such as why something asked for was refused, in words for them. */
@@ -85,7 +85,7 @@ export function RobotsPanel({
   samples,
   checkVersions,
   refusals,
-  onRefusals,
+  onChecked,
   selection,
   onSelect,
   onMessage,
@@ -108,6 +108,8 @@ export function RobotsPanel({
   const fileInput = useRef<HTMLInputElement>(null);
   /** The file whose robots the player is being asked about, while they are. */
   const [asking, setAsking] = useState<Asking | null>(null);
+  /** True while an import is being done. What is typed then could be saved over what it brings in, so nothing can be. */
+  const [importing, setImporting] = useState(false);
   /** How many imports have been done, for the editor to open afresh after each. */
   const [imports, setImports] = useState(0);
   /** Whether the list is open in a window too narrow for it to have a place of its own. In a wider one it always shows. */
@@ -252,7 +254,7 @@ export function RobotsPanel({
       const now = await armoury.robots();
       // Together, so that no version is offered that is known to be unable to fight, and the editor opens
       // afresh on what was brought in: a replaced version may have the id it had.
-      onRefusals(found);
+      onChecked(outcome.robots, found);
       setRobots(now);
       setImports((count) => count + 1);
       select({ robot: outcome.robots[0]!.id, version: null });
@@ -263,9 +265,11 @@ export function RobotsPanel({
   /** Does an import, and then asks what it has to ask: by then the panel is ready to act on the answer. */
   const actOnImport = async (work: () => Promise<Asking | null>) => {
     let next: Asking | null = null;
+    setImporting(true);
     await act(async () => {
       next = await work();
     });
+    setImporting(false);
     setAsking(next);
   };
 
@@ -569,7 +573,7 @@ export function RobotsPanel({
                   // A fresh editor for each version, so one version's text and undo never reach another, and after an import.
                   key={`${imports} ${version.id}`}
                   program={version.program}
-                  readOnly={frozen}
+                  readOnly={frozen || importing}
                   onChange={(program) => {
                     void armoury.edit(robot.id, version.id, program).then(
                       // Saved: the list shows the new time without the robots being read again.
