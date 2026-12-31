@@ -12,14 +12,19 @@ export async function openGame(page: Page) {
 export const editor = (page: Page) => page.getByRole("region", { name: "Program" });
 
 /**
+ * The key the editor takes for its commands. It goes by what the browser says it runs on, and Playwright's
+ * WebKit says a Mac wherever it is.
+ */
+export const editorKey = async (page: Page) =>
+  (await page.evaluate(() => navigator.userAgent.includes("Macintosh"))) ? "Meta" : "Control";
+
+/**
  * Puts a program in the editor in place of the one that is there. It should begin with a comment: the editor
  * takes text that begins with an opening bracket's line for typing, and adds a closing bracket of its own.
  */
 export async function writeProgram(page: Page, program: string) {
   await editor(page).getByRole("textbox").focus();
-  // The editor goes by what the browser says it runs on, and Playwright's WebKit says a Mac wherever it is.
-  const onMac = await page.evaluate(() => navigator.userAgent.includes("Macintosh"));
-  await page.keyboard.press(onMac ? "Meta+A" : "Control+A");
+  await page.keyboard.press(`${await editorKey(page)}+A`);
   if (page.context().browser()?.browserType().name() === "firefox") await paste(page, program);
   else await page.keyboard.insertText(program);
 }

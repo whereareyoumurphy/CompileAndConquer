@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editor, openGame, runToResult, writeProgram } from "./playground.ts";
+import { editor, editorKey, openGame, runToResult, writeProgram } from "./playground.ts";
 
 const at = "2026-12-01T10:00:00.000Z";
 
@@ -136,18 +136,19 @@ test("an import that brings nothing in leaves the editor as it is", async ({ pag
   await choose(page, "Import", file);
   await expect(editor(page).getByText("// As it was sent.")).toBeVisible();
   await writeProgram(page, "// Changed here.\n");
+  const key = await editorKey(page);
   // The editor may have taken the program in more than one step.
   const pressUntil = (keys: string, text: string) =>
     expect(async () => {
       await page.keyboard.press(keys);
       await expect(editor(page).getByText(text)).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 10_000 });
-  await pressUntil("ControlOrMeta+Z", "// As it was sent.");
+  await pressUntil(`${key}+Z`, "// As it was sent.");
   await choose(page, "Import", file);
   await expect(message(page, "Skipped Stalker")).toBeVisible();
   // What was undone can still be done again.
   await editor(page).getByRole("textbox").focus();
-  await pressUntil("ControlOrMeta+Shift+Z", "// Changed here.");
+  await pressUntil(`${key}+Shift+Z`, "// Changed here.");
 });
 
 test("an answer given the moment the question appears is acted on", async ({ page }) => {
