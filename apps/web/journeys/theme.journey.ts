@@ -46,13 +46,15 @@ test("the lettering comes with the game, and code is never joined up", async ({ 
     expect(await (await page.request.get(`/licences/${licence}.txt`)).text()).toContain("SIL Open Font License");
 });
 
-test("health, weapons and budget each say their number beside their bar", async ({ page }) => {
+test("health, energy, weapons and budget each say their number beside their bar", async ({ page }) => {
   await openGame(page);
   await page.getByRole("button", { name: "Run" }).click();
   await goToTick(page, 0);
   const readings = page.getByLabel("Robot 1's readings");
   const reading = (name: string) => readings.locator("div").filter({ has: page.getByText(name, { exact: true }) });
   await expect(reading("Health")).toHaveText("Health100");
+  await expect(reading("Energy")).toHaveText("Energy100");
+  await expect(reading("Shield")).toHaveText("Shieldready");
   await expect(reading("Gun")).toHaveText("Gun100, ready");
   await expect(reading("Missiles")).toHaveText("Missiles8, ready");
   await expect(reading("Budget")).toHaveText(/^Budget\d+ of 50 in setup$/);

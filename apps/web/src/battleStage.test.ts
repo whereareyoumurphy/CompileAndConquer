@@ -1,5 +1,5 @@
 import { defaultRuleset, openField, pillars, type Recording } from "@compile-and-conquer/engine";
-import { Mesh, MeshToonMaterial, Raycaster, Vector3, type BufferAttribute } from "three";
+import { Mesh, MeshToonMaterial, Raycaster, ShaderMaterial, Vector3, type BufferAttribute } from "three";
 import { describe, expect, it } from "vitest";
 import { battleCamera } from "./battleCamera.ts";
 import { createBattleStage, type BattleStage } from "./battleStage.ts";
@@ -13,6 +13,8 @@ const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
   heading: 0,
   turretHeading: 0,
   health: 100,
+  energy: 100,
+  shield: null,
   destroyed: false,
   flash: 0,
   wear: "none",
@@ -49,6 +51,7 @@ function shownOn({ world }: BattleStage) {
         array.slice(start * itemSize, Math.min(array.length, (start + count) * itemSize)),
       ]),
       thing.material instanceof MeshToonMaterial && [thing.material.color.getHex(), thing.material.emissive.getHex()],
+      thing.material instanceof ShaderMaterial && Object.values(thing.material.uniforms).map(({ value }) => value),
     );
   });
   return shown;
@@ -101,11 +104,28 @@ const fight = (): Recording => ({
     ],
   },
   frames: Array.from({ length: 61 }, (_, tick) => {
-    const state = { y: 300, turretHeading: 90, speed: 0, gunAmmo: 100, missileAmmo: 8 };
+    const state = {
+      y: 300,
+      turretHeading: 90,
+      speed: 0,
+      gunAmmo: 100,
+      missileAmmo: 8,
+      gunReload: 0,
+      missileReload: 0,
+      energy: 100,
+      shieldHeading: null,
+      shieldWait: 0,
+    };
     return {
       tick,
       robots: [
-        { ...state, x: 300 + tick, heading: 90, health: tick < 10 ? 100 : tick < 30 ? 50 : 20 },
+        {
+          ...state,
+          shieldHeading: tick >= 8 && tick < 40 ? 90 + tick : null,
+          x: 300 + tick,
+          heading: 90,
+          health: tick < 10 ? 100 : tick < 30 ? 50 : 20,
+        },
         { ...state, x: 500, heading: tick, health: tick < 40 ? 25 : 0 },
       ],
       projectiles:
@@ -235,6 +255,33 @@ describe("a battle set out to be drawn", () => {
       [280, 349],
     ] as const)
       expect(paint(x, y), `at ${x}, ${y}`).toBeGreaterThan(paint(280, 280));
+  });
+
+  it("raises a dome over the half of a robot its shield covers, whatever its own headings", () => {
+    const bare = setOut(sceneOf({ robots: [robot({ heading: 40, turretHeading: 220 })] }));
+    for (const heading of [0, 75, 180, 290]) {
+      const shielded = robot({ heading: 40, turretHeading: 220, shield: { heading, strength: 1 } });
+      const { paint } = setOut(sceneOf({ robots: [shielded] }));
+      const covered = (way: number) => paint(...from(way, 30)) > bare.paint(...from(way, 30));
+      for (const aside of [-80, 0, 80]) expect(covered(heading + aside), `${aside} from ${heading}`).toBe(true);
+      for (const aside of [100, 180, 260]) expect(covered(heading + aside), `${aside} from ${heading}`).toBe(false);
+    }
+  });
+
+  it("dims a shield's dome as it fades", () => {
+    const stage = createBattleStage(pillars, 20, 1);
+    const { camera } = battleCamera(pillars, { width: 1000, height: 800 });
+    const show = (strength: number) => {
+      stage.set(sceneOf({ robots: [robot({ shield: { heading: 0, strength } })] }), 0, false, camera);
+      const strengths: unknown[] = [];
+      stage.world.traverseVisible((thing) => {
+        if (thing instanceof Mesh && thing.material instanceof ShaderMaterial && thing.material.uniforms.strength)
+          strengths.push(thing.material.uniforms.strength.value);
+      });
+      return strengths;
+    };
+    expect(show(1)).toEqual([1]);
+    expect(show(0.25)).toEqual([0.25]);
   });
 
   it("paints smoke, sparks and impacts where they are", () => {

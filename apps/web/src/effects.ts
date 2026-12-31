@@ -79,7 +79,8 @@ export function wearOf(health: number, startHealth: number): Wear {
  */
 export function shotEnd(arena: Recording["header"]["arena"], shot: Frame["projectiles"][number], gone: Frame) {
   for (const happening of gone.happened) {
-    if ((happening.type !== "hit" && happening.type !== "blast") || happening.projectile !== shot.id) continue;
+    if (happening.type !== "hit" && happening.type !== "shieldHit" && happening.type !== "blast") continue;
+    if (happening.projectile !== shot.id) continue;
     const { x, y } = happening;
     return { x, y, reach: Math.hypot(x - shot.x, y - shot.y), recorded: true };
   }
@@ -179,7 +180,7 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
   lately(SPARK_TICKS, (frame, since) => {
     const age = since / SPARK_TICKS;
     for (const happening of frame.happened) {
-      if (happening.type === "hit" && happening.weapon === "gun")
+      if ((happening.type === "hit" || happening.type === "shieldHit") && happening.weapon === "gun")
         shotStrikes(happening, happening.bearing, since, [frame.tick, happening.projectile]);
       else if (happening.type === "blast")
         spray(happening, { heading: 0, spread: 180, reach: 1.3 * ruleset.blastRadius, count: 12 }, age, [
@@ -192,7 +193,7 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
         spray({ x, y }, { heading: 0, spread: 180, reach: 70, count: 16 }, age, [frame.tick, happening.robot]);
       }
     }
-    // A gun shot that is gone without having hit a robot has struck a wall or the boundary.
+    // A gun shot that is gone without having hit a robot or a shield has struck a wall or the boundary.
     const fired = frame.happened
       .filter((happening) => happening.type === "shot")
       .map(({ robot, weapon, projectile }) => {

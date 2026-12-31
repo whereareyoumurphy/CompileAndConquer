@@ -17,6 +17,7 @@ import {
   type Sandbox,
 } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
+import { headingOf } from "./maths.ts";
 import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
@@ -58,6 +59,14 @@ export interface RobotState {
   health: number;
   gunAmmo: number;
   missileAmmo: number;
+  /** Ticks until the gun can fire again; 0 when it is loaded. It does not count down while the shield is up. */
+  gunReload: number;
+  missileReload: number;
+  energy: number;
+  /** The compass heading the shield points along, the middle of the half it covers; null while it is down. */
+  shieldHeading: number | null;
+  /** Ticks until the shield can be raised again, if there is the energy for it. */
+  shieldWait: number;
 }
 
 /** A scan a robot made: where its radar looked, and how wide. It is made from where the robot stood as the tick began. */
@@ -118,6 +127,21 @@ export interface HitHappening {
   y: number;
 }
 
+/** A robot's shield stopping a gun shot, or the part of a blast that would have caught the robot. */
+export interface ShieldHitHappening extends Omit<HitHappening, "type" | "damage"> {
+  type: "shieldHit";
+  /** The damage it stopped: all that the shot would have done. */
+  damage: number;
+}
+
+/** A robot's shield running out of energy, and so dropping. */
+export interface ShieldOutHappening {
+  type: "shieldOut";
+  robot: number;
+  /** The compass heading it pointed along. */
+  heading: number;
+}
+
 /** A robot being destroyed, at the end of the tick its health ran out. */
 export interface DestroyedHappening {
   type: "destroyed";
@@ -134,6 +158,8 @@ export type Happening =
   | ShotHappening
   | BlastHappening
   | HitHappening
+  | ShieldHitHappening
+  | ShieldOutHappening
   | DestroyedHappening;
 
 export interface Frame {
@@ -167,6 +193,13 @@ export interface WeaponStatistics {
   damage: number;
 }
 
+export interface ShieldStatistics {
+  /** Hits stopped: gun shots, and blasts that would have caught the robot. */
+  hits: number;
+  /** Damage stopped. It is nobody's damage dealt or taken. */
+  damage: number;
+}
+
 /** How one robot's battle went. */
 export interface RobotStatistics {
   /** The health it ended the battle with. */
@@ -181,6 +214,7 @@ export interface RobotStatistics {
   kills: number;
   gun: WeaponStatistics;
   missile: WeaponStatistics;
+  shield: ShieldStatistics;
   /** The tick it was destroyed in, or the length of the battle. */
   ticksSurvived: number;
 }
@@ -236,6 +270,8 @@ interface Robot {
   targetHeading: number;
   targetTurretHeading: number;
   targetSpeed: number;
+  /** The heading its shield is to be up along, or null for it to be down. */
+  targetShieldHeading: number | null;
   /** The speed it is working at: more than its speed only while it leans on another robot. */
   effort: number;
   /** Whether the one scan allowed this tick has been made. */
@@ -286,6 +322,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       health: rules.startHealth,
       gunAmmo: rules.gunAmmo,
       missileAmmo: rules.missileAmmo,
+      gunReload: 0,
+      missileReload: 0,
+      energy: rules.startEnergy,
+      shieldHeading: null,
+      shieldWait: 0,
     };
     return {
       name: setup.robots[i]!.name,
@@ -294,6 +335,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       targetHeading: start.heading,
       targetTurretHeading: start.heading,
       targetSpeed: 0,
+      targetShieldHeading: null,
       effort: 0,
       scanned: false,
       radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
@@ -309,11 +351,18 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         kills: 0,
         gun: { fired: 0, hit: 0, damage: 0 },
         missile: { fired: 0, hit: 0, damage: 0 },
+        shield: { hits: 0, damage: 0 },
         ticksSurvived: 0,
       },
       events: [],
     };
   });
+  /** Takes a robot's shield down, and starts the wait before it can be raised again. */
+  const dropShield = (robot: Robot) => {
+    robot.state.shieldHeading = null;
+    robot.targetShieldHeading = null;
+    robot.state.shieldWait = rules.shieldWait;
+  };
   const standing = () => robots.filter((robot) => robot.destroyedAt === null);
   const moveRobots = startMovement(arena, rules);
   const programs: ProgramInstance[] = [];
@@ -321,12 +370,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   let nextProjectile = 1;
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
-  const readingsOf = (robot: Robot, tick: number) => ({
-    tick,
-    ...robot.readings,
-    gunReload: robot.gun.reload,
-    missileReload: robot.missile.reload,
-  });
+  const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings });
 
   try {
     robots.forEach((robot, i) => {
@@ -343,12 +387,26 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             random: seededRandom(Math.floor(random() * 2 ** 32)),
             start: readingsOf(robot, 0),
             act(action, value) {
+              if (action === "lowerShield") {
+                robot.targetShieldHeading = null;
+                return ACCEPTED;
+              }
               if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
               if (action === "setSpeed") {
                 robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, value));
                 return robot.targetSpeed === value ? ACCEPTED : CLAMPED;
               }
               if (!Number.isFinite(value)) return BAD_VALUE;
+              if (action === "raiseShield") {
+                if (WEAPONS.some((name) => robot[name].firing)) return refused("firing");
+                // One that is up is only turned, whatever energy is left.
+                if (robot.state.shieldHeading === null) {
+                  if (robot.state.shieldWait > 0) return refused("shield-waiting");
+                  if (robot.state.energy < rules.shieldLeastEnergy) return refused("no-energy");
+                }
+                robot.targetShieldHeading = normaliseHeading(value);
+                return ACCEPTED;
+              }
               // A turn-by or aim-by becomes a fixed target heading when it is requested.
               if (action === "turnTo") robot.targetHeading = normaliseHeading(value);
               else if (action === "turnBy") robot.targetHeading = normaliseHeading(robot.readings.heading + value);
@@ -358,6 +416,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
             },
             fire(name) {
               if (name !== "gun" && name !== "missile") return BAD_VALUE;
+              // One raised earlier in this same tick counts, and one lowered in it does not.
+              if (robot.targetShieldHeading !== null) return refused("shield-up");
               const weapon = robot[name];
               if (weapon.ammo === 0) return refused("no-ammo");
               if (weapon.reload > 0 || weapon.firing) return refused("reloading");
@@ -376,7 +436,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               const look = { x: robot.readings.x, y: robot.readings.y, heading: normaliseHeading(heading), width: arc };
               const others = standing()
                 .filter((other) => other !== robot)
-                .map((other) => ({ name: other.name, ...other.readings }));
+                .map((other) => ({
+                  name: other.name,
+                  shieldUp: other.readings.shieldHeading !== null,
+                  ...other.readings,
+                }));
               // Gun shots are invisible to radar, and a robot's radar ignores its own missiles.
               const missiles = projectiles.filter(
                 (projectile) => projectile.weapon === "missile" && projectile.owner !== i,
@@ -416,23 +480,35 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         const running = programs[i]!.runTick(readingsOf(robot, tick), robot.events);
         budgetUsed[i]![tick] = programs[i]!.budgetUsed;
         robot.events = [];
-        // An idle robot has no orders: it brakes to a halt and stops turning and aiming.
+        // An idle robot has no orders: it brakes to a halt, stops turning and aiming, and lowers its shield.
         if (!running) {
           robot.targetSpeed = 0;
           robot.targetHeading = robot.state.heading;
           robot.targetTurretHeading = robot.state.turretHeading;
+          robot.targetShieldHeading = null;
         }
       });
       const inPlay = robots.map((robot, i) => ({ robot, i })).filter(({ robot }) => robot.destroyedAt === null);
 
-      // 2. Bodies and turrets turn, each towards its own compass heading.
+      // 2. Shields go up or down: one raised this tick protects this tick.
+      for (const { robot } of inPlay) {
+        const { state, targetShieldHeading } = robot;
+        if (state.shieldHeading === null) state.shieldHeading = targetShieldHeading;
+        else if (targetShieldHeading === null) dropShield(robot);
+        // The tick a shield is lowered in is the first of its wait, as the tick a weapon fires in is of its reload.
+        if (state.shieldWait > 0) state.shieldWait--;
+      }
+
+      // 3. Bodies, turrets and shields turn, each towards its own compass heading.
       for (const { robot } of inPlay) {
         const { state } = robot;
+        if (state.shieldHeading !== null && robot.targetShieldHeading !== null)
+          state.shieldHeading = turnTowards(state.shieldHeading, robot.targetShieldHeading, rules.shieldTurnRate);
         state.heading = turnTowards(state.heading, robot.targetHeading, rules.bodyTurnRate);
         state.turretHeading = turnTowards(state.turretHeading, robot.targetTurretHeading, rules.turretTurnRate);
       }
 
-      // 3. Speeds change, robots move, slide round each other and stop at walls.
+      // 4. Speeds change, robots move, slide round each other and stop at walls.
       for (const { robot } of inPlay) {
         const { state, targetSpeed, effort } = robot;
         state.speed = nextSpeed(state.speed, targetSpeed, rules);
@@ -446,11 +522,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
       }
 
-      // 4. Weapons reload, and shots fired this tick leave the turret.
+      // 5. Weapons reload, except behind a raised shield, and shots fired this tick leave the turret.
       for (const { robot, i } of inPlay) {
         for (const name of WEAPONS) {
           const weapon = robot[name];
-          if (weapon.reload > 0) weapon.reload--;
+          if (weapon.reload > 0 && robot.state.shieldHeading === null) weapon.reload--;
           if (!weapon.firing) continue;
           weapon.firing = false;
           weapon.ammo--;
@@ -470,9 +546,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         }
         robot.state.gunAmmo = robot.gun.ammo;
         robot.state.missileAmmo = robot.missile.ammo;
+        robot.state.gunReload = robot.gun.reload;
+        robot.state.missileReload = robot.missile.reload;
       }
 
-      // 5. Projectiles move; hits and blasts apply damage. A destroyed robot's shots fly on.
+      // 6. Projectiles move; hits and blasts apply damage, unless a shield stops them. A destroyed robot's shots fly on.
       const flight = flyProjectiles(
         projectiles,
         robots.map((robot) => robot.state),
@@ -485,19 +563,28 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       const applyHit = (hit: Hit) => {
         const target = robots[hit.robot]!;
         const owner = robots[hit.owner]!;
+        const { projectile, weapon, bearing, x, y } = hit;
+        if (coveredByShield(target.state, hit)) {
+          // However little energy is left, it stops the whole of this hit, and of any other from its side this tick.
+          target.state.energy = Math.max(0, tidy(target.state.energy - hit.damage * rules.shieldHitCost));
+          target.statistics.shield.hits++;
+          target.statistics.shield.damage += hit.damage;
+          happened.push({
+            type: "shieldHit",
+            robot: hit.robot,
+            by: hit.owner,
+            weapon,
+            projectile,
+            damage: hit.damage,
+            bearing,
+            x,
+            y,
+          });
+          return;
+        }
         const damage = Math.min(hit.damage, target.state.health);
         target.state.health -= damage;
-        happened.push({
-          type: "hit",
-          robot: hit.robot,
-          by: hit.owner,
-          weapon: hit.weapon,
-          projectile: hit.projectile,
-          damage,
-          bearing: hit.bearing,
-          x: hit.x,
-          y: hit.y,
-        });
+        happened.push({ type: "hit", robot: hit.robot, by: hit.owner, weapon, projectile, damage, bearing, x, y });
         if (damage === 0) return;
         if (target.state.health === 0) target.lastHit = hit;
         target.statistics.damageTaken += damage;
@@ -527,11 +614,25 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       for (const blast of blasts.values())
         happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
 
-      // 6. Robots at zero health are destroyed, all at once. Their programs stop there.
+      // 7. Energy refills, or pays for a raised shield. A shield with none left drops.
+      for (const { robot, i } of inPlay) {
+        const { state } = robot;
+        if (state.shieldHeading === null) {
+          state.energy = Math.min(rules.startEnergy, tidy(state.energy + rules.energyRefill));
+          continue;
+        }
+        state.energy = Math.max(0, tidy(state.energy - rules.shieldUpkeep));
+        if (state.energy > 0) continue;
+        happened.push({ type: "shieldOut", robot: i, heading: state.shieldHeading });
+        dropShield(robot);
+      }
+
+      // 8. Robots at zero health are destroyed, all at once. Their programs stop there.
       const fallen = inPlay.filter(({ robot }) => robot.state.health === 0);
       for (const { robot, i } of fallen) {
         robot.destroyedAt = tick;
         robot.state.speed = 0;
+        robot.state.shieldHeading = null;
         programs[i]!.dispose();
         const { owner, weapon } = robot.lastHit!;
         happened.push({ type: "destroyed", robot: i, by: owner, weapon });
@@ -553,6 +654,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               type: "shotLanded",
               event: { weapon, target: robots[happening.robot]!.name, damage },
             });
+        } else if (happening.type === "shieldHit") {
+          const { weapon, damage, bearing } = happening;
+          tell(happening.robot, { type: "shieldHit", event: { weapon, damage, bearing } });
         } else if (happening.type === "destroyed") {
           robots.forEach((_, i) => tell(i, { type: "robotDestroyed", event: { name: robots[happening.robot]!.name } }));
         }
@@ -562,7 +666,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
 
-      // 7. The battle ends when a destruction leaves no more than one robot standing.
+      // 9. The battle ends when a destruction leaves no more than one robot standing.
       if (fallen.length > 0 && standing().length <= 1) {
         ended = "last-robot-standing";
         break;
@@ -610,6 +714,20 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     for (const program of programs) program.dispose();
   }
 }
+
+/**
+ * Whether a robot's shield is up and covers the side a hit came to: where a gun shot struck the body, or the
+ * direction of a blast's centre. It covers exactly half the robot, a quarter turn either way from its heading.
+ */
+function coveredByShield({ x, y, shieldHeading }: RobotState, hit: Hit): boolean {
+  return shieldHeading !== null && Math.abs(angleBetween(shieldHeading, headingOf(hit.x - x, hit.y - y))) <= 90;
+}
+
+/**
+ * An amount of energy without the rounding that adding up fifths leaves behind, so that 50 refills of 0.2 come
+ * to the 10 that a program compares it with.
+ */
+const tidy = (energy: number) => Math.round(energy * 1e6) / 1e6;
 
 /** One tick's turn towards a target heading, the shortest way round, at no more than `rate` degrees. */
 function turnTowards(heading: number, target: number, rate: number): number {

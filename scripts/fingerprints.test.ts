@@ -29,6 +29,14 @@ describe("the fingerprinted battles", () => {
     expect(happened.map(({ type }) => type)).toEqual(expect.arrayContaining(["collision", "destroyed"]));
   });
 
+  it("have, between them, a shield that stops hits, one that is lowered and one that runs out of energy", () => {
+    const frames = recordings.flatMap(([, recording]) => recording.frames);
+    const types = new Set(frames.flatMap(({ happened }) => happened.map(({ type }) => type)));
+    expect([...types]).toEqual(expect.arrayContaining(["shieldHit", "shieldOut"]));
+    // With energy left while it waits, it was not running out that brought it down.
+    expect(frames.some(({ robots }) => robots.some((robot) => robot.shieldWait > 0 && robot.energy > 20))).toBe(true);
+  });
+
   it("are the only ones with a fingerprint kept", () => {
     expect(Object.keys(fingerprints).toSorted()).toEqual(fingerprintedBattles.map(({ name }) => name).toSorted());
   });

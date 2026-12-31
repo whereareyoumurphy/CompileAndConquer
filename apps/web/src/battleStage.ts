@@ -24,6 +24,7 @@ import {
 } from "./look/art.ts";
 import type { Model } from "./look/art.ts";
 import { createPaint, type Fill, type Paint } from "./look/paint.ts";
+import { shieldDome, shieldMesh } from "./look/shield.ts";
 import {
   BOUNDARY_HEIGHT,
   BOUNDARY_THICKNESS,
@@ -151,6 +152,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   paintGrid(gridLines, width, height);
   gridLines.finish();
 
+  const dome = made(shieldDome());
   const size = (robotRadius / MODEL_RADIUS) * ROBOT_SCALE;
   const robots = Array.from({ length: robotCount }, (_, i) => {
     // Each has a material of its own, to flash by itself.
@@ -166,7 +168,12 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       root.add(body, turret);
       return { wear, body, turret, waist: model.waist };
     });
-    return { root, looks, material };
+    // Its shield's dome glows over the marks on the floor, and under whatever is in the air.
+    const shield = shieldMesh(dome, colourOf(i));
+    made(shield.material);
+    shield.mesh.renderOrder = paints.length - 0.5;
+    root.add(shield.mesh);
+    return { root, looks, material, shield };
   });
   const missile = kept(missileModel());
   const missiles: Group[] = [];
@@ -189,7 +196,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       marks.finish();
 
       scene.robots.forEach((robot, i) => {
-        const { root, looks, material } = robots[i]!;
+        const { root, looks, material, shield } = robots[i]!;
         for (const { wear, body, turret } of looks) body.visible = turret.visible = wear === robot.wear;
         const { body, turret, waist } = looks.find(({ wear }) => wear === robot.wear)!;
         root.position.set(...over(robot.x, robot.y));
@@ -202,6 +209,11 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
         body.rotation.z = robot.destroyed ? 0.2 : 0;
         turret.rotation.x = robot.destroyed ? 0.3 : 0;
         root.scale.y = robot.destroyed ? size * 0.7 : size;
+        shield.mesh.visible = robot.shield !== null;
+        if (robot.shield) {
+          shield.mesh.rotation.y = -radians(robot.shield.heading);
+          shield.material.uniforms.strength!.value = robot.shield.strength;
+        }
         material.color.copy(robot.destroyed ? wreck : white);
         material.emissive.copy(flash).multiplyScalar(robot.destroyed ? 0 : robot.flash * FLASH_STRENGTH);
       });

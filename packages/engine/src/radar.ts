@@ -20,6 +20,8 @@ export interface Contact {
 
 export interface RobotContact extends Contact {
   name: string;
+  /** Whether its shield is up. A scan does not tell which way it points. */
+  shieldUp: boolean;
 }
 
 /** What a scan found. */
@@ -40,7 +42,7 @@ export interface Findings {
  */
 export function scan(
   look: Look,
-  others: { name: string; x: number; y: number }[],
+  others: { name: string; x: number; y: number; shieldUp: boolean }[],
   missiles: { x: number; y: number }[],
   arena: Arena,
   rules: Ruleset,
@@ -68,7 +70,7 @@ export function scan(
   const robots: RobotContact[] = [];
   for (const other of others) {
     const found = contact(other);
-    if (found) robots.push({ name: other.name, ...found });
+    if (found) robots.push({ name: other.name, shieldUp: other.shieldUp, ...found });
   }
   const seenMissiles = missiles.map(contact).filter((found) => found !== undefined);
   const obstacle = distanceToObstacle(arena, look, look.heading);

@@ -2,7 +2,7 @@
 .bar {
   --segment: calc(100% / var(--segments));
   display: block;
-  height: 10px;
+  height: var(--bar-height, 10px);
   background: var(--track);
   mask: repeating-linear-gradient(90deg, #000 0 calc(var(--segment) - 2px), transparent 0 var(--segment));
 }

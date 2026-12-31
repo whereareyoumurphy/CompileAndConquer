@@ -11,6 +11,8 @@ const robot = (x: number, y: number, rest: Partial<SceneRobot> = {}): SceneRobot
   heading: 0,
   turretHeading: 0,
   health: 100,
+  energy: 100,
+  shield: null,
   destroyed: false,
   flash: 0,
   wear: "none",

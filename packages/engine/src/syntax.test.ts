@@ -16,6 +16,13 @@ describe("asking whether a program can be read, without running it", () => {
     });
   });
 
+  it("gives the line for one that exports something and cannot, whether that is the first line or a later one", () => {
+    expect(findSyntaxError(sandbox, `export const speed = ;\nonTick(() => {});`)).toMatchObject({ line: 1 });
+    expect(findSyntaxError(sandbox, `export const speed = 4;\nonTick(() => {\n  let x = ;\n});`)).toMatchObject({
+      line: 3,
+    });
+  });
+
   it("finds what only running would otherwise show: a name declared twice, and a return outside any function", () => {
     expect(findSyntaxError(sandbox, `let look = 0;\nlet look = 1;`)).toMatchObject({
       message: expect.stringMatching(/^SyntaxError: /),
@@ -30,6 +37,8 @@ describe("asking whether a program can be read, without running it", () => {
   it("does not run the program", () => {
     // Running this would never end; reading it does.
     expect(findSyntaxError(sandbox, `while (true) {}`)).toBeNull();
+    expect(findSyntaxError(sandbox, `export const speed = 4;\nwhile (true) {}`)).toBeNull();
+    expect(findSyntaxError(sandbox, `export const speed = 4;\nthrow new Error("run");`)).toBeNull();
   });
 
   it.each([

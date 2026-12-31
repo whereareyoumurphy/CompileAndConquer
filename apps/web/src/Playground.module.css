@@ -486,7 +486,7 @@
   gap: 8px;
 }
 
-/* Every robot in the battle with its health. Choosing one shows its readings and log. */
+/* Every robot in the battle with its health and energy. Choosing one shows its readings and log. */
 .roster {
   composes: panel from "./look/shapes.module.css";
   flex: none;
@@ -549,6 +549,13 @@
 
 .cardBar {
   grid-column: 1 / -1;
+}
+
+/* Thinner than the health bar it is under. */
+.energyBar {
+  --bar-height: 4px;
+  display: block;
+  margin-top: 2px;
 }
 
 /* The commentary and the log. */
