@@ -10,7 +10,7 @@ export interface Comment {
   text: string;
 }
 
-/** Damage as it is shown: to one decimal place at most. */
+/** An amount of health or damage as it is shown: to one decimal place at most. */
 const points = (damage: number) => String(Math.round(damage * 10) / 10);
 
 /** A list of names as it is said: "A", "A and B", "A, B and C". */
@@ -20,7 +20,8 @@ const listed = (names: string[]) =>
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
  * recording. It tells only the turning points: missiles that did damage or were stopped by a
- * shield, mines and ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
+ * shield, mines and ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots
+ * destroyed, replenishments taken, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
@@ -28,7 +29,8 @@ export function commentary(recording: Recording): Comment[] {
   /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
-  // Within a tick: what ramming, missiles and mines did and the shields that ran out, then who that left damaged, then who was destroyed.
+  // Within a tick: what ramming, missiles and mines did and the shields that ran out, then who that left damaged, then who was
+  // destroyed and who took a replenishment.
   for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
       if (happening.type === "shieldOut") {
@@ -54,13 +56,25 @@ export function commentary(recording: Recording): Comment[] {
       comments.push({ tick, robot: by, text: `${by === robot ? toItself : toAnother} (-${points(damage)})` });
     }
     // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.
-    robots.forEach(({ health }, robot) => {
+    robots.forEach(({ health: left }, robot) => {
+      // How far it fell in this tick, before any repair at the end of it.
+      const health = happened.reduce(
+        (before, event) =>
+          event.type === "replenished" && event.robot === robot ? before - event.gained.health : before,
+        left,
+      );
       const wear = wearOf(health, startHealth);
       if (health === 0 || WEARS.indexOf(wear) <= WEARS.indexOf(told[robot]!)) return;
       told[robot] = wear;
       comments.push({ tick, robot, text: `${name(robot)} is ${wear === "torn" ? "badly damaged" : "damaged"}` });
     });
     for (const happening of happened) {
+      if (happening.type === "replenished") {
+        const { robot, kind, gained } = happening;
+        const what = kind === "repair" ? `repairs ${points(gained.health)} health` : "picks up ammunition";
+        comments.push({ tick, robot, text: `${name(robot)} ${what}` });
+        continue;
+      }
       if (happening.type !== "destroyed") continue;
       const { robot, by, weapon } = happening;
       const whom = by === robot ? "itself" : name(robot);

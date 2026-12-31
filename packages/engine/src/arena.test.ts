@@ -2,11 +2,25 @@ import { describe, expect, it } from "vitest";
 import { divide, openField, pillars, systemArenas, validateArena, type Arena } from "./index.ts";
 
 /** The rules an arena breaks, by name. */
-const broken = (arena: Arena) => validateArena(arena).map((problem) => problem.rule);
+const allBroken = (arena: Arena) => validateArena(arena).map((problem) => problem.rule);
+/** Those about its floor and walls: the arenas here that are tried for those name no replenishment spots. */
+const broken = (arena: Arena) => allBroken(arena).filter((rule) => !rule.includes("spot"));
 
 describe("the system arenas", () => {
-  it("are Open field, Pillars and Divide, with the sizes and walls agreed", () => {
-    expect(openField).toEqual({ name: "Open field", width: 1000, height: 1000, walls: [] });
+  it("are Open field, Pillars and Divide, with the sizes, walls and replenishment spots agreed", () => {
+    expect(openField).toEqual({
+      name: "Open field",
+      width: 1000,
+      height: 1000,
+      walls: [],
+      replenishmentSpots: [
+        { x: 500, y: 500 },
+        { x: 250, y: 250 },
+        { x: 750, y: 250 },
+        { x: 250, y: 750 },
+        { x: 750, y: 750 },
+      ],
+    });
     expect(pillars).toEqual({
       name: "Pillars",
       width: 1000,
@@ -17,6 +31,13 @@ describe("the system arenas", () => {
         { x: 250, y: 650, width: 100, height: 100 },
         { x: 650, y: 650, width: 100, height: 100 },
       ],
+      replenishmentSpots: [
+        { x: 500, y: 500 },
+        { x: 500, y: 200 },
+        { x: 500, y: 800 },
+        { x: 200, y: 500 },
+        { x: 800, y: 500 },
+      ],
     });
     expect(divide).toEqual({
       name: "Divide",
@@ -25,6 +46,13 @@ describe("the system arenas", () => {
       walls: [
         { x: 590, y: 0, width: 20, height: 300 },
         { x: 590, y: 500, width: 20, height: 300 },
+      ],
+      replenishmentSpots: [
+        { x: 600, y: 400 },
+        { x: 200, y: 200 },
+        { x: 200, y: 600 },
+        { x: 1000, y: 200 },
+        { x: 1000, y: 600 },
       ],
     });
     expect(systemArenas).toEqual([openField, pillars, divide]);
@@ -41,6 +69,12 @@ const arena = (walls: [number, number, number, number][] = [], width = 1000, hei
   width,
   height,
   walls: walls.map(([x, y, w, h]) => ({ x, y, width: w, height: h })),
+  replenishmentSpots: [],
+});
+/** One with a block in its bottom-left corner, from (0, 0) to (100, 100), and the given replenishment spots. */
+const withSpots = (...spots: [number, number][]): Arena => ({
+  ...arena([[0, 0, 100, 100]]),
+  replenishmentSpots: spots.map(([x, y]) => ({ x, y })),
 });
 
 describe("an arena is refused when", () => {
@@ -202,5 +236,59 @@ describe("an arena is refused when", () => {
     );
     expect(problems.map((p) => p.rule)).toEqual(["size", "wall-outside", "wall-too-thin"]);
     for (const problem of problems) expect(problem.message.length).toBeGreaterThan(10);
+  });
+
+  it("has fewer than three replenishment spots", () => {
+    expect(allBroken(withSpots([500, 500], [200, 500], [800, 500]))).toEqual([]);
+    expect(allBroken(withSpots([500, 500], [200, 500]))).toEqual(["too-few-spots"]);
+    expect(allBroken(withSpots())).toEqual(["too-few-spots"]);
+  });
+
+  it("a replenishment spot is not at a whole number of units", () => {
+    expect(allBroken(withSpots([500, 500.5], [200, 500], [800, 500]))).toEqual(["whole-units"]);
+  });
+
+  it("a replenishment spot is less than 100 from the boundary or a wall, or outside it", () => {
+    const others: [number, number][] = [
+      [500, 500],
+      [800, 800],
+    ];
+    for (const [x, y] of [
+      [100, 500],
+      [900, 500],
+      [500, 100],
+      [500, 900],
+      [200, 100],
+      // Corner to corner with the block: 71 across and 71 up is just over 100.
+      [171, 171],
+    ] as const)
+      expect(allBroken(withSpots([x, y], ...others)), `${x}, ${y}`).toEqual([]);
+    for (const [x, y] of [
+      [99, 500],
+      [901, 500],
+      [500, 99],
+      [500, 901],
+      [500, -300],
+      [199, 100],
+      [170, 170],
+      // Inside the block itself.
+      [50, 50],
+    ] as const)
+      expect(allBroken(withSpots([x, y], ...others)), `${x}, ${y}`).toEqual(["spot-hemmed-in"]);
+  });
+
+  it("two replenishment spots are less than 250 apart", () => {
+    expect(allBroken(withSpots([500, 500], [750, 500], [500, 250]))).toEqual([]);
+    // 150 across and 200 up is exactly 250.
+    expect(allBroken(withSpots([500, 500], [650, 700], [500, 250]))).toEqual([]);
+    expect(allBroken(withSpots([500, 500], [749, 500], [500, 250]))).toEqual(["spots-too-close"]);
+  });
+
+  it("says which replenishment spots are wrong, and how", () => {
+    expect(validateArena(withSpots([500, 500], [600, 500], [950, 500])).map(({ message }) => message)).toEqual([
+      "Replenishment spot 3 must be at least 100 units from the boundary and from any wall.",
+      "Replenishment spots 1 and 2 must be at least 250 units apart.",
+    ]);
+    expect(validateArena(withSpots())[0]!.message).toBe("The arena must have at least 3 replenishment spots.");
   });
 });

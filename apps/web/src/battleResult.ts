@@ -25,9 +25,10 @@ export interface ResultRow {
   kills: number;
   /** How long it lasted, as minutes and seconds of battle time. */
   survived: string;
-  /** For its details: each weapon in turn, its mines and its charges, what its shield stopped, and the health it lost to itself. */
+  /** For its details: each weapon in turn, its mines and its charges, what its shield stopped, the replenishments it took, and the health it lost to itself. */
   weapons: WeaponDetails[];
   shield: { hits: number; damage: string };
+  replenishments: { repairs: number; ammunition: number };
   damageToSelf: string;
 }
 
@@ -70,6 +71,7 @@ export function resultRows(recording: Recording): ResultRow[] {
         weaponDetails("Charges", statistics.charge),
       ],
       shield: { hits: statistics.shield.hits, damage: points(statistics.shield.damage) },
+      replenishments: statistics.replenishments,
       damageToSelf: points(statistics.damageToSelf),
     };
   });

@@ -8,7 +8,7 @@ import { defaultRuleset } from "./ruleset.ts";
 const look = (heading: number, width: number, from = { x: 500, y: 500 }): Look => ({ ...from, heading, width });
 const other = (x: number, y: number, name = "Target") => ({ name, x, y, shieldUp: false });
 const scanFor = (l: Look, others: ReturnType<typeof other>[], arena: Arena = openField, seed = 1) =>
-  scan(l, others, [], [], arena, defaultRuleset, seededRandom(seed));
+  scan(l, others, [], [], null, arena, defaultRuleset, seededRandom(seed));
 
 describe("a scan", () => {
   it("reports a robot in its arc by name, bearing and distance", () => {

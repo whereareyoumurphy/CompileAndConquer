@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { divide, pillars, type Arena, type Wall } from "./arena.ts";
+import { divide, openField, pillars, type Arena, type Wall } from "./arena.ts";
 import { battle } from "./testing.ts";
 
 const idle = "";
@@ -9,7 +9,7 @@ describe("a battle in Open field", () => {
   it("returns a recording with a header and one frame per tick", () => {
     const recording = battle([idle, idle], 10);
 
-    expect(recording.header.arena).toEqual({ name: "Open field", width: 1000, height: 1000, walls: [] });
+    expect(recording.header.arena).toEqual(openField);
     expect(recording.header.seed).toBe(1);
     expect(recording.header.timeLimit).toBe(10);
     expect(recording.header.robots.map((r) => r.name)).toEqual(["Robot 1", "Robot 2"]);
@@ -79,7 +79,19 @@ function distanceToWall(point: { x: number; y: number }, wall: Wall): number {
 }
 
 describe("start positions in an arena with walls", () => {
-  const ring: Arena = { name: "Ring", width: 800, height: 800, walls: [{ x: 100, y: 100, width: 600, height: 600 }] };
+  // The block leaves a strip up the left side, with room for four robots, and round the rest a way only just wide
+  // enough to start in: chance never finds room there for the other four.
+  const ring: Arena = {
+    name: "Ring",
+    width: 800,
+    height: 800,
+    walls: [{ x: 200, y: 100, width: 500, height: 600 }],
+    replenishmentSpots: [
+      { x: 100, y: 100 },
+      { x: 100, y: 350 },
+      { x: 100, y: 600 },
+    ],
+  };
 
   for (const arena of [pillars, divide, ring]) {
     it(`keep 50 from every wall and the boundary, and 200 apart, in ${arena.name}`, () => {
@@ -114,9 +126,10 @@ describe("an invalid arena", () => {
       width: 1000,
       height: 1000,
       walls: [{ x: 30, y: 400, width: 100, height: 100 }],
+      replenishmentSpots: [],
     };
     expect(() => battle([idle], 10, 1, slit)).toThrow(/Slit.*gap between wall 1 and the boundary/s);
-    const tiny: Arena = { name: "Tiny", width: 400, height: 400, walls: [] };
+    const tiny: Arena = { name: "Tiny", width: 400, height: 400, walls: [], replenishmentSpots: [] };
     expect(() => battle([idle], 10, 1, tiny)).toThrow(/Tiny.*800 to 1200/s);
   });
 });

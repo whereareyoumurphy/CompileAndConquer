@@ -61,6 +61,11 @@
   fill: var(--dim);
 }
 
+/* Where a replenishment can appear. */
+.spot {
+  fill: var(--highlight);
+}
+
 .muted {
   color: var(--dim);
   font-weight: 400;

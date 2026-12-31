@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { angleBetween } from "./angles.ts";
-import { openField, type Arena } from "./arena.ts";
+import { openField } from "./arena.ts";
 import type { Recording } from "./battle.ts";
 import { distanceToObstacle } from "./radar.ts";
-import { battle, drive, inSetup } from "./testing.ts";
+import { anySpots, battle, drive, inSetup } from "./testing.ts";
 
 /** Does something on each of the given ticks. */
 const onTicks = (doing: Record<number, string>) =>
@@ -90,12 +90,12 @@ describe("a charge", () => {
   });
 
   it("ends at the boundary or a wall with the robot stopped, and its energy is lost", () => {
-    const slab: Arena = {
+    const slab = anySpots({
       name: "Slab",
       width: 1000,
       height: 1000,
       walls: [{ x: 700, y: 0, width: 300, height: 1000 }],
-    };
+    });
     for (const [arena, stopsAt] of [
       [openField, 980],
       [slab, 680],

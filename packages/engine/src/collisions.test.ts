@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { divide, openField, pillars, type Arena, type Wall } from "./arena.ts";
-import { battle, drive } from "./testing.ts";
+import { divide, openField, pillars, type Wall } from "./arena.ts";
+import { anySpots, battle, drive } from "./testing.ts";
 
 const RADIUS = 20;
 /** Contact is exact to within rounding: a robot may sit a hair inside or outside touching distance. */
@@ -29,7 +29,7 @@ const goTo = (x: number, y: number) => `
 const HELPERS = `const angleTo = (h) => { const d = (((h - robot.heading) % 360) + 360) % 360; return d > 180 ? d - 360 : d; };`;
 
 /** An arena whose one wall fills a whole side, so a robot starting anywhere can drive straight into its face. */
-const sideWall = (wall: Wall): Arena => ({ name: "Side wall", width: 1000, height: 1000, walls: [wall] });
+const sideWall = (wall: Wall) => anySpots({ name: "Side wall", width: 1000, height: 1000, walls: [wall] });
 const faces = [
   { heading: 90, wall: { x: 700, y: 0, width: 300, height: 1000 }, axis: "x", stopsAt: 680 },
   { heading: 270, wall: { x: 0, y: 0, width: 300, height: 1000 }, axis: "x", stopsAt: 320 },
@@ -97,7 +97,7 @@ describe("a robot that runs into a wall", () => {
   it("stops dead against a corner, touching it", () => {
     // A block in the middle. The robot lines up below and left of its bottom-left corner, then drives at it.
     const block = { x: 400, y: 400, width: 200, height: 200 };
-    const arena: Arena = { name: "Block", width: 1000, height: 1000, walls: [block] };
+    const arena = anySpots({ name: "Block", width: 1000, height: 1000, walls: [block] });
     // Pick a battle whose robot starts in the bottom-left, with a clear run to the line-up point.
     const seed = [...Array(200).keys()].find((s) => {
       const start = battle([""], 0, s, arena).header.robots[0]!;
@@ -128,7 +128,7 @@ describe("a robot that runs into a wall", () => {
   it("cannot cut through the tip of a corner", () => {
     // Driving north just left of a block's side, close enough that the robot's edge would clip the corner.
     const block = { x: 400, y: 400, width: 200, height: 200 };
-    const arena: Arena = { name: "Block", width: 1000, height: 1000, walls: [block] };
+    const arena = anySpots({ name: "Block", width: 1000, height: 1000, walls: [block] });
     const seed = [...Array(200).keys()].find((s) => {
       const start = battle([""], 0, s, arena).header.robots[0]!;
       return start.x < 350 && start.y < 350;

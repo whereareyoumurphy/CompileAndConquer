@@ -33,6 +33,7 @@ const statistics = [70, 20, 5].map((damageDealt) => ({
   mine: { fired: 0, hit: 0, damage: 0 },
   charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
+  replenishments: { repairs: 0, ammunition: 0 },
   ticksSurvived: 0,
 }));
 
@@ -50,6 +51,7 @@ function recordingOf(
     tick,
     projectiles: [],
     mines: [],
+    replenishment: null,
     happened: events,
     robots: names.map(() => robot),
   }));
@@ -199,6 +201,36 @@ describe("the commentary on a battle", () => {
       { tick: 4, robot: 0, text: "Hunter is caught by its own mine (-35)" },
       { tick: 4, robot: 0, text: "Hunter destroys Dodger with its mine" },
       { tick: 4, robot: 0, text: "Hunter destroys itself with its own mine" },
+    ]);
+  });
+
+  it("tells of each replenishment taken, by kind, with the health a repair really restored", () => {
+    const nothing = { health: 0, gunAmmo: 0, missileAmmo: 0, mineAmmo: 0 };
+    const recording = recordingOf([
+      [{ type: "replenished", robot: 0, kind: "repair", gained: { ...nothing, health: 25 } }],
+      [
+        { type: "replenished", robot: 1, kind: "ammunition", gained: { ...nothing, gunAmmo: 3 } },
+        { type: "replenished", robot: 2, kind: "ammunition", gained: { ...nothing, mineAmmo: 1 } },
+      ],
+      [hit(1, 0, "missile", 8), { type: "replenished", robot: 1, kind: "repair", gained: { ...nothing, health: 8 } }],
+    ]);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 1, robot: 0, text: "Hunter repairs 25 health" },
+      { tick: 2, robot: 1, text: "Dodger picks up ammunition" },
+      { tick: 2, robot: 2, text: "Spinner picks up ammunition" },
+      { tick: 3, robot: 0, text: "Hunter's missile hits Dodger (-8)" },
+      { tick: 3, robot: 1, text: "Dodger repairs 8 health" },
+    ]);
+  });
+
+  it("tells of a robot becoming damaged even when a repair in the same tick makes up for it", () => {
+    const gained = { health: 25, gunAmmo: 0, missileAmmo: 0, mineAmmo: 0 };
+    const recording = recordingOf([[hit(1, 0, "gun", 5), { type: "replenished", robot: 1, kind: "repair", gained }]]);
+    // It fell to 57 before the repair.
+    setHealth(recording, 1, 1, 82);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 1, robot: 1, text: "Dodger is damaged" },
+      { tick: 1, robot: 1, text: "Dodger repairs 25 health" },
     ]);
   });
 

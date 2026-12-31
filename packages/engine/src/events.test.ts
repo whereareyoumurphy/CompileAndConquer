@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import { openField, type Arena } from "./arena.ts";
 import type { Happening, Recording } from "./battle.ts";
-import { battle } from "./testing.ts";
+import { anySpots, battle } from "./testing.ts";
 
 const field = (count: number, seed: number, arena: Arena = openField) => {
   const starts = battle(
@@ -123,12 +123,12 @@ describe("the collided event", () => {
   });
 
   it("tells a robot it ran into a wall, and the bearing of the wall from where it stopped", () => {
-    const arena: Arena = {
+    const arena = anySpots({
       name: "Side wall",
       width: 1000,
       height: 1000,
       walls: [{ x: 700, y: 0, width: 300, height: 1000 }],
-    };
+    });
     const recording = battle([runInto(90, "wall")], 250, 1, arena);
     const [first] = ticksOf(recording, "collision");
     expect(recording.frames[first!]!.happened).toContainEqual({

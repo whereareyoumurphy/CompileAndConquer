@@ -141,6 +141,7 @@ describe("the reference read from the real declarations", () => {
       "onShieldHit",
       "onCollide",
       "onShotLanded",
+      "onReplenished",
       "onRobotDestroyed",
       "log",
       "random",
@@ -186,7 +187,9 @@ describe("the reference read from the real declarations", () => {
       "robots",
       "missiles",
       "mines",
+      "replenishments",
     ]);
+    expect(named("ReplenishmentContact").members.map((member) => member.name)).toEqual(["kind"]);
   });
 
   it("names only ruleset numbers the ruleset has, so each can be shown with its value", () => {

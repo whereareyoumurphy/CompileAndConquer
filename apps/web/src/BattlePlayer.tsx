@@ -162,6 +162,9 @@ function ResultTable({ recording, selected, onSelect }: ResultTableProps) {
                         Shield: {row.shield.hits} {row.shield.hits === 1 ? "hit" : "hits"} stopped, {row.shield.damage}{" "}
                         damage stopped
                       </p>
+                      <p>
+                        Repairs taken: {row.replenishments.repairs}. Ammunition taken: {row.replenishments.ammunition}.
+                      </p>
                       <p>Health lost to itself: {row.damageToSelf}</p>
                     </td>
                   </tr>

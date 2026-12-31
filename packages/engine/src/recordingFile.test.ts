@@ -82,6 +82,8 @@ describe("a file that is not a recording this game can play", () => {
     ["no arena", (c: any) => delete c.header.arena],
     ["an arena without a name", (c: any) => delete c.header.arena.name],
     ["an arena without walls", (c: any) => delete c.header.arena.walls],
+    ["an arena without its replenishment spots", (c: any) => delete c.header.arena.replenishmentSpots],
+    ["a replenishment spot that is nowhere", (c: any) => (c.header.arena.replenishmentSpots[1] = { x: 1 })],
     ["no list of robots", (c: any) => delete c.header.robots],
     ["a robot without a name", (c: any) => delete c.header.robots[1].name],
     ["a frame missing", (c: any) => c.frames.splice(40, 1)],
@@ -119,6 +121,25 @@ describe("a file that is not a recording this game can play", () => {
     [
       "a shield that ran out without saying where it pointed",
       (c: any) => c.frames[40].happened.push({ type: "shieldOut", robot: 1 }),
+    ],
+    ["a frame that does not say if a replenishment lies out", (c: any) => delete c.frames[40].replenishment],
+    [
+      "a replenishment of a kind there is none of",
+      (c: any) => (c.frames[40].replenishment = { kind: "energy", x: 500, y: 500 }),
+    ],
+    ["a replenishment that lies nowhere", (c: any) => (c.frames[40].replenishment = { kind: "repair", x: 500 })],
+    [
+      "a replenishment taken without saying what was gained",
+      (c: any) => c.frames[40].happened.push({ type: "replenished", robot: 1, kind: "repair" }),
+    ],
+    [
+      "a replenishment taken without saying of what kind",
+      (c: any) =>
+        c.frames[40].happened.push({
+          type: "replenished",
+          robot: 1,
+          gained: { health: 25, gunAmmo: 0, missileAmmo: 0, mineAmmo: 0 },
+        }),
     ],
     ["a frame without its projectiles", (c: any) => delete c.frames[40].projectiles],
     ["a projectile without a heading", (c: any) => c.frames[40].projectiles.push({ id: 1, weapon: "gun", x: 1, y: 2 })],
@@ -187,6 +208,7 @@ describe("a file that is not a recording this game can play", () => {
     ["a ruleset without how far a mine's blast reaches", (c: any) => delete c.header.ruleset.mineBlastRadius],
     ["a ruleset without the mines robots start with", (c: any) => delete c.header.ruleset.mineAmmo],
     ["statistics without a robot's mines", (c: any) => delete c.result.statistics[1].mine],
+    ["statistics without the replenishments a robot took", (c: any) => delete c.result.statistics[1].replenishments],
     ["statistics without a robot's charges", (c: any) => delete c.result.statistics[1].charge],
     ["a ruleset without the energy robots start with", (c: any) => delete c.header.ruleset.startEnergy],
     ["statistics that do not say what a shield stopped", (c: any) => delete c.result.statistics[1].shield],

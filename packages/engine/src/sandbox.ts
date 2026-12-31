@@ -10,6 +10,7 @@ import {
 import { createLog, type LogEntry } from "./log.ts";
 import type { Findings } from "./radar.ts";
 import type { Random } from "./random.ts";
+import type { ReplenishmentKind } from "./replenishments.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
 
 /**
@@ -63,7 +64,17 @@ export interface ScanResult extends Reply, Findings {}
 
 /** The answer to a scan that was not made: it found nothing. */
 export function refusedScan(reason: Reply["reason"]): ScanResult {
-  return { ok: false, reason, clamped: false, wallSeen: false, wallDistance: 0, robots: [], missiles: [], mines: [] };
+  return {
+    ok: false,
+    reason,
+    clamped: false,
+    wallSeen: false,
+    wallDistance: 0,
+    robots: [],
+    missiles: [],
+    mines: [],
+    replenishments: [],
+  };
 }
 
 /** The readings a program is given, fixed for the length of a tick. */
@@ -98,6 +109,7 @@ export type ProgramEvent =
   | { type: "shieldHit"; event: { weapon: string; damage: number; bearing: number } }
   | { type: "collide"; event: { with: "wall" | "boundary" | "robot"; bearing: number } }
   | { type: "shotLanded"; event: { weapon: string; target: string; damage: number } }
+  | { type: "replenished"; event: { kind: ReplenishmentKind } }
   | { type: "robotDestroyed"; event: { name: string } };
 
 const ACTIONS = [
@@ -317,7 +329,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   const compass = (degrees) => { const h = degrees % 360; return h < 0 ? h + 360 : h; };
   const angleBetween = (from, to) => { const d = compass(to - from); return d > 180 ? d - 360 : d; };
   let tickHandler = null;
-  const eventHandlers = { hit: null, shieldHit: null, collide: null, shotLanded: null, robotDestroyed: null };
+  const eventHandlers = { hit: null, shieldHit: null, collide: null, shotLanded: null, replenished: null, robotDestroyed: null };
   const handlerSetter = (apiName, set) =>
     define(apiName, (handler) => {
       if (typeof handler !== "function") throw new TypeError(apiName + " needs a function");
@@ -354,6 +366,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   handlerSetter("onShieldHit", (handler) => { eventHandlers.shieldHit = handler; });
   handlerSetter("onCollide", (handler) => { eventHandlers.collide = handler; });
   handlerSetter("onShotLanded", (handler) => { eventHandlers.shotLanded = handler; });
+  handlerSetter("onReplenished", (handler) => { eventHandlers.replenished = handler; });
   handlerSetter("onRobotDestroyed", (handler) => { eventHandlers.robotDestroyed = handler; });
   define("rules", freeze(parse(rulesJson)));
 

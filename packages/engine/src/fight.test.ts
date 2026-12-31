@@ -260,6 +260,7 @@ describe("the end of a battle", () => {
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: ticks,
       },
       {
@@ -273,6 +274,7 @@ describe("the end of a battle", () => {
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: ticks,
       },
     ]);
