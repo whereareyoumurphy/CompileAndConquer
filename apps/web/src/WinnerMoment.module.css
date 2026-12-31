@@ -1,0 +1,145 @@
+/* Over the foot of the arena, and out from the dark there. */
+.moment {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  max-height: 100%;
+  padding: 48px 0 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  background: linear-gradient(transparent, var(--page) 60%);
+  text-align: center;
+  cursor: pointer;
+  animation: appear 0.3s ease-out;
+}
+
+.moment p {
+  margin: 0;
+  padding: 0 16px;
+}
+
+.ending {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lead {
+  color: var(--highlight);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.winners,
+.shared {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  list-style: none;
+}
+
+.winners li,
+.shared li {
+  flex: 1;
+  min-width: 0;
+  min-height: 98px;
+}
+
+/* Side by side as far as there is room. */
+.shared {
+  flex-wrap: wrap;
+}
+
+.shared li {
+  flex-basis: 220px;
+  min-height: 66px;
+}
+
+.name {
+  display: block;
+  padding: 6px 16px;
+  overflow: hidden;
+  background: var(--robot);
+  color: var(--on-robot);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: arrive 0.3s ease-out;
+}
+
+.shared .name {
+  font-size: 24px;
+}
+
+.figures {
+  display: block;
+  padding: 6px 16px 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* A short arena, as on a narrow screen: all of it must still fit. */
+@container (max-height: 340px) {
+  .moment {
+    padding: 16px 0 6px;
+    gap: 2px;
+  }
+
+  .ending {
+    font-size: 12px;
+  }
+
+  .lead {
+    font-size: 15px;
+  }
+
+  .winners li,
+  .shared li {
+    min-height: 50px;
+  }
+
+  .shared li {
+    flex-basis: 110px;
+  }
+
+  .name {
+    padding: 2px 8px;
+    font-size: 22px;
+  }
+
+  .shared .name {
+    font-size: 15px;
+  }
+
+  .figures {
+    padding: 2px 4px 0;
+    font-size: 12px;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    translate: 60% 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moment,
+  .name {
+    animation: none;
+  }
+}

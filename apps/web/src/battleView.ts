@@ -1,12 +1,13 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { WebGLRenderer } from "three";
-import { battleCamera, closeCamera, robotAt, type BattleCamera, type ViewSize } from "./battleCamera.ts";
+import { battleCamera, cameraBetween, closeCamera, robotAt, type BattleCamera, type ViewSize } from "./battleCamera.ts";
 import { drawOverlay } from "./battleOverlay.ts";
 import { createBattleStage, type BattleStage } from "./battleStage.ts";
-import { followIn } from "./follow.ts";
+import { followIn, type Focus } from "./follow.ts";
 import { FONT } from "./look/theme.ts";
 import { sceneAt, type SceneOptions } from "./scene.ts";
 import { onMap, robotOnMap, smallMap } from "./smallMap.ts";
+import { winnerCloseness, winnerFocus } from "./winnerMoment.ts";
 
 /** What the viewer has chosen to see. */
 export interface ViewOptions extends SceneOptions {
@@ -20,7 +21,10 @@ export interface ViewOptions extends SceneOptions {
 
 /** Draws a battle. The picture is a function of the recording, a moment in time and what the viewer chose to see, nothing else. */
 export interface BattleView {
-  /** Draw this moment of the recording. `time` is in ticks and may fall between two. */
+  /**
+   * Draw this moment of the recording. `time` is in ticks and may fall between two. Past the last tick, the camera
+   * moves in on the winner, and the name tags and the small map make way.
+   */
   draw(recording: Recording, time: number, options?: ViewOptions): void;
   /** The robot at a point of the page in that picture, in the arena or on the small map, if there is one: for selecting a robot with a click. */
   robotAt(recording: Recording, time: number, options: ViewOptions, clientX: number, clientY: number): number | null;
@@ -69,6 +73,12 @@ export function createBattleView(element: HTMLElement): BattleView {
     if (follow?.recording !== recording) follow = { recording, made: followIn(recording) };
     return closeCamera(follow.made(time, robot), view);
   };
+  // What the camera moves in on past the end, once more made once for each recording.
+  let won: { recording: Recording; focus: Focus } | null = null;
+  const winnerCamera = (recording: Recording, pastEnd: number, from: BattleCamera, view: ViewSize) => {
+    if (won?.recording !== recording) won = { recording, focus: winnerFocus(recording) };
+    return cameraBetween(from, closeCamera(won.focus, view), winnerCloseness(pastEnd), view);
+  };
   /** What there is to draw, where it is seen from and, in the closer view, the map in its corner. */
   const picture = (recording: Recording, time: number, options: ViewOptions) => {
     const view = viewSize();
@@ -76,7 +86,9 @@ export function createBattleView(element: HTMLElement): BattleView {
     const from = options.closer
       ? closerCamera(recording, time, options.selected ?? null, view)
       : wholeCamera(recording, view);
-    return { scene, from, map: options.closer ? smallMap(scene, from, view) : null };
+    const pastEnd = time - (recording.frames.length - 1);
+    if (pastEnd > 0) return { scene, from: winnerCamera(recording, pastEnd, from, view), map: null, tagged: false };
+    return { scene, from, tagged: options.nameTags ?? true, map: options.closer ? smallMap(scene, from, view) : null };
   };
   /** Out of sight, or squeezed to nothing: there is no picture to draw, and no camera could take it in. */
   const hidden = () => element.clientWidth === 0 || element.clientHeight === 0;
@@ -104,11 +116,11 @@ export function createBattleView(element: HTMLElement): BattleView {
       }
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      const { scene, from, map } = picture(recording, time, options);
+      const { scene, from, map, tagged } = picture(recording, time, options);
       const battle = stageFor(recording);
       battle.set(scene, time, options.grid ?? false, from.camera);
       renderer.render(battle.world, from.camera);
-      drawOverlay(context, scene, recording.header.ruleset, from, view, map, options.nameTags ?? true);
+      drawOverlay(context, scene, recording.header.ruleset, from, view, map, tagged);
     },
 
     dispose() {

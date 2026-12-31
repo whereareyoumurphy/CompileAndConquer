@@ -134,6 +134,26 @@ export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, vi
   return settled(camera, view);
 }
 
+/** A camera part of the way from one to another: at the first when `part` is 0, and at the second when it is 1. */
+export function cameraBetween(
+  { camera: from }: BattleCamera,
+  { camera: to }: BattleCamera,
+  part: number,
+  view: ViewSize,
+): BattleCamera {
+  const mix = (a: number, b: number) => a + (b - a) * part;
+  const camera = new PerspectiveCamera(mix(from.fov, to.fov), view.width / view.height);
+  camera.position.lerpVectors(from.position, to.position, part);
+  camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, part);
+  camera.near = Math.min(from.near, to.near);
+  camera.far = Math.max(from.far, to.far);
+  // Also makes the projection anew.
+  const down = mix(from.view?.offsetY ?? 0, to.view?.offsetY ?? 0);
+  camera.setViewOffset(view.width, view.height, 0, down, view.width, view.height);
+  camera.updateMatrixWorld();
+  return settled(camera, view);
+}
+
 /** The robot drawn at a point of the view, for picking one out with a click: the nearest that the point is on or just outside. */
 export function robotAt(scene: Scene, { project, faces }: BattleCamera, point: ViewPoint): number | null {
   let picked: number | null = null;

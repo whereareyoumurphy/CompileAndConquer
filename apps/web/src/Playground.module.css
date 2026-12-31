@@ -195,6 +195,7 @@
 
 /* The arena, and what is laid over it: never over the controls. */
 .theatre {
+  container-type: size;
   position: relative;
   flex: 1;
   min-height: 0;

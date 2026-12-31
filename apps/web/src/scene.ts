@@ -4,6 +4,7 @@ import {
   normaliseHeading,
   type Harm,
   type Arena,
+  type Frame,
   type Recording,
   type Replenishment,
   type Weapon,
@@ -154,6 +155,7 @@ const OUTLINE_STEP = 1;
 /**
  * The scene at a moment of a recording. `time` is in ticks and may fall between two:
  * motion is interpolated, so scrubbing to a moment gives the same picture as playing to it.
+ * Past the end the robots stay as the last tick left them, while what hits left behind goes on fading.
  */
 export function sceneAt(recording: Recording, time: number, options: SceneOptions = {}): Scene {
   const selected = options.selected ?? null;
@@ -161,16 +163,22 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   const { header, frames } = recording;
   const last = frames.length - 1;
   const t = Math.min(last, Math.max(0, time));
+  /** How far past the end it is. Only what fades knows of it. */
+  const past = Math.max(0, time - last);
   const tick = Math.floor(t);
   const part = t - tick;
   const from = frames[tick]!;
   const to = frames[Math.min(last, tick + 1)]!;
   const { ruleset } = header;
-  /** The frames whose happenings may still show, most recent first: `ticks` of them, back from the current one. */
-  const recent = (ticks: number) => frames.slice(Math.max(0, tick - ticks + 1), tick + 1).reverse();
+  /** The frames whose happenings may still show, most recent first: those of the last `ticks` ticks. */
+  const recent = (ticks: number) => frames.slice(Math.max(0, tick + Math.floor(past) - ticks + 1), tick + 1).reverse();
+  /** How long ago a frame was, in ticks. */
+  const since = (frame: Frame) => t + past - frame.tick;
 
   const projectiles: SceneProjectile[] = [];
-  if (part === 0) {
+  if (past > 0) {
+    // The battle is over: a shot still in flight has nowhere recorded to go.
+  } else if (part === 0) {
     for (const { weapon, x, y, heading } of from.projectiles) projectiles.push({ weapon, x, y, heading });
   } else {
     const speed = (weapon: Weapon) => (weapon === "gun" ? ruleset.gunSpeed : ruleset.missileSpeed);
@@ -192,7 +200,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   for (const frame of recent(BLAST_TICKS)) {
     for (const happening of frame.happened) {
       if (happening.type !== "blast" && happening.type !== "mineBlast") continue;
-      const progress = (t - frame.tick) / BLAST_TICKS;
+      const progress = since(frame) / BLAST_TICKS;
       const { x, y } = happening;
       blasts.push({ x, y, radius: reachOf(happening, ruleset) * progress, strength: 1 - progress });
     }
@@ -209,7 +217,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         y,
         amount: 0,
         weapon: happening.weapon,
-        age: (t - frame.tick) / DAMAGE_TICKS,
+        age: since(frame) / DAMAGE_TICKS,
       };
       sum.amount += happening.damage;
       if (happening.weapon !== "gun") sum.weapon = happening.weapon;
@@ -222,7 +230,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     const frame = recent(FLASH_TICKS).find((f) =>
       f.happened.some((h) => h.type === "hit" && h.robot === robot && h.damage > 0),
     );
-    return frame && t - frame.tick;
+    return frame && since(frame);
   };
 
   const shieldOf = (robot: number): SceneShield | null => {
@@ -238,7 +246,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       if (heading == null) continue;
       // As with any effect, one that drops in the very last tick leaves nothing: it would never fade.
       if (frame.tick === frames.length - 1) return null;
-      return { heading, strength: 1 - (t - frame.tick) / SHIELD_FADE_TICKS };
+      return { heading, strength: 1 - since(frame) / SHIELD_FADE_TICKS };
     }
     return null;
   };
@@ -330,7 +338,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     mines: from.mines.map(({ owner, x, y, liveAt }) => ({ owner, x, y, live: from.tick >= liveAt })),
     replenishment: from.replenishment && { ...from.replenishment },
     blasts,
-    ...effectsAt(recording, t),
+    ...effectsAt(recording, t + past),
     damages,
     trails,
   };

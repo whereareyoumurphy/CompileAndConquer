@@ -113,9 +113,9 @@ function scatter(...of: number[]) {
 const thrown = (age: number) => 1 - (1 - age) ** 2;
 
 /**
- * The smoke, sparks and flashes in the air at a moment of a recording, which must be within it. `time` is in ticks.
- * What happens in the very last tick leaves nothing: with no time after it, a flash would never fade, and would
- * hide the wreck it was over for as long as the last picture is shown.
+ * The smoke, sparks and flashes in the air at a moment of a recording, or past its end. `time` is in ticks, and not
+ * before the start. What happens in the very last tick leaves nothing while that tick is held: a flash would never
+ * fade, and would hide the wreck it was over. It is seen only past the end, as time goes on.
  */
 export function effectsAt({ header, frames }: Recording, time: number): Effects {
   const { arena, ruleset } = header;
@@ -127,7 +127,7 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
   const last = frames.length - 1;
   const lately = (ticks: number, see: (frame: Frame, since: number) => void) => {
     const tick = Math.floor(time);
-    for (let i = Math.max(0, tick - ticks + 1); i <= tick && i < last; i++) {
+    for (let i = Math.max(0, tick - ticks + 1); i <= tick && (i < last || (i === last && time > last)); i++) {
       const since = time - i;
       if (since < ticks) see(frames[i]!, since);
     }
