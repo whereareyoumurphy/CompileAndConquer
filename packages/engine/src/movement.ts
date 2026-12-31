@@ -11,6 +11,8 @@ export interface Body {
   heading: number;
   /** Units per tick along the heading. A collision lowers it to how fast the robot is really moving that way. */
   speed: number;
+  /** Ticks left of the charge under way; 0 when there is none. Running into something ends it. */
+  chargeTicks: number;
 }
 
 /** A robot as movement knows it. */
@@ -57,6 +59,30 @@ export interface Collision {
   bearing: number;
 }
 
+/** A robot running into another during a charge, which ends it. Two charging robots that run into each other share one. */
+export interface Ramming {
+  /** The robot that charged, by its place in the list of bodies. */
+  robot: number;
+  /** The robot it ran into. */
+  other: number;
+  /** Whether that robot was charging into it as well. */
+  mutual: boolean;
+  /** How fast the two were closing when they touched, in units per tick. */
+  closing: number;
+  /** The compass heading from the robot to the other as they touched. */
+  bearing: number;
+  /** Where they touched. */
+  x: number;
+  y: number;
+}
+
+/** What came of moving every robot for a tick. */
+export interface Movement {
+  collisions: Collision[];
+  /** In the order they happened. */
+  rammings: Ramming[];
+}
+
 /** A side of the boundary, by the compass heading towards it. */
 type Side = 0 | 90 | 180 | 270;
 /** Something a robot can be in contact with. */
@@ -84,6 +110,8 @@ interface Mover extends Step {
   trying: number;
   /** Whether other robots keep it from moving as it is trying to. */
   heldBack: boolean;
+  /** Whether it has rammed another this tick, and so stays where it touched it. */
+  rammed: boolean;
   /** What it was in contact with as the tick began. */
   before: ReadonlySet<Obstacle>;
   /** The wall or side its present step ends at, and when. */
@@ -96,11 +124,12 @@ interface Mover extends Step {
  * Movement for one battle. Call what it returns once a tick, with the robots in play, to move them
  * all at their present speeds; it remembers from tick to tick which of them are in contact with what.
  *
- * A wall or the boundary stops a robot dead. A robot that touches another keeps only the part of
- * its movement that does not point into it, and so slides round; it never moves the other.
+ * A wall or the boundary stops a robot dead, and ends its charge. A robot that touches another keeps only the part of
+ * its movement that does not point into it, and so slides round; it never moves the other. One that
+ * charges into another rams it instead: its charge ends, and it stops where they touch.
  * All robots move at once, so the outcome does not depend on the order they are listed in.
  */
-export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[]) => Collision[] {
+export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[]) => Movement {
   const radius = rules.robotRadius;
   let contacts = new Map<Movable, Set<Obstacle>>();
 
@@ -110,13 +139,17 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
       const facing = { x: sinDegrees(heading), y: cosDegrees(heading) };
       const [dx, dy] = [facing.x * speed, facing.y * speed];
       const before = contacts.get(robot) ?? new Set<Obstacle>();
-      const tick = { since: 0, facing, trying: speed, heldBack: false, before, ahead: undefined, met: new Map() };
-      const mover: Mover = { robot, x, y, dx, dy, ...tick };
+      const tick = { since: 0, facing, trying: speed, before, ahead: undefined, met: new Map() };
+      const mover: Mover = { robot, x, y, dx, dy, heldBack: false, rammed: false, ...tick };
       setOff(mover, 0, dx, dy, arena, radius);
       return mover;
     });
 
-    moveTogether(movers, arena, radius);
+    const rammings = moveTogether(movers, arena, radius).map(({ by, into, ...ramming }) => ({
+      ...ramming,
+      robot: movers.indexOf(by),
+      other: movers.indexOf(into),
+    }));
 
     const maxX = arena.width - radius;
     const maxY = arena.height - radius;
@@ -156,7 +189,7 @@ export function startMovement(arena: Arena, rules: Ruleset): (robots: Movable[])
       nextContacts.set(mover.robot, now);
     });
     contacts = nextContacts;
-    return collisions;
+    return { collisions, rammings };
   };
 }
 
@@ -165,8 +198,15 @@ const isMover = (obstacle: Side | Wall | Mover): obstacle is Mover => typeof obs
 const contactOf = (obstacle: Side | Wall | Mover): Obstacle => (isMover(obstacle) ? obstacle.robot : obstacle);
 const isRobot = (obstacle: Obstacle): obstacle is Movable => typeof obstacle === "object" && "effort" in obstacle;
 
-/** Moves every robot to the end of the tick, from one meeting to the next. */
-function moveTogether(movers: Mover[], arena: Arena, radius: number) {
+/** A ramming, between robots on the move. */
+interface Impact extends Omit<Ramming, "robot" | "other"> {
+  by: Mover;
+  into: Mover;
+}
+
+/** Moves every robot to the end of the tick, from one meeting to the next. Answers with every ramming on the way. */
+function moveTogether(movers: Mover[], arena: Arena, radius: number): Impact[] {
+  const impacts: Impact[] = [];
   let now = 0;
   for (let meetings = 0; ; meetings++) {
     // The earliest thing to happen to anyone; everything that happens at that same moment is dealt with together.
@@ -185,7 +225,7 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number) {
         if (at !== undefined && happens(at)) pairs.push([a, b]);
       }
     });
-    if (blocked.length === 0 && pairs.length === 0) return;
+    if (blocked.length === 0 && pairs.length === 0) return impacts;
 
     now = earliest;
     const changed = new Set<Mover>();
@@ -198,10 +238,13 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number) {
       if (!b.met.has(a)) b.met.set(a, now);
       changed.add(a).add(b);
     }
+    // Before anything else about them changes: a robot that meets a wall at this very moment rams all the same.
+    impacts.push(...ram(pairs, now));
+    for (const mover of blocked) mover.robot.state.chargeTicks = 0;
 
     const steps = [...changed].map((mover) => {
-      // A robot that a wall or the boundary has stopped stays where it is.
-      if ([...mover.met.keys()].some((obstacle) => !isMover(obstacle)))
+      // A robot that a wall or the boundary has stopped, or that has rammed another, stays where it is.
+      if (mover.rammed || [...mover.met.keys()].some((obstacle) => !isMover(obstacle)))
         return { mover, x: 0, y: 0, trying: 0, heldBack: false };
       const at = positionAt(mover, now);
       const others = [...mover.met.keys()].filter(isMover).filter((other) => {
@@ -232,6 +275,38 @@ function moveTogether(movers: Mover[], arena: Arena, radius: number) {
       Object.assign(mover, { trying, heldBack });
     }
   }
+}
+
+/**
+ * The rammings among pairs of robots that meet at the same moment. A charge ends with the first robot it runs into, so
+ * if it meets two at once it rams the one it closes on faster, or else the one further east, or north: never the one
+ * listed first. A robot that is run into while it charges, but does not itself run into the other, charges on.
+ */
+function ram(pairs: [Mover, Mover][], now: number): Impact[] {
+  const charging = ({ robot }: Mover) => robot.state.chargeTicks > 0;
+  const impacts: Impact[] = [];
+  const meetings = pairs.map(([a, b]) => {
+    const from = positionAt(a, now);
+    const to = positionAt(b, now);
+    const apart = distance(to.x - from.x, to.y - from.y);
+    const [nx, ny] = [(to.x - from.x) / apart, (to.y - from.y) / apart];
+    // How fast each is moving into the other.
+    const [aInto, bInto] = [a.dx * nx + a.dy * ny, 0 - (b.dx * nx + b.dy * ny)];
+    return { a, b, nx, ny, aInto, bInto, closing: aInto + bInto, x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  });
+  meetings.sort((one, other) => other.closing - one.closing || other.x - one.x || other.y - one.y);
+  for (const { a, b, nx, ny, aInto, bInto, closing, x, y } of meetings) {
+    const aRams = charging(a) && aInto > NO_SPEED;
+    const bRams = charging(b) && bInto > NO_SPEED;
+    if (!aRams && !bRams) continue;
+    const [by, into, bearing] = aRams ? [a, b, headingOf(nx, ny)] : [b, a, headingOf(0 - nx, 0 - ny)];
+    impacts.push({ by, into, mutual: aRams && bRams, closing, bearing: normaliseHeading(bearing), x, y });
+    for (const mover of aRams && bRams ? [a, b] : [by]) {
+      mover.rammed = true;
+      mover.robot.state.chargeTicks = 0;
+    }
+  }
+  return impacts;
 }
 
 /**

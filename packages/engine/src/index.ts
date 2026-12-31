@@ -6,7 +6,7 @@ export type { LogEntry, LogValue } from "./log.ts";
 export { distanceToObstacle, type Contact, type RobotContact } from "./radar.ts";
 export * from "./recordingFile.ts";
 export * from "./ruleset.ts";
-export type { Projectile, Weapon } from "./weapons.ts";
+export type { Harm, Projectile, Weapon } from "./weapons.ts";
 export {
   findSyntaxError,
   loadSandbox,

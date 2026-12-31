@@ -10,6 +10,7 @@ const statistics = (ticksSurvived: number, rest: Partial<RobotStatistics> = {}):
   kills: 0,
   gun: { fired: 0, hit: 0, damage: 0 },
   missile: { fired: 0, hit: 0, damage: 0 },
+  charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
   ticksSurvived,
   ...rest,
@@ -59,6 +60,7 @@ describe("the result of a battle", () => {
         kills: 1,
         gun: { fired: 91, hit: 48, damage: 100 },
         missile: { fired: 8, hit: 3, damage: 54.75 },
+        charge: { fired: 5, hit: 2, damage: 42 },
         shield: { hits: 7, damage: 52.75 },
       }),
       statistics(936, { health: 0, damageDealt: 20, damageTaken: 100 }),
@@ -78,6 +80,7 @@ describe("the result of a battle", () => {
         weapons: [
           { name: "Gun", used: 91, hit: 48, damage: "100" },
           { name: "Missiles", used: 8, hit: 3, damage: "54.8" },
+          { name: "Charges", used: 5, hit: 2, damage: "42" },
         ],
         shield: { hits: 7, damage: "52.8" },
         damageToSelf: "0",
@@ -94,6 +97,7 @@ describe("the result of a battle", () => {
         weapons: [
           { name: "Gun", used: 60, hit: 21, damage: "105" },
           { name: "Missiles", used: 4, hit: 2, damage: "40.3" },
+          { name: "Charges", used: 0, hit: 0, damage: "0" },
         ],
         shield: { hits: 0, damage: "0" },
         damageToSelf: "12.3",
@@ -110,6 +114,7 @@ describe("the result of a battle", () => {
         weapons: [
           { name: "Gun", used: 0, hit: 0, damage: "0" },
           { name: "Missiles", used: 0, hit: 0, damage: "0" },
+          { name: "Charges", used: 0, hit: 0, damage: "0" },
         ],
         shield: { hits: 0, damage: "0" },
         damageToSelf: "0",

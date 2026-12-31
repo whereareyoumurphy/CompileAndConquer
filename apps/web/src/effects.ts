@@ -80,7 +80,7 @@ export function wearOf(health: number, startHealth: number): Wear {
 export function shotEnd(arena: Recording["header"]["arena"], shot: Frame["projectiles"][number], gone: Frame) {
   for (const happening of gone.happened) {
     if (happening.type !== "hit" && happening.type !== "shieldHit" && happening.type !== "blast") continue;
-    if (happening.projectile !== shot.id) continue;
+    if (!("projectile" in happening) || happening.projectile !== shot.id) continue;
     const { x, y } = happening;
     return { x, y, reach: Math.hypot(x - shot.x, y - shot.y), recorded: true };
   }

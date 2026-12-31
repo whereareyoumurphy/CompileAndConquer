@@ -20,7 +20,7 @@ const listed = (names: string[]) =>
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
  * recording. It tells only the turning points: missiles that did damage or were stopped by a
- * shield, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
+ * shield, ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
@@ -28,7 +28,7 @@ export function commentary(recording: Recording): Comment[] {
   /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
-  // Within a tick: what the missiles did and the shields that ran out, then who that left damaged, then who was destroyed.
+  // Within a tick: what ramming and missiles did and the shields that ran out, then who that left damaged, then who was destroyed.
   for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
       if (happening.type === "shieldOut") {
@@ -42,13 +42,13 @@ export function commentary(recording: Recording): Comment[] {
         comments.push({ tick, robot, text: `${name(robot)}'s shield stops ${whose} missile` });
         continue;
       }
-      if (happening.type !== "hit" || happening.weapon !== "missile" || happening.damage === 0) continue;
-      const { robot, by, damage } = happening;
-      const text =
-        by === robot
-          ? `${name(robot)} is caught in its own blast (-${points(damage)})`
-          : `${name(by)}'s missile hits ${name(robot)} (-${points(damage)})`;
-      comments.push({ tick, robot: by, text });
+      if (happening.type !== "hit" || happening.weapon === "gun" || happening.damage === 0) continue;
+      const { robot, by, weapon, damage } = happening;
+      const [toItself, toAnother] =
+        weapon === "ramming"
+          ? [`${name(by)} is hurt by its own ramming`, `${name(by)} rams ${name(robot)}`]
+          : [`${name(by)} is caught in its own blast`, `${name(by)}'s missile hits ${name(robot)}`];
+      comments.push({ tick, robot: by, text: `${by === robot ? toItself : toAnother} (-${points(damage)})` });
     }
     // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.
     robots.forEach(({ health }, robot) => {
@@ -60,11 +60,9 @@ export function commentary(recording: Recording): Comment[] {
     for (const happening of happened) {
       if (happening.type !== "destroyed") continue;
       const { robot, by, weapon } = happening;
-      const text =
-        by === robot
-          ? `${name(robot)} destroys itself with its own ${weapon}`
-          : `${name(by)} destroys ${name(robot)} with its ${weapon}`;
-      comments.push({ tick, robot: by, text });
+      const whom = by === robot ? "itself" : name(robot);
+      const how = weapon === "ramming" ? "by ramming" : `with its ${by === robot ? "own " : ""}${weapon}`;
+      comments.push({ tick, robot: by, text: `${name(by)} destroys ${whom} ${how}` });
     }
   }
 

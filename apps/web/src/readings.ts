@@ -29,6 +29,8 @@ export interface Readings {
   missile: WeaponReadings;
   energy: number;
   shield: ShieldReadings;
+  /** Ticks left of the charge under way; 0 when there is none. */
+  chargeTicks: number;
   /**
    * The budget its program used, in whole units, out of what it was allowed: in the tick, or
    * before the first tick in setup, which has a budget of its own. Null if the recording does not say.
@@ -53,6 +55,7 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
     missile: { ammo: state.missileAmmo, reloadTicks: state.missileReload },
     energy,
     shield: { up: state.shieldHeading !== null, heading: state.shieldHeading ?? 0, waitTicks: state.shieldWait },
+    chargeTicks: state.chargeTicks,
     // A recording's first figure is what setup used; every one after it is a tick's.
     budget:
       used === undefined
@@ -68,4 +71,10 @@ export function shieldText({ energy, shield }: Pick<Readings, "energy" | "shield
   if (shield.up) return `up, ${Math.round(shield.heading) % 360}°`;
   if (shield.waitTicks > 0) return `waiting ${shield.waitTicks}`;
   return energy < leastEnergy ? `needs ${leastEnergy} energy` : "ready";
+}
+
+/** The charge in words: how much is left of one, or whether one could begin. `cost` is the energy it takes. */
+export function chargeText({ energy, chargeTicks }: Pick<Readings, "energy" | "chargeTicks">, cost: number): string {
+  if (chargeTicks > 0) return `charging ${chargeTicks}`;
+  return energy < cost ? `needs ${cost} energy` : "ready";
 }

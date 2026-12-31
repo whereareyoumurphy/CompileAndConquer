@@ -18,7 +18,7 @@ import {
 } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
 import { headingOf } from "./maths.ts";
-import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapons.ts";
+import { flyProjectiles, type Harm, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
   name: string;
@@ -67,6 +67,8 @@ export interface RobotState {
   shieldHeading: number | null;
   /** Ticks until the shield can be raised again, if there is the energy for it. */
   shieldWait: number;
+  /** Ticks left of the charge under way; 0 when there is none. */
+  chargeTicks: number;
 }
 
 /** A scan a robot made: where its radar looked, and how wide. It is made from where the robot stood as the tick began. */
@@ -90,6 +92,12 @@ export interface CollisionHappening {
   bearing: number;
 }
 
+/** A robot beginning a charge. */
+export interface ChargeHappening {
+  type: "charge";
+  robot: number;
+}
+
 /** A robot firing a weapon. */
 export interface ShotHappening {
   type: "shot";
@@ -109,26 +117,37 @@ export interface BlastHappening {
   y: number;
 }
 
-/** A gun shot striking a robot, or a blast catching one. */
-export interface HitHappening {
+/** What any hit on a robot says. */
+interface AnyHit {
   type: "hit";
   /** The robot that was hit. */
   robot: number;
-  /** The robot whose shot it was: the same robot, when it is caught in its own blast. */
+  /** The robot that did it: the same robot, when it is caught in its own blast or hurt by its own ramming. */
   by: number;
-  weapon: Weapon;
-  projectile: number;
   /** The health it cost: nothing, if the robot had none left to lose. */
   damage: number;
   /** The compass heading, from the robot hit, that it came from. */
   bearing: number;
-  /** Where the shot struck, or the centre of the blast. */
+  /** Where the shot struck, the centre of the blast, or where the two robots touched. */
   x: number;
   y: number;
 }
 
+/** A gun shot striking a robot, or a blast catching one. */
+export interface ShotHitHappening extends AnyHit {
+  weapon: Weapon;
+  projectile: number;
+}
+
+/** What ramming did to one of the two robots. Each has its own. */
+export interface RammingHitHappening extends AnyHit {
+  weapon: "ramming";
+}
+
+export type HitHappening = ShotHitHappening | RammingHitHappening;
+
 /** A robot's shield stopping a gun shot, or the part of a blast that would have caught the robot. */
-export interface ShieldHitHappening extends Omit<HitHappening, "type" | "damage"> {
+export interface ShieldHitHappening extends Omit<ShotHitHappening, "type" | "damage"> {
   type: "shieldHit";
   /** The damage it stopped: all that the shot would have done. */
   damage: number;
@@ -146,15 +165,16 @@ export interface ShieldOutHappening {
 export interface DestroyedHappening {
   type: "destroyed";
   robot: number;
-  /** The robot whose shot took the last of its health: the same robot, when it destroyed itself. */
+  /** The robot that took the last of its health: the same robot, when it destroyed itself. */
   by: number;
-  weapon: Weapon;
+  weapon: Harm;
 }
 
 /** One thing that happened in a tick. */
 export type Happening =
   | ScanHappening
   | CollisionHappening
+  | ChargeHappening
   | ShotHappening
   | BlastHappening
   | HitHappening
@@ -185,9 +205,9 @@ export interface RecordingHeader {
 }
 
 export interface WeaponStatistics {
-  /** Shots fired. */
+  /** Shots fired, or charges made. */
   fired: number;
-  /** Shots that damaged another robot. */
+  /** Those that damaged another robot. */
   hit: number;
   /** Damage done to other robots. */
   damage: number;
@@ -206,14 +226,16 @@ export interface RobotStatistics {
   health: number;
   /** Damage done to other robots. Damage a robot does to itself is not counted. */
   damageDealt: number;
-  /** Damage taken, from any robot's shots including its own. */
+  /** Damage taken, from any robot including itself. */
   damageTaken: number;
-  /** The part of the damage taken that its own shots did. */
+  /** The part of the damage taken that it did itself, with its own blasts and by ramming. */
   damageToSelf: number;
-  /** Other robots whose last health one of its shots took. */
+  /** Other robots whose last health it took. */
   kills: number;
   gun: WeaponStatistics;
   missile: WeaponStatistics;
+  /** Its charges, and the ramming they did. */
+  charge: WeaponStatistics;
   shield: ShieldStatistics;
   /** The tick it was destroyed in, or the length of the battle. */
   ticksSurvived: number;
@@ -272,6 +294,8 @@ interface Robot {
   targetSpeed: number;
   /** The heading its shield is to be up along, or null for it to be down. */
   targetShieldHeading: number | null;
+  /** Whether the program has asked to charge this tick. */
+  startingCharge: boolean;
   /** The speed it is working at: more than its speed only while it leans on another robot. */
   effort: number;
   /** Whether the one scan allowed this tick has been made. */
@@ -282,12 +306,19 @@ interface Robot {
   missile: WeaponState;
   /** The tick it was destroyed in; null while it stands. */
   destroyedAt: number | null;
-  /** The shot that took the last of its health; null while it has any. */
-  lastHit: Hit | null;
+  /** What took the last of its health; null while it has any. */
+  lastHit: Damage | null;
   statistics: RobotStatistics;
   /** What its program is to be told of at the start of its next turn. */
   events: ProgramEvent[];
 }
+
+/** What a ramming does to one of the two robots, told as a shot's hit is. */
+interface RammingHit extends Omit<Hit, "projectile" | "weapon"> {
+  weapon: "ramming";
+}
+/** Something that takes health from a robot. */
+type Damage = Hit | RammingHit;
 
 const ACCEPTED: Reply = { ok: true, reason: "", clamped: false };
 const CLAMPED: Reply = { ok: true, reason: "", clamped: true };
@@ -327,6 +358,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       energy: rules.startEnergy,
       shieldHeading: null,
       shieldWait: 0,
+      chargeTicks: 0,
     };
     return {
       name: setup.robots[i]!.name,
@@ -336,6 +368,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       targetTurretHeading: start.heading,
       targetSpeed: 0,
       targetShieldHeading: null,
+      startingCharge: false,
       effort: 0,
       scanned: false,
       radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
@@ -351,6 +384,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         kills: 0,
         gun: { fired: 0, hit: 0, damage: 0 },
         missile: { fired: 0, hit: 0, damage: 0 },
+        charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
         ticksSurvived: 0,
       },
@@ -371,6 +405,32 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
   const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings });
+  /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
+  let landed = new Set<number>();
+  /** Does damage to a robot, which nothing now stops, and counts it. */
+  const hurt = (hit: Damage) => {
+    const target = robots[hit.robot]!;
+    const owner = robots[hit.owner]!;
+    const { bearing, x, y } = hit;
+    const damage = Math.min(hit.damage, target.state.health);
+    target.state.health -= damage;
+    const by = hit.weapon === "ramming" ? { weapon: hit.weapon } : { weapon: hit.weapon, projectile: hit.projectile };
+    happened.push({ type: "hit", robot: hit.robot, by: hit.owner, ...by, damage, bearing, x, y });
+    if (damage === 0) return;
+    if (target.state.health === 0) target.lastHit = hit;
+    target.statistics.damageTaken += damage;
+    // What a robot does to itself is damage taken, and is credited to nobody.
+    if (owner === target) {
+      target.statistics.damageToSelf += damage;
+      return;
+    }
+    const used = owner.statistics[hit.weapon === "ramming" ? "charge" : hit.weapon];
+    owner.statistics.damageDealt += damage;
+    used.damage += damage;
+    if (hit.weapon === "ramming" || !landed.has(hit.projectile)) used.hit++;
+    if (hit.weapon !== "ramming") landed.add(hit.projectile);
+    if (target.state.health === 0) owner.statistics.kills++;
+  };
 
   try {
     robots.forEach((robot, i) => {
@@ -391,6 +451,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
                 robot.targetShieldHeading = null;
                 return ACCEPTED;
               }
+              const charging = robot.startingCharge || robot.state.chargeTicks > 0;
+              if (action === "charge") {
+                if (charging) return refused("charging");
+                if (robot.state.energy < rules.chargeCost) return refused("no-energy");
+                robot.startingCharge = true;
+                robot.targetShieldHeading = null;
+                return ACCEPTED;
+              }
               if (value === undefined || Number.isNaN(value)) return BAD_VALUE;
               if (action === "setSpeed") {
                 robot.targetSpeed = Math.min(rules.topSpeedForward, Math.max(-rules.topSpeedReverse, value));
@@ -398,6 +466,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               }
               if (!Number.isFinite(value)) return BAD_VALUE;
               if (action === "raiseShield") {
+                if (charging) return refused("charging");
                 if (WEAPONS.some((name) => robot[name].firing)) return refused("firing");
                 // One that is up is only turned, whatever energy is left.
                 if (robot.state.shieldHeading === null) {
@@ -470,6 +539,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     let ended: BattleResult["ended"] = "time-limit";
     for (let tick = 1; tick <= setup.timeLimit; tick++) {
       happened = [];
+      landed = new Set();
       // 1. Every program runs against the same snapshot: the state at the end of the previous tick.
       for (const robot of robots) {
         robot.readings = { ...robot.state };
@@ -480,47 +550,74 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         const running = programs[i]!.runTick(readingsOf(robot, tick), robot.events);
         budgetUsed[i]![tick] = programs[i]!.budgetUsed;
         robot.events = [];
-        // An idle robot has no orders: it brakes to a halt, stops turning and aiming, and lowers its shield.
+        // An idle robot has no orders: it brakes to a halt, stops turning and aiming, and lowers its shield. Nothing
+        // cancels a charge already under way.
         if (!running) {
           robot.targetSpeed = 0;
           robot.targetHeading = robot.state.heading;
           robot.targetTurretHeading = robot.state.turretHeading;
           robot.targetShieldHeading = null;
+          robot.startingCharge = false;
         }
       });
       const inPlay = robots.map((robot, i) => ({ robot, i })).filter(({ robot }) => robot.destroyedAt === null);
 
-      // 2. Shields go up or down: one raised this tick protects this tick.
-      for (const { robot } of inPlay) {
+      // 2. Shields go up or down, and charges begin and are paid for. A shield raised this tick protects this tick.
+      for (const { robot, i } of inPlay) {
         const { state, targetShieldHeading } = robot;
         if (state.shieldHeading === null) state.shieldHeading = targetShieldHeading;
         else if (targetShieldHeading === null) dropShield(robot);
         // The tick a shield is lowered in is the first of its wait, as the tick a weapon fires in is of its reload.
         if (state.shieldWait > 0) state.shieldWait--;
+        if (!robot.startingCharge) continue;
+        robot.startingCharge = false;
+        state.energy = tidy(state.energy - rules.chargeCost);
+        state.chargeTicks = rules.chargeTicks;
+        robot.statistics.charge.fired++;
+        happened.push({ type: "charge", robot: i });
       }
 
-      // 3. Bodies, turrets and shields turn, each towards its own compass heading.
+      // 3. Bodies, turrets and shields turn, each towards its own compass heading. A charging body does not.
       for (const { robot } of inPlay) {
         const { state } = robot;
         if (state.shieldHeading !== null && robot.targetShieldHeading !== null)
           state.shieldHeading = turnTowards(state.shieldHeading, robot.targetShieldHeading, rules.shieldTurnRate);
-        state.heading = turnTowards(state.heading, robot.targetHeading, rules.bodyTurnRate);
+        if (state.chargeTicks === 0)
+          state.heading = turnTowards(state.heading, robot.targetHeading, rules.bodyTurnRate);
         state.turretHeading = turnTowards(state.turretHeading, robot.targetTurretHeading, rules.turretTurnRate);
       }
 
-      // 4. Speeds change, robots move, slide round each other and stop at walls.
+      // 4. Speeds change, robots move, slide round each other and stop at walls, and ramming does its damage.
       for (const { robot } of inPlay) {
         const { state, targetSpeed, effort } = robot;
+        if (state.chargeTicks > 0) {
+          state.speed = robot.effort = Math.min(rules.chargeSpeed, state.speed + rules.chargeAcceleration);
+          continue;
+        }
         state.speed = nextSpeed(state.speed, targetSpeed, rules);
         // Asked to stop, or to go the other way, a robot gives up leaning at once.
         robot.effort = effort * targetSpeed > 0 ? nextSpeed(effort, targetSpeed, rules) : state.speed;
       }
-      for (const collision of moveRobots(inPlay.map(({ robot }) => robot))) {
+      const { collisions, rammings } = moveRobots(inPlay.map(({ robot }) => robot));
+      for (const collision of collisions) {
         const { other, bearing } = collision;
         const robot = inPlay[collision.robot]!.i;
         if (other === undefined) happened.push({ type: "collision", robot, with: collision.with, bearing });
         else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
       }
+
+      for (const { mutual, closing, bearing, x, y, ...ramming } of rammings) {
+        const [robot, other] = [inPlay[ramming.robot]!.i, inPlay[ramming.other]!.i];
+        // Tidied first, so that rounding never turns on what sines and cosines leave behind.
+        const damageAt = (rate: number) => Math.round(tidy(closing * rate));
+        const toOther = damageAt(rules.rammingDamage);
+        const back = normaliseHeading(bearing + 180);
+        hurt({ weapon: "ramming", owner: robot, robot: other, damage: toOther, bearing: back, x, y });
+        // One that was charging too takes and does a target's damage. Otherwise what the first suffers is its own doing.
+        const [owner, damage] = mutual ? [other, toOther] : [robot, damageAt(rules.rammingDamageToSelf)];
+        hurt({ weapon: "ramming", owner, robot, damage, bearing, x, y });
+      }
+      for (const { robot } of inPlay) if (robot.state.chargeTicks > 0) robot.state.chargeTicks--;
 
       // 5. Weapons reload, except behind a raised shield, and shots fired this tick leave the turret.
       for (const { robot, i } of inPlay) {
@@ -558,13 +655,10 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         rules,
       );
       projectiles = flight.flying;
-      /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
-      const landed = new Set<number>();
       const applyHit = (hit: Hit) => {
         const target = robots[hit.robot]!;
-        const owner = robots[hit.owner]!;
-        const { projectile, weapon, bearing, x, y } = hit;
         if (coveredByShield(target.state, hit)) {
+          const { projectile, weapon, bearing, x, y } = hit;
           // However little energy is left, it stops the whole of this hit, and of any other from its side this tick.
           target.state.energy = Math.max(0, tidy(target.state.energy - hit.damage * rules.shieldHitCost));
           target.statistics.shield.hits++;
@@ -582,22 +676,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           });
           return;
         }
-        const damage = Math.min(hit.damage, target.state.health);
-        target.state.health -= damage;
-        happened.push({ type: "hit", robot: hit.robot, by: hit.owner, weapon, projectile, damage, bearing, x, y });
-        if (damage === 0) return;
-        if (target.state.health === 0) target.lastHit = hit;
-        target.statistics.damageTaken += damage;
-        // What a robot does to itself is damage taken, and is credited to nobody.
-        if (owner === target) {
-          target.statistics.damageToSelf += damage;
-          return;
-        }
-        owner.statistics.damageDealt += damage;
-        owner.statistics[hit.weapon].damage += damage;
-        if (!landed.has(hit.projectile)) owner.statistics[hit.weapon].hit++;
-        landed.add(hit.projectile);
-        if (target.state.health === 0) owner.statistics.kills++;
+        hurt(hit);
       };
       // In the order the shots were fired; a blast comes before the hits it causes.
       const blasts = new Map(flight.blasts.map((blast) => [blast.projectile, blast]));
@@ -633,6 +712,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         robot.destroyedAt = tick;
         robot.state.speed = 0;
         robot.state.shieldHeading = null;
+        robot.state.chargeTicks = 0;
         programs[i]!.dispose();
         const { owner, weapon } = robot.lastHit!;
         happened.push({ type: "destroyed", robot: i, by: owner, weapon });
@@ -648,7 +728,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         } else if (happening.type === "hit" && happening.damage > 0) {
           const { weapon, damage, bearing } = happening;
           tell(happening.robot, { type: "hit", event: { weapon, damage, bearing } });
-          // A shot lands when it damages another robot: being caught in its own blast is only a hit.
+          // A shot or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
           if (happening.by !== happening.robot)
             tell(happening.by, {
               type: "shotLanded",
@@ -724,10 +804,10 @@ function coveredByShield({ x, y, shieldHeading }: RobotState, hit: Hit): boolean
 }
 
 /**
- * An amount of energy without the rounding that adding up fifths leaves behind, so that 50 refills of 0.2 come
+ * An amount of energy or damage without the rounding that adding up fifths leaves behind, so that 50 refills of 0.2 come
  * to the 10 that a program compares it with.
  */
-const tidy = (energy: number) => Math.round(energy * 1e6) / 1e6;
+const tidy = (amount: number) => Math.round(amount * 1e6) / 1e6;
 
 /** One tick's turn towards a target heading, the shortest way round, at no more than `rate` degrees. */
 function turnTowards(heading: number, target: number, rate: number): number {

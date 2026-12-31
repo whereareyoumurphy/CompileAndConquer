@@ -13,6 +13,7 @@ const FRESH = {
   energy: 100,
   shieldHeading: null,
   shieldWait: 0,
+  chargeTicks: 0,
 };
 const NO_RESULT: Recording["result"] = { ended: "time-limit", ticks: 0, ranking: [], statistics: [] };
 
@@ -88,6 +89,7 @@ describe("the scene at a moment of a recording", () => {
           health: 100,
           energy: 100,
           shield: null,
+          charging: false,
           destroyed: false,
           flash: 0,
           wear: "none",
@@ -102,6 +104,7 @@ describe("the scene at a moment of a recording", () => {
           health: 100,
           energy: 100,
           shield: null,
+          charging: false,
           destroyed: false,
           flash: 0,
           wear: "none",
@@ -818,5 +821,55 @@ describe("a shield in the scene", () => {
     expect(sparks.length).toBeGreaterThan(0);
     expect(damages).toEqual([]);
     expect(robots[0]!.flash).toBe(0);
+  });
+});
+
+describe("a charge in the scene", () => {
+  /** Alpha charges in tick 3, and has rammed something by the end of tick `ends`. */
+  const charged = (ends: number): Recording => ({
+    ...recording,
+    frames: Array.from({ length: 15 }, (_, tick) => ({
+      tick,
+      projectiles: [],
+      happened: tick === 3 ? [{ type: "charge", robot: 0 }] : [],
+      robots: [
+        { ...recording.frames[0]!.robots[0]!, chargeTicks: tick >= 3 && tick < ends ? 26 - tick : 0 },
+        recording.frames[0]!.robots[1]!,
+      ],
+    })),
+  });
+  const during = (ends: number, times: number[]) => times.filter((t) => sceneAt(charged(ends), t).robots[0]!.charging);
+
+  it("shows from the start of the tick it begins in until it ends, and only for the robot that charges", () => {
+    expect(during(6, [1.9, 2, 2.1, 3, 4.5, 5.9, 6, 6.1])).toEqual([2.1, 3, 4.5, 5.9]);
+    expect(sceneAt(charged(6), 4.5).robots[1]!.charging).toBe(false);
+  });
+
+  it("shows even when it is over in the very tick it began in", () => {
+    expect(during(3, [2, 2.5, 3, 3.5])).toEqual([2.5]);
+  });
+});
+
+describe("a ramming in the scene", () => {
+  it("floats what it cost over each robot, and makes both flash", () => {
+    const rammed: Recording = {
+      ...recording,
+      frames: recording.frames.map((frame) => ({
+        ...frame,
+        happened:
+          frame.tick === 1
+            ? [
+                { type: "hit", robot: 1, by: 0, weapon: "ramming", damage: 24, bearing: 270, x: 300, y: 300 },
+                { type: "hit", robot: 0, by: 0, weapon: "ramming", damage: 15, bearing: 90, x: 300, y: 300 },
+              ]
+            : [],
+      })),
+    };
+    const { damages, robots } = sceneAt(rammed, 1);
+    expect(damages).toMatchObject([
+      { x: 500, y: 500, amount: 24, weapon: "ramming" },
+      { x: 104, y: 100, amount: 15, weapon: "ramming" },
+    ]);
+    expect(robots.map(({ flash }) => flash)).toEqual([1, 1]);
   });
 });

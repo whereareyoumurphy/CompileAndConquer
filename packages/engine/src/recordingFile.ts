@@ -63,7 +63,7 @@ export function readRecording(text: string): RecordingRead {
     return refuse(NOT_WHOLE);
   if (
     !isObject(header.ruleset) ||
-    !areNumbers(header.ruleset, "startHealth", "startEnergy", "shieldLeastEnergy") ||
+    !areNumbers(header.ruleset, "startHealth", "startEnergy", "shieldLeastEnergy", "chargeCost") ||
     !areNumbers(header, "seed", "timeLimit")
   )
     return refuse(NOT_WHOLE);
@@ -86,7 +86,16 @@ export function readRecording(text: string): RecordingRead {
       (robot) =>
         isObject(robot) &&
         areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health") &&
-        areNumbers(robot, "gunAmmo", "missileAmmo", "gunReload", "missileReload", "energy", "shieldWait") &&
+        areNumbers(
+          robot,
+          "gunAmmo",
+          "missileAmmo",
+          "gunReload",
+          "missileReload",
+          "energy",
+          "shieldWait",
+          "chargeTicks",
+        ) &&
         (robot.shieldHeading === null || areNumbers(robot, "shieldHeading")),
     ) &&
     isList(frame.projectiles) &&
@@ -125,6 +134,7 @@ export function readRecording(text: string): RecordingRead {
     areNumbers(statistics, "health", "damageDealt", "damageTaken", "damageToSelf", "kills", "ticksSurvived") &&
     isWeapon(statistics.gun) &&
     isWeapon(statistics.missile) &&
+    isWeapon(statistics.charge) &&
     isObject(statistics.shield) &&
     areNumbers(statistics.shield, "hits", "damage");
   if (

@@ -9,7 +9,7 @@ import { robotColour } from "./look/robotColour.ts";
 import { COLOURS, healthColour, INTERFACE } from "./look/theme.ts";
 import { SPEEDS, TICKS_PER_SECOND, type Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
-import { readingsAt, shieldText, type WeaponReadings } from "./readings.ts";
+import { chargeText, readingsAt, shieldText, type WeaponReadings } from "./readings.ts";
 import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
 import type { ViewChoices } from "./ViewBar.tsx";
@@ -27,7 +27,7 @@ const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
 function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
   const readings = readingsAt(recording, robot, tick);
   const { x, y, health, destroyed, energy, heading, turretHeading, speed, gun, missile, budget } = readings;
-  const { startHealth, startEnergy, shieldLeastEnergy, gunAmmo, missileAmmo } = recording.header.ruleset;
+  const { startHealth, startEnergy, shieldLeastEnergy, chargeCost, gunAmmo, missileAmmo } = recording.header.ruleset;
   const reading = (name: string, value: string, bar?: React.ComponentProps<typeof SegmentedBar>) => (
     <div className={bar ? styles.barred : undefined}>
       <dt>{name}</dt>
@@ -44,7 +44,7 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
         segments: 10,
         colour: healthColour(health / startHealth),
       })}
-      {/* Rounded down, so that it never seems enough for a shield when it is not. */}
+      {/* Rounded down, so that it never seems enough for a shield or a charge when it is not. */}
       {reading("Energy", String(Math.floor(energy)), {
         full: energy / startEnergy,
         segments: 10,
@@ -70,6 +70,7 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
             },
           )}
       {reading("Shield", shieldText(readings, shieldLeastEnergy))}
+      {reading("Charge", chargeText(readings, chargeCost))}
       {reading("Speed", speed.toFixed(1))}
       {reading("Heading", `${Math.round(heading)}°`)}
       {reading("Turret", `${Math.round(turretHeading)}°`)}

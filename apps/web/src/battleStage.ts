@@ -50,7 +50,7 @@ const GRID_NUMBERS = 200;
 /** A battle's solids and paint in three.js's world, ready to be drawn. Needs no browser. */
 export interface BattleStage {
   world: World;
-  /** Sets everything out as it is in a scene. `time` only stirs the robots as they hover, and the fire on them. */
+  /** Sets everything out as it is in a scene. `time` only stirs the robots as they hover, and the fire on and behind them. */
   set(scene: Scene, time: number, grid: boolean, camera: PerspectiveCamera): void;
   dispose(): void;
 }
@@ -398,7 +398,7 @@ function paintMarks(paint: Paint, scene: Scene, size: number) {
   });
 }
 
-/** What glows over the floor: thrusters, fires, shots, blasts, impacts and sparks. */
+/** What glows over the floor: thrusters, charges, fires, shots, blasts, impacts and sparks. */
 function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing: Facing) {
   const { toCamera } = facing;
   const across = new Vector3();
@@ -440,6 +440,29 @@ function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing
         COLOURS.thruster,
         0.8,
       );
+    if (!robot.charging) return;
+    /** A streak lying along its heading: how far behind it, how far to its right, how high and what size. */
+    const trailing = (
+      back: number,
+      right: number,
+      height: number,
+      [length, width]: [number, number],
+      hue: string,
+      strength: number,
+    ) => {
+      const [x, y] = [robot.x + (aside * right - ahead * back) * size, robot.y - (ahead * right + aside * back) * size];
+      streak({ x, y, heading: robot.heading }, height * size, [length * size, width * size], hue, strength);
+    };
+    const flicker = 0.85 + 0.15 * Math.sin(time * 2.3 + i);
+    for (const side of [-7, 7]) {
+      trailing(40, side, 13, [32 * flicker, 11], COLOURS.orange, 1);
+      trailing(32, side, 13, [20, 6], COLOURS.hot, 1);
+    }
+    // Speed lines, slipping back past it as it goes.
+    for (let line = -3; line <= 3; line++) {
+      const back = 24 + ((time * 9 + line * line * 23 + line * 31 + 93) % 60);
+      trailing(back, line * 8.5, 8 + 4 * Math.abs(line), [18, 1.4], COLOURS.speedLine, 0.5);
+    }
   });
 
   for (const shot of scene.projectiles) {

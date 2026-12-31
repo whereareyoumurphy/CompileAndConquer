@@ -16,6 +16,7 @@ const robot = {
   energy: 100,
   shieldHeading: null,
   shieldWait: 0,
+  chargeTicks: 0,
 };
 const names = ["Hunter", "Dodger", "Spinner"];
 /** Hunter dealt the most damage. */
@@ -27,6 +28,7 @@ const statistics = [70, 20, 5].map((damageDealt) => ({
   kills: 0,
   gun: { fired: 0, hit: 0, damage: 0 },
   missile: { fired: 0, hit: 0, damage: 0 },
+  charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
   ticksSurvived: 0,
 }));
@@ -74,7 +76,19 @@ const hit = (robot: number, by: number, weapon: "gun" | "missile", damage: numbe
   y: 0,
 });
 
-const destroyed = (robot: number, by: number, weapon: "gun" | "missile"): Happening => ({
+/** What a ramming did to one of the two robots in it. */
+const rammed = (robot: number, by: number, damage: number): Happening => ({
+  type: "hit",
+  robot,
+  by,
+  weapon: "ramming",
+  damage,
+  bearing: 0,
+  x: 0,
+  y: 0,
+});
+
+const destroyed = (robot: number, by: number, weapon: "gun" | "missile" | "ramming"): Happening => ({
   type: "destroyed",
   robot,
   by,
@@ -133,6 +147,27 @@ describe("the commentary on a battle", () => {
     ]);
   });
 
+  it("tells of ramming that does damage, to either robot, and of who it destroys", () => {
+    const recording = recordingOf([
+      [{ type: "charge", robot: 0 }],
+      [rammed(1, 0, 24), rammed(0, 0, 15)],
+      [rammed(1, 2, 48), rammed(2, 1, 48)],
+      // Too slow to do any damage.
+      [rammed(1, 0, 0), rammed(0, 0, 0)],
+      [rammed(1, 0, 24), rammed(0, 0, 15), destroyed(1, 0, "ramming"), destroyed(0, 0, "ramming")],
+    ]);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 2, robot: 0, text: "Hunter rams Dodger (-24)" },
+      { tick: 2, robot: 0, text: "Hunter is hurt by its own ramming (-15)" },
+      { tick: 3, robot: 2, text: "Spinner rams Dodger (-48)" },
+      { tick: 3, robot: 1, text: "Dodger rams Spinner (-48)" },
+      { tick: 5, robot: 0, text: "Hunter rams Dodger (-24)" },
+      { tick: 5, robot: 0, text: "Hunter is hurt by its own ramming (-15)" },
+      { tick: 5, robot: 0, text: "Hunter destroys Dodger by ramming" },
+      { tick: 5, robot: 0, text: "Hunter destroys itself by ramming" },
+    ]);
+  });
+
   it("says when a robot is caught in its own blast, and when that destroys it", () => {
     const recording = recordingOf([
       [{ type: "blast", robot: 2, projectile: 4, x: 0, y: 0 }, hit(2, 2, "missile", 8.26)],
@@ -175,11 +210,12 @@ describe("the commentary on a battle", () => {
     ]);
   });
 
-  it("passes over what would only be noise: scans, collisions, shots fired, gun hits, and blasts that did no damage", () => {
+  it("passes over what would only be noise: scans, collisions, charges, shots fired, gun hits, and blasts that did no damage", () => {
     const recording = recordingOf([
       [
         { type: "scan", robot: 0, heading: 0, width: 10 },
         { type: "collision", robot: 1, with: "boundary", bearing: 0 },
+        { type: "charge", robot: 2 },
         { type: "shot", robot: 0, weapon: "gun", projectile: 1 },
         { type: "shot", robot: 0, weapon: "missile", projectile: 2 },
         hit(1, 0, "gun", 5),

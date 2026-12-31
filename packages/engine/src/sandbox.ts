@@ -52,6 +52,7 @@ export interface Reply {
     | "no-energy"
     | "shield-up"
     | "shield-waiting"
+    | "charging"
     | "firing";
   /** True if a number beyond a limit was cut down to the limit. */
   clamped: boolean;
@@ -84,6 +85,8 @@ export interface Readings {
   shieldHeading: number | null;
   /** Ticks until the shield can be raised again; 0 when nothing but energy could keep it down. */
   shieldWait: number;
+  /** Ticks left of the charge under way; 0 when there is none. */
+  chargeTicks: number;
 }
 
 /** Something that happened to or because of a robot in the previous tick, as its program is told of it. */
@@ -94,7 +97,8 @@ export type ProgramEvent =
   | { type: "shotLanded"; event: { weapon: string; target: string; damage: number } }
   | { type: "robotDestroyed"; event: { name: string } };
 
-export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy" | "raiseShield" | "lowerShield";
+const ACTIONS = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "raiseShield", "lowerShield", "charge"] as const;
+export type ActionName = (typeof ACTIONS)[number];
 
 /** What the battle provides to one robot's program. */
 export interface ProgramHost {
@@ -258,8 +262,6 @@ const IDLE = "The robot sits idle for the rest of the battle.";
 /** A quiet program's memory is measured every this many ticks: a little over a second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
 
-const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "raiseShield", "lowerShield"];
-
 // Reply codes passed from the host into the sandbox, where the reply record is built.
 const REASONS: Reply["reason"][] = [
   "",
@@ -271,6 +273,7 @@ const REASONS: Reply["reason"][] = [
   "no-energy",
   "shield-up",
   "shield-waiting",
+  "charging",
   "firing",
 ];
 const OK_CLAMPED = 1;
@@ -346,7 +349,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, energy, shieldHeading, waitTicks) {
+    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, energy, shieldHeading, waitTicks, chargeTicks) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
         name, x, y, heading, speed, turretHeading, health,
@@ -355,6 +358,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
         energy,
         // No heading at all crosses from the game as a negative one.
         shield: freeze({ up: shieldHeading >= 0, heading: shieldHeading >= 0 ? shieldHeading : 0, waitTicks }),
+        chargeTicks,
       });
       define("robot", self);
       define("battle", freeze({ tick, arenaWidth, arenaHeight }));
@@ -413,6 +417,7 @@ export function startProgram(
       r.energy,
       r.shieldHeading ?? -1,
       r.shieldWait,
+      r.chargeTicks,
     ].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();

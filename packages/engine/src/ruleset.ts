@@ -57,6 +57,18 @@ export interface Ruleset {
   shieldTurnRate: number;
   /** Ticks a shield stays down for, at least, once it is lowered or runs out of energy. */
   shieldWait: number;
+  /** Energy a charge uses, all of it as it begins. */
+  chargeCost: number;
+  /** Ticks a charge lasts, unless something ends it sooner. */
+  chargeTicks: number;
+  /** The most speed a charge reaches, in units per tick. */
+  chargeSpeed: number;
+  /** Speed a charge gains each tick. */
+  chargeAcceleration: number;
+  /** Damage ramming does to the robot rammed, for each unit per tick the two were closing at. */
+  rammingDamage: number;
+  /** The same to the robot that charged into it. */
+  rammingDamageToSelf: number;
   /** Least distance between two robots' starting positions. */
   startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -111,6 +123,12 @@ export const defaultRuleset: Ruleset = {
   shieldLeastEnergy: 10,
   shieldTurnRate: 12,
   shieldWait: 10,
+  chargeCost: 40,
+  chargeTicks: 24,
+  chargeSpeed: 12,
+  chargeAcceleration: 1,
+  rammingDamage: 2,
+  rammingDamageToSelf: 1.25,
   startSeparation: 200,
   startClearance: 50,
   tickBudget: 5,

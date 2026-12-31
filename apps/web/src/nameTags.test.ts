@@ -13,6 +13,7 @@ const robot = (name: string, x: number, y: number, rest: Partial<SceneRobot> = {
   health: 100,
   energy: 100,
   shield: null,
+  charging: false,
   destroyed: false,
   flash: 0,
   wear: "none",
