@@ -107,13 +107,29 @@ const isOverflow = (error: unknown) =>
 /**
  * How many characters Sucrase may read again in one check, however often the check has it read the
  * program. Only the search for where a program overflows Sucrase has it anew for each part it reads.
- * Default values inside each other take it twice as long for each level. This is enough for 15 of
- * them, and takes a desktop computer a fraction of a second.
  */
-const MOST_REREAD = 3_000_000;
+const MOST_REREAD = {
+  /**
+   * Because of nesting. Default values inside each other take it twice as long for each level. This is
+   * enough for 15 of them, and takes a desktop computer a fraction of a second.
+   */
+  nested: 3_000_000,
+  /**
+   * In all. It goes back at nearly every `<`, `<<` and arrow function, so a long list has it go back
+   * often, if not far. This is enough for about 20,000 entries such as `i < n + 1`.
+   */
+  inAll: 10_000_000,
+};
 
-/** Whether an error is Sucrase giving up on a program because of that limit, as our patch has it do. */
-const isReread = (error: unknown): error is Error & { line: number } =>
+/** How many characters may be read to find the line of a mistake. After that, the line is that of a function around it. */
+const MOST_READ_FOR_LINE = 5_000_000;
+
+/** What a program is told when that is reached without much nesting. */
+const TOO_LONG_TO_CHECK =
+  "This program takes too long to check. Too much of it can be read in two ways, such as a long list with `<` or `<<` in it. Make it shorter.";
+
+/** Whether an error is Sucrase giving up on a program because of either limit, as our patch has it do. */
+const isReread = (error: unknown): error is Error & { line: number; nested: boolean } =>
   error instanceof Error && error.name === "RereadError";
 
 /** Refuses a program that overflowed Sucrase, with the first line that is too deep for it. */
@@ -148,11 +164,15 @@ function parseError(program: string): (Error & { pos?: number }) | null {
  * read by itself, for as long as that shows a mistake further in.
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
+  let mayRead = MOST_READ_FOR_LINE;
   /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
   const furtherIn = (from: number) => {
     const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
     for (const arrow of line.matchAll(/=>/g)) {
       const body = from + arrow.index + 2;
+      // There can be many arrows on a line, each with the rest of the program to read.
+      mayRead -= program.length - body;
+      if (mayRead < 0) return null;
       // Everything before the body becomes spaces, so that places in it stay what they were.
       const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
       const inner = readTo();
@@ -462,7 +482,10 @@ export function checkProgram(sandbox: Sandbox, program: string): Verdict {
     return judge(sandbox, program);
   } catch (error) {
     // No line is moved in converting a program, so this is its line in either.
-    if (isReread(error)) return { converted: null, refusal: { message: NESTED_TOO_DEEPLY, line: error.line } };
+    if (isReread(error)) {
+      const message = error.nested ? NESTED_TOO_DEEPLY : TOO_LONG_TO_CHECK;
+      return { converted: null, refusal: { message, line: error.line } };
+    }
     if (!isOverflow(error)) throw error;
     return { converted: null, refusal: refuseOverflow(program) };
   }
