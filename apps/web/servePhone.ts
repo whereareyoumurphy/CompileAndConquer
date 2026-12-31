@@ -44,7 +44,9 @@ async function networkAddress(): Promise<string> {
     return await new Promise<string>((resolve, reject) => {
       socket.once("error", reject);
       // Only asks the system which way it would go. Nothing is sent, and the address, kept for examples, is nobody's.
-      socket.connect(9, "192.0.2.1", () => resolve(socket.address().address));
+      // Without a callback, since one would be given the error in place of the listener above.
+      socket.once("connect", () => resolve(socket.address().address));
+      socket.connect(9, "192.0.2.1");
     });
   } catch {
     return stop("This computer does not seem to be on a network. Connect it to the Wi-Fi that the phone is on.");

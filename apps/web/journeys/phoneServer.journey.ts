@@ -1,15 +1,15 @@
 import { get } from "node:https";
 import { expect, test } from "@playwright/test";
-import { phoneServer } from "../playwright.config.ts";
+import { phoneServerUrl } from "../playwright.config.ts";
 import { openGame, runToResult } from "./playground.ts";
 
 // The game as `pnpm serve:phone` serves it, in place of the server of the other journeys.
-test.use({ baseURL: phoneServer, ignoreHTTPSErrors: true });
+test.use({ baseURL: phoneServerUrl, ignoreHTTPSErrors: true });
 
 /** Asks for a path exactly as it is written. A browser, and Playwright's own requests, would tidy the dots away first. */
 const ask = (path: string) =>
   new Promise<{ status?: number; body: string }>((resolve, reject) => {
-    get(phoneServer, { path, rejectUnauthorized: false }, (response) => {
+    get(phoneServerUrl, { path, rejectUnauthorized: false }, (response) => {
       let body = "";
       response.setEncoding("utf8");
       response.on("data", (part: string) => (body += part));
@@ -29,6 +29,8 @@ test("nothing but the built game is served to a phone", async () => {
     "/package.json",
     "/src/main.tsx",
     "/../package.json",
+    "/../index.html",
+    "/..%2findex.html",
     "/%2e%2e/package.json",
     "/..%2fpackage.json",
     "/..%5cpackage.json",

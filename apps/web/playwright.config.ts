@@ -6,8 +6,10 @@ import { defineConfig } from "@playwright/test";
 // Not the dev server's port, so that a dev server left running is never what is tested.
 const port = 4180;
 
-/** Where the game is served as it is to a phone, but to this computer only, and on a port of its own. */
-export const phoneServer = "https://127.0.0.1:4181";
+// The game as it is served to a phone, but to this computer only, and on a port of its own.
+const phoneAddress = "127.0.0.1";
+const phonePort = 4181;
+export const phoneServerUrl = `https://${phoneAddress}:${phonePort}`;
 
 export default defineConfig({
   testDir: "journeys",
@@ -31,8 +33,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "node servePhone.ts 127.0.0.1 4181",
-      url: phoneServer,
+      command: `node servePhone.ts ${phoneAddress} ${phonePort}`,
+      url: phoneServerUrl,
       ignoreHTTPSErrors: true,
       reuseExistingServer: false,
     },
