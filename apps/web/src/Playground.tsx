@@ -413,6 +413,7 @@ export function Playground({ armoury, remembered }: Props) {
             samples={sampleRobots}
             checkVersions={checkVersions}
             refusals={refusals}
+            onRefusals={(found) => setRefusals((had) => new Map([...had, ...found]))}
             selection={selection}
             onSelect={(next) => {
               setSelection(next);

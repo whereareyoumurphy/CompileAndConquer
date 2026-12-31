@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import type { ImportAnswer, ImportMatch } from "./armoury.ts";
+import type { ImportChoice, ImportMatch } from "./armoury.ts";
 import styles from "./ImportQuestion.module.css";
 import { whenEdited } from "./whenEdited.ts";
 
@@ -9,7 +9,7 @@ interface Props {
   /** The robots of the file that are already here and differ. */
   matches: readonly ImportMatch[];
   /** Told what the player chose for all of them, or null to import nothing. */
-  onAnswer: (choice: ImportAnswer["choice"] | null) => void;
+  onAnswer: (choice: ImportChoice | null) => void;
 }
 
 /** Asks what to do with the robots of a file that are already here: once for the whole file. */

@@ -1,14 +1,22 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArmouryRefusal, latestVersion, type Armoury, type ImportAnswer, type ImportMatch } from "./armoury.ts";
+import {
+  ArmouryRefusal,
+  latestVersion,
+  type Armoury,
+  type ImportAnswer,
+  type ImportChoice,
+  type ImportMatch,
+} from "./armoury.ts";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
 import { ImportQuestion } from "./ImportQuestion.tsx";
+import { importMessages } from "./importMessages.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { backupFileName, openRobotFile, robotFileName } from "./robotFile.ts";
 import type { Robot } from "./robotStorage.ts";
 import type { SampleRobot } from "./sampleRobots.ts";
-import { canFight, importMessages, type Refusals, type VersionChecks } from "./versionChecks.ts";
+import { canFight, type Refusals, type VersionChecks } from "./versionChecks.ts";
 import { whenEdited } from "./whenEdited.ts";
 import styles from "./RobotsPanel.module.css";
 
@@ -32,6 +40,8 @@ interface Props {
   checkVersions: VersionChecks;
   /** Which versions of the player's robots are known to be unable to fight. */
   refusals: Refusals;
+  /** Told which versions of robots just imported cannot fight. */
+  onRefusals: (found: Refusals) => void;
   /** Told the robots whenever they are read or change. */
   onRobots?: (robots: Robot[]) => void;
   /** Told what the player should know, such as why something asked for was refused, in words for them. */
@@ -42,6 +52,13 @@ interface Props {
   program?: { current: ProgramHandle | null };
   /** A line of the program on show to highlight. */
   highlight?: { line: number } | null;
+}
+
+/** A file whose robots the player has to be asked about. */
+interface Asking {
+  fileName: string;
+  text: string;
+  matches: ImportMatch[];
 }
 
 /**
@@ -68,6 +85,7 @@ export function RobotsPanel({
   samples,
   checkVersions,
   refusals,
+  onRefusals,
   selection,
   onSelect,
   onMessage,
@@ -89,7 +107,7 @@ export function RobotsPanel({
   const [kept, setKept] = useState<boolean | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   /** The file whose robots the player is being asked about, while they are. */
-  const [asking, setAsking] = useState<{ fileName: string; text: string; matches: ImportMatch[] } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   /** How many imports have been done, for the editor to open afresh after each. */
   const [imports, setImports] = useState(0);
   /** Whether the list is open in a window too narrow for it to have a place of its own. In a wider one it always shows. */
@@ -215,41 +233,60 @@ export function RobotsPanel({
     void act(() => armoury.rename(robot.id, naming)).then(() => setNaming(null));
   };
 
-  /** Brings in the robots of a file, or asks the player what to do with those already here. */
-  const importText = async (fileName: string, text: string, answer?: ImportAnswer) => {
+  /** Brings in the robots of a file and tells the player what they should know, or gives what they have to be asked first. */
+  const importText = async (fileName: string, text: string, answer?: ImportAnswer): Promise<Asking | null> => {
     const outcome = await armoury.importRobots(text, answer);
-    if (outcome.is === "refused") return onMessage(`${fileName}: ${outcome.problem}`);
-    if (outcome.is === "asking") return setAsking({ fileName, text, matches: outcome.matches });
-    const now = await armoury.robots();
-    // Together, so that the editor opens afresh on what was brought in: a replaced version may have the id it had.
-    setRobots(now);
-    setImports((count) => count + 1);
-    if (outcome.robots.length > 0) select({ robot: outcome.robots[0]!.id, version: null });
-    let unable: Refusals = new Map();
+    if (outcome.is === "refused") {
+      onMessage(`${fileName}: ${outcome.problem}`);
+      return null;
+    }
+    if (outcome.is === "asking") return { fileName, text, matches: outcome.matches };
+    let found: Refusals = new Map();
     try {
-      unable = await checkVersions(outcome.robots);
+      found = await checkVersions(outcome.robots);
     } catch {
       onMessage(`${fileName}: The robots are here, but whether they can fight could not be checked. Run will check.`);
     }
-    for (const message of importMessages(outcome, unable)) onMessage(message);
+    for (const message of importMessages(outcome, found)) onMessage(message);
+    if (outcome.robots.length > 0) {
+      const now = await armoury.robots();
+      // Together, so that no version is offered that is known to be unable to fight, and the editor opens
+      // afresh on what was brought in: a replaced version may have the id it had.
+      onRefusals(found);
+      setRobots(now);
+      setImports((count) => count + 1);
+      select({ robot: outcome.robots[0]!.id, version: null });
+    }
+    return null;
+  };
+
+  /** Does an import, and then asks what it has to ask: by then the panel is ready to act on the answer. */
+  const actOnImport = async (work: () => Promise<Asking | null>) => {
+    let next: Asking | null = null;
+    await act(async () => {
+      next = await work();
+    });
+    setAsking(next);
   };
 
   const importFile = (file: File) =>
-    act(async () => {
+    actOnImport(async () => {
       let opened: Awaited<ReturnType<typeof openRobotFile>>;
       try {
         opened = await openRobotFile(file);
       } catch {
         opened = { ok: false, problem: "The file could not be read." };
       }
-      if (!opened.ok) return onMessage(`${file.name}: ${opened.problem}`);
-      await importText(file.name, opened.text);
+      if (opened.ok) return importText(file.name, opened.text);
+      onMessage(`${file.name}: ${opened.problem}`);
+      return null;
     });
 
-  const answerImport = (choice: ImportAnswer["choice"] | null) => {
+  const answerImport = (choice: ImportChoice | null) => {
     setAsking(null);
     if (!asking || !choice) return;
-    void act(() => importText(asking.fileName, asking.text, { choice, matches: asking.matches }));
+    const { fileName, text, matches } = asking;
+    void actOnImport(() => importText(fileName, text, { choice, matches }));
   };
 
   return (
@@ -423,8 +460,7 @@ export function RobotsPanel({
                 {robot.versions.map((listed) => (
                   <option key={listed.id} value={listed.id}>
                     v{listed.number}
-                    {listed === latest ? " (latest)" : " (frozen)"}
-                    {refusals.has(listed.id) ? " cannot fight" : ""}
+                    {` (${listed === latest ? "latest" : "frozen"}${refusals.has(listed.id) ? ", cannot fight" : ""})`}
                   </option>
                 ))}
               </select>

@@ -39,10 +39,24 @@ export interface ImportMatch {
   older: boolean;
 }
 
-/** What the player chose to do with the robots of a file that are already here, and which they were told of. */
+/** What to do with the robots of a file that are already here and differ. */
+export type ImportChoice = "replace" | "keep both";
+
+/** What the player chose, and which robots they were told of when they did. */
 export interface ImportAnswer {
-  choice: "replace" | "keep both";
+  choice: ImportChoice;
   matches: readonly ImportMatch[];
+}
+
+/** An import that has been done. */
+export interface ImportDone {
+  is: "done";
+  /** The robots brought in, as they now are here, in the file's order. */
+  robots: Robot[];
+  /** The robots here that the file has just the same. */
+  skipped: Robot[];
+  /** The robots given a number because their name is a sample robot's. */
+  renamed: { from: string; to: string; sample: string }[];
 }
 
 /** What came of an import. Unless it is done, nothing was brought in or changed. */
@@ -50,15 +64,7 @@ export type ImportOutcome =
   | { is: "refused"; problem: string }
   /** The player has to say what to do with these. */
   | { is: "asking"; matches: ImportMatch[] }
-  | {
-      is: "done";
-      /** The robots brought in, as they now are here, in the file's order. */
-      robots: Robot[];
-      /** The robots here that the file has just the same. */
-      skipped: Robot[];
-      /** The robots given a number because their name is a sample robot's. */
-      renamed: { from: string; to: string; sample: string }[];
-    };
+  | ImportDone;
 
 /** Two names are the same robot's name if they differ only in capitals. */
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -99,6 +105,27 @@ function isSame(file: Robot, here: Robot, robots: readonly Robot[], reserved: re
   const others = robots.filter((robot) => robot !== here);
   const isNumbered = here.name.startsWith(`${file.name} `) && /^\d+$/.test(here.name.slice(file.name.length + 1));
   return isNumbered && freeName(others, reserved, file.name) !== file.name;
+}
+
+/** A robot of a file, and what is here already. */
+interface Arrival {
+  file: Robot;
+  /** Whether it goes by the id it has in the file. If not, it has none or shares it with one before it. */
+  hasId: boolean;
+  /** The robot here that has its id. */
+  here: Robot | undefined;
+  /** Whether that one is just the same. */
+  same: boolean;
+}
+
+function recognise(files: readonly Robot[], existing: readonly Robot[], reserved: readonly string[]): Arrival[] {
+  const ids = new Set([""]);
+  return files.map((file) => {
+    const hasId = !ids.has(file.id);
+    ids.add(file.id);
+    const here = hasId ? existing.find((robot) => robot.id === file.id) : undefined;
+    return { file, hasId, here, same: here !== undefined && isSame(file, here, existing, reserved) };
+  });
 }
 
 /** A robot's latest version: the only one that can be edited, and the one a new battle enters by default. */
@@ -257,28 +284,18 @@ export function createArmoury(
       const read = readRobots(text);
       if (!read.ok) return { is: "refused", problem: read.problem };
       return storage.update<ImportOutcome>((existing) => {
-        // Each robot of the file, with the one here that has its id. Of two in the file with one id, only the first has it.
-        const ids = new Set([""]);
-        const arriving = read.robots.map((file) => {
-          const known = !ids.has(file.id);
-          ids.add(file.id);
-          return { file, known, here: known ? existing.find((robot) => robot.id === file.id) : undefined };
+        const arrivals = recognise(read.robots, existing, reserved);
+        const matches = arrivals.flatMap(({ file, here, same }): ImportMatch[] => {
+          if (!here || same) return [];
+          return [
+            {
+              id: here.id,
+              here: { name: here.name, edited: here.edited },
+              file: { name: file.name, edited: file.edited },
+              older: Date.parse(file.edited) < Date.parse(here.edited),
+            },
+          ];
         });
-        const skipped = new Set<Robot>();
-        const matches: ImportMatch[] = [];
-        for (const { file, here } of arriving) {
-          if (!here) continue;
-          if (isSame(file, here, existing, reserved)) {
-            skipped.add(here);
-            continue;
-          }
-          matches.push({
-            id: here.id,
-            here: { name: here.name, edited: here.edited },
-            file: { name: file.name, edited: file.edited },
-            older: Date.parse(file.edited) < Date.parse(here.edited),
-          });
-        }
         if (matches.length > 0 && JSON.stringify(matches) !== JSON.stringify(answer?.matches))
           return { result: { is: "asking", matches } };
 
@@ -287,22 +304,24 @@ export function createArmoury(
         // The names and the ids of what is replaced are free for what replaces it.
         const staying = existing.filter(({ id }) => !replaced.has(id));
         const versionIds = new Set(["", ...staying.flatMap(({ versions }) => versions.map(({ id }) => id))]);
-        const robots: Robot[] = [];
-        const renamed: { from: string; to: string; sample: string }[] = [];
-        for (const { file, known, here } of arriving) {
-          if (here && skipped.has(here)) continue;
+        const done: ImportDone = { is: "done", robots: [], skipped: [], renamed: [] };
+        for (const { file, hasId, here, same } of arrivals) {
+          if (here && same) {
+            done.skipped.push(here);
+            continue;
+          }
           const copying = here !== undefined && !replacing;
-          const name = freeName([...staying, ...robots], reserved, file.name, copying);
+          const name = freeName([...staying, ...done.robots], reserved, file.name, copying);
           const sample = reserved.find((kept) => sameName(kept, file.name));
-          if (sample !== undefined) renamed.push({ from: file.name, to: name, sample });
+          if (sample !== undefined) done.renamed.push({ from: file.name, to: name, sample });
           const versions = file.versions.map((version) => {
             const id = copying || versionIds.has(version.id) ? newId() : version.id;
             versionIds.add(id);
             return { ...version, id };
           });
-          robots.push({ ...file, id: known && !copying ? file.id : newId(), name, versions });
+          done.robots.push({ ...file, id: hasId && !copying ? file.id : newId(), name, versions });
         }
-        return { put: robots, result: { is: "done", robots, skipped: [...skipped], renamed } };
+        return { put: done.robots, result: done };
       });
     },
   };

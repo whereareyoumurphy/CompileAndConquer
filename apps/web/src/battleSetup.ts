@@ -1,4 +1,5 @@
 import type { ConvertedProgram } from "@compile-and-conquer/engine";
+import { latestVersion } from "./armoury.ts";
 import type { Robot } from "./robotStorage.ts";
 import type { Refusals } from "./versionChecks.ts";
 
@@ -67,8 +68,7 @@ export function versionToAdd(robot: Robot, asked: string | null, refusals: Refus
   const newest = sound[sound.length - 1];
   if (!newest) return null;
   const chosen = sound.find(({ id }) => id === asked) ?? newest;
-  const isLatest = chosen === robot.versions[robot.versions.length - 1];
-  return { robot: robot.id, version: isLatest ? null : chosen.id };
+  return { robot: robot.id, version: chosen === latestVersion(robot) ? null : chosen.id };
 }
 
 /** A setup collapsed to one line. */

@@ -38,7 +38,7 @@ async function unpack(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
   }
 }
 
-const read = (text: string): RecordingRead =>
+const readUnlessRobots = (text: string): RecordingRead =>
   kindOfText(text) === "robots" ? { ok: false, problem: WRONG_BUTTON.loadRecording } : readRecording(text);
 
 /**
@@ -49,14 +49,14 @@ export async function openRecording(file: Blob): Promise<RecordingRead> {
   // A file over the limit as it stands is refused before any of it is read.
   if (file.size > UNPACKED_LIMIT) return { ok: false, problem: TOO_LARGE };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!isGzip(bytes)) return read(new TextDecoder().decode(bytes));
+  if (!isGzip(bytes)) return readUnlessRobots(new TextDecoder().decode(bytes));
   let text: string | null;
   try {
     text = await unpack(bytes);
   } catch {
     return { ok: false, problem: DAMAGED };
   }
-  return text === null ? { ok: false, problem: TOO_LARGE } : read(text);
+  return text === null ? { ok: false, problem: TOO_LARGE } : readUnlessRobots(text);
 }
 
 /**

@@ -1,9 +1,10 @@
 import { loadSandbox } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import type { ImportOutcome } from "./armoury.ts";
+import type { ImportDone } from "./armoury.ts";
+import { importMessages } from "./importMessages.ts";
 import { checkProgram } from "./programCheck.ts";
 import type { Robot } from "./robotStorage.ts";
-import { createVersionChecks, importMessages } from "./versionChecks.ts";
+import { createVersionChecks } from "./versionChecks.ts";
 
 const sound = "onTick(() => {});";
 const broken = "onTick(() => {\n  setSpeed(3;\n});";
@@ -54,7 +55,7 @@ describe("checking robots' versions", () => {
 });
 
 describe("what the player is told of an import", () => {
-  const told = async (done: Partial<Extract<ImportOutcome, { is: "done" }>>) => {
+  const told = async (done: Partial<ImportDone>) => {
     const outcome = { is: "done" as const, robots: [], skipped: [], renamed: [], ...done };
     return importMessages(outcome, await checks().check(outcome.robots));
   };

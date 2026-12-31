@@ -63,13 +63,13 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, refusals,
   const toAdd = able.find((robot) => robot.id === adding.robot) ?? able[0] ?? null;
   const choice = toAdd && versionToAdd(toAdd, adding.version, refusals);
   /** What is said after the name of a robot or version that cannot fight. */
-  const unable = (can: boolean) => (can ? "" : " (cannot fight)");
+  const cannotFight = (barred: boolean) => (barred ? " (cannot fight)" : "");
   const nameOf = ({ robot: id, version }: { robot: string; version: string | null }) => {
     const robot = robots.find((candidate) => candidate.id === id);
     if (!robot) return "A deleted robot";
     const at = robot.versions.find((candidate) => candidate.id === version);
     const { id: entering, number } = at ?? latestVersion(robot);
-    return `${robot.name} v${number}${at ? "" : " (latest)"}${unable(!refusals.has(entering))}`;
+    return `${robot.name} v${number}${at ? "" : " (latest)"}${cannotFight(refusals.has(entering))}`;
   };
 
   return (
@@ -174,7 +174,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, refusals,
               {robots.map((robot) => (
                 <option key={robot.id} value={robot.id} disabled={!canFight(robot, refusals)}>
                   {robot.name}
-                  {unable(canFight(robot, refusals))}
+                  {cannotFight(!canFight(robot, refusals))}
                 </option>
               ))}
             </select>
@@ -185,12 +185,12 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, refusals,
               onChange={(event) => setAdding({ robot: toAdd.id, version: event.target.value || null })}
             >
               <option value="" disabled={refusals.has(latestVersion(toAdd).id)}>
-                latest (v{latestVersion(toAdd).number}){unable(!refusals.has(latestVersion(toAdd).id))}
+                latest (v{latestVersion(toAdd).number}){cannotFight(refusals.has(latestVersion(toAdd).id))}
               </option>
               {toAdd.versions.slice(0, -1).map((version) => (
                 <option key={version.id} value={version.id} disabled={refusals.has(version.id)}>
                   v{version.number}
-                  {unable(!refusals.has(version.id))}
+                  {cannotFight(refusals.has(version.id))}
                 </option>
               ))}
             </select>

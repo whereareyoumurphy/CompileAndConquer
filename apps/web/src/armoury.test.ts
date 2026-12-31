@@ -310,9 +310,8 @@ describe("importing a robot that is already there", () => {
     const hunter = await here.create("Hunter");
     // Ids are never repeated, wherever they are given out.
     let ids = 0;
-    const clock = { time: Date.parse("2026-12-24T10:00:00.000Z") };
     const there = createArmoury(createMemoryStorage(), {
-      now: () => new Date(clock.time),
+      now: () => new Date("2026-12-24T10:00:00.000Z"),
       newId: () => `there-${++ids}`,
     });
     await there.importRobots(await here.exportRobot(hunter.id));
