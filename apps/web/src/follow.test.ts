@@ -43,6 +43,7 @@ function battle(
         energy: 100,
         shieldHeading: null,
         shieldWait: 0,
+        chargeTicks: 0,
       };
     }),
   }));

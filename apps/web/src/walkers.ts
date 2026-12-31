@@ -101,7 +101,7 @@ onTick(() => {
 });
 `;
 
-/** Chases the nearest robot it can find and fires missiles when close: careless of its own blast. */
+/** Chases the nearest robot it can find, charges it once lined up and fires missiles when close: careless of its own blast. */
 const brawler = `
 let look = 0;
 
@@ -117,6 +117,7 @@ onTick(() => {
   turnTo(look);
   aimTo(look);
   setSpeed(target.distance > 80 ? 5 : 0);
+  if (target.distance > 120 && target.distance < 220 && Math.abs(angleBetween(robot.heading, look)) < 4) charge();
   if (aimedAt(look, 5)) fire(target.distance < 200 ? "missile" : "gun");
 });
 `;

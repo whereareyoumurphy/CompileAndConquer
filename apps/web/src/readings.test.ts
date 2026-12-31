@@ -1,6 +1,6 @@
 import { loadSandbox, openField, runBattle } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { readingsAt, shieldText } from "./readings.ts";
+import { chargeText, readingsAt, shieldText } from "./readings.ts";
 
 // A robot that drives, turns, fires both weapons whenever they are loaded, and logs what it reads of itself each tick.
 const program = `
@@ -84,6 +84,20 @@ describe("a robot's readings at a tick of a recording", () => {
     expect(readingsAt(shielded, 0, 5)).toMatchObject({ shield: { up: true, heading: 135 }, gun: { reloadTicks: 18 } });
   });
 
+  it("follow a charge down to its end", async () => {
+    const program = `onTick(() => { log(robot.chargeTicks, robot.energy); if (battle.tick === 3) charge(); });`;
+    const charging = runBattle(
+      { arena: openField, robots: [{ name: "Charging", program }], seed: 1, timeLimit: 30 },
+      await loadSandbox(),
+    );
+    for (const entry of charging.private[0]!.log) {
+      if ("note" in entry) throw new Error(entry.message);
+      const [chargeTicks, energy] = entry.values;
+      expect(readingsAt(charging, 0, entry.tick - 1), `tick ${entry.tick}`).toMatchObject({ chargeTicks, energy });
+    }
+    expect(readingsAt(charging, 0, 3).chargeTicks).toBe(23);
+  });
+
   it("count a weapon's reload down from the tick it fired: 20 ticks for the gun, 120 for the missile", () => {
     // The gun first fires in tick 1 and the missile in tick 3.
     expect(readingsAt(recording, 0, 0)).toMatchObject({
@@ -129,6 +143,16 @@ describe("a robot's readings at a tick of a recording", () => {
     const fallen = structuredClone(recording);
     fallen.frames[50]!.robots[0]!.health = 0;
     expect(readingsAt(fallen, 0, 50)).toMatchObject({ health: 0, destroyed: true });
+  });
+});
+
+describe("the charge reading in words", () => {
+  it("says how much of a charge is left, what energy one needs, or that it is ready", () => {
+    expect(chargeText({ energy: 100, chargeTicks: 0 }, 40)).toBe("ready");
+    expect(chargeText({ energy: 40, chargeTicks: 0 }, 40)).toBe("ready");
+    expect(chargeText({ energy: 39.8, chargeTicks: 0 }, 40)).toBe("needs 40 energy");
+    expect(chargeText({ energy: 62, chargeTicks: 14 }, 40)).toBe("charging 14");
+    expect(chargeText({ energy: 12, chargeTicks: 14 }, 40)).toBe("charging 14");
   });
 });
 

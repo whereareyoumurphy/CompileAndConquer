@@ -5,6 +5,8 @@ import { distanceToObstacle } from "./radar.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 export type Weapon = "gun" | "missile";
+/** What can do a robot damage. */
+export type Harm = Weapon | "ramming";
 
 /** A shot in flight. */
 export interface Projectile {

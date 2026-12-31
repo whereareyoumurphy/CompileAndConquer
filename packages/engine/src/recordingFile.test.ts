@@ -91,6 +91,7 @@ describe("a file that is not a recording this game can play", () => {
     ["a robot without health", (c: any) => delete c.frames[40].robots[2].health],
     ["a robot without energy", (c: any) => delete c.frames[40].robots[2].energy],
     ["a robot that does not say if its shield is up", (c: any) => delete c.frames[40].robots[2].shieldHeading],
+    ["a robot that does not say if it is charging", (c: any) => delete c.frames[40].robots[2].chargeTicks],
     ["a robot without a weapon's reload", (c: any) => delete c.frames[40].robots[2].gunReload],
     [
       "a hit a shield stopped that does not say how much it stopped",
@@ -167,6 +168,8 @@ describe("a file that is not a recording this game can play", () => {
       (c: any) =>
         c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 }),
     ],
+    ["a ruleset without what a charge costs", (c: any) => delete c.header.ruleset.chargeCost],
+    ["statistics without a robot's charges", (c: any) => delete c.result.statistics[1].charge],
     ["a ruleset without the energy robots start with", (c: any) => delete c.header.ruleset.startEnergy],
     ["statistics that do not say what a shield stopped", (c: any) => delete c.result.statistics[1].shield],
     ["a ruleset without the health robots start with", (c: any) => delete c.header.ruleset.startHealth],

@@ -35,10 +35,10 @@ export function drawOverlay(
     if (!camera.faces({ x, y }, ROBOT_HEIGHT / 2)) continue;
     const at = camera.project({ x, y }, ROBOT_HEIGHT / 2);
     const text = `-${Math.round(amount * 10) / 10}`;
-    const missile = weapon === "missile";
+    const heavy = weapon !== "gun";
     c.globalAlpha = 1 - age;
-    c.font = `700 ${missile ? 18 : 14}px ${FONT}`;
-    c.fillStyle = missile ? COLOURS.missileDamage : COLOURS.gunDamage;
+    c.font = `700 ${heavy ? 18 : 14}px ${FONT}`;
+    c.fillStyle = heavy ? COLOURS.heavyDamage : COLOURS.gunDamage;
     const [left, middle] = [at.x + 14, at.y - 4 - age * DAMAGE_RISE];
     c.strokeText(text, left, middle);
     c.fillText(text, left, middle);

@@ -5,8 +5,11 @@
 
 type Weapon = "gun" | "missile";
 
+/** What can do a robot damage: a weapon, or a robot charging into another. */
+type Harm = Weapon | "ramming";
+
 /** Why an action was refused. Empty text when it was accepted. */
-type Refusal = "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned" | "no-energy" | "shield-up" | "shield-waiting" | "firing";
+type Refusal = "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned" | "no-energy" | "shield-up" | "shield-waiting" | "charging" | "firing";
 
 /** What every action answers. */
 interface Reply {
@@ -15,9 +18,10 @@ interface Reply {
   /**
    * Why not, when `ok` is false: `"bad-value"` for a value that means nothing, `"in-setup"` for
    * an action or scan made outside the handlers, `"reloading"`, `"no-ammo"`, `"already-scanned"`,
-   * `"no-energy"` for too little energy to raise the shield, `"shield-up"` for a weapon asked for while
-   * the shield is up, `"shield-waiting"` when the shield was up too recently to be raised, or `"firing"`
-   * for the shield asked for in a tick that has already fired.
+   * `"no-energy"` for too little energy to charge or to raise the shield, `"shield-up"` for a weapon asked
+   * for while the shield is up, `"shield-waiting"` when the shield was up too recently to be raised,
+   * `"charging"` for the shield or another charge asked for during a charge, or `"firing"` for the shield
+   * asked for in a tick that has already fired.
    */
   readonly reason: Refusal;
   /** True if a number beyond a limit was cut down to the limit and accepted. */
@@ -85,9 +89,11 @@ interface RobotReadings {
   readonly health: number;
   readonly gun: WeaponReading;
   readonly missile: WeaponReading;
-  /** What a raised shield uses. It refills by itself while the shield is down. */
+  /** What a raised shield and a charge use. It refills by itself while the shield is down. */
   readonly energy: number;
   readonly shield: ShieldReading;
+  /** Ticks left of the charge under way; 0 when not charging. */
+  readonly chargeTicks: number;
 }
 
 /** This robot, as it stood at the end of the previous tick. */
@@ -162,6 +168,18 @@ interface RulesetNumbers {
   readonly shieldTurnRate: number;
   /** Ticks a shield stays down for, at least, once it is lowered or runs out of energy. */
   readonly shieldWait: number;
+  /** Energy a charge uses, all of it as it begins. */
+  readonly chargeCost: number;
+  /** Ticks a charge lasts, unless it runs into something sooner. */
+  readonly chargeTicks: number;
+  /** The most speed a charge reaches, in units per tick. */
+  readonly chargeSpeed: number;
+  /** Speed a charge gains each tick. */
+  readonly chargeAcceleration: number;
+  /** Damage ramming does to the robot rammed, for each unit per tick at which the two were closing. */
+  readonly rammingDamage: number;
+  /** Damage ramming does to the robot that charged, for each unit per tick at which the two were closing. */
+  readonly rammingDamageToSelf: number;
   /** Least distance between two robots' starting positions. */
   readonly startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -205,6 +223,9 @@ declare function raiseShield(heading: number): Reply;
 /** Lowers the shield. */
 declare function lowerShield(): Reply;
 
+/** Charges the way the body faces: a burst well above top speed that rams the first robot it runs into. It cannot be steered or stopped, and a wall ends it. It lowers the shield. */
+declare function charge(): Reply;
+
 /** Fires a weapon along the turret's heading, if it is loaded and the shield is down. */
 declare function fire(weapon: Weapon): Reply;
 
@@ -215,14 +236,14 @@ declare function scan(heading: number, width: number): ScanResult;
 
 /** Sets the tick handler: what the game runs once every tick. */
 declare function onTick(handler: () => void): void;
-/** Sets what runs when this robot was hit in the previous tick. `bearing` is where the shot came from. */
-declare function onHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
+/** Sets what runs when this robot was hit in the previous tick, by a shot, a blast or ramming, its own included. `bearing` is where it came from. */
+declare function onHit(handler: (hit: { readonly weapon: Harm; readonly damage: number; readonly bearing: number }) => void): void;
 /** Sets what runs when this robot's shield stopped a shot or a blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
 declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
 /** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
-/** Sets what runs when one of this robot's shots damaged a robot in the previous tick. */
-declare function onShotLanded(handler: (shot: { readonly weapon: Weapon; readonly target: string; readonly damage: number }) => void): void;
+/** Sets what runs when one of this robot's shots, or its ramming, damaged another robot in the previous tick. */
+declare function onShotLanded(handler: (shot: { readonly weapon: Harm; readonly target: string; readonly damage: number }) => void): void;
 /** Sets what runs when a robot was destroyed in the previous tick. */
 declare function onRobotDestroyed(handler: (gone: { readonly name: string }) => void): void;
 

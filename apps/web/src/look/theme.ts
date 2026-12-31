@@ -109,6 +109,8 @@ export const COLOURS = {
   turretLine: "#ffffff",
   selected: "#ffffff",
   thruster: "#73ccff",
+  /** The thin lines that slip past a charging robot. */
+  speedLine: "#ffffff",
   /** Shots, missiles and blasts run from white-hot to orange, whoever fired them. */
   hot: "#fff2cc",
   orange: "#ff8c26",
@@ -126,8 +128,9 @@ export const COLOURS = {
   /** The small map's floor, and what the camera shows of it. */
   map: "rgba(9, 15, 24, 0.85)",
   mapSeen: "#b9e6ff",
+  /** What a hit cost a robot, from a gun and from anything that hits harder. */
   gunDamage: "#ffffff",
-  missileDamage: "#ffc53d",
+  heavyDamage: "#ffc53d",
 };
 
 /** The colour of a bar of health, by the fraction of it left. */

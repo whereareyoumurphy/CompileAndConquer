@@ -15,6 +15,7 @@ const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
   health: 100,
   energy: 100,
   shield: null,
+  charging: false,
   destroyed: false,
   flash: 0,
   wear: "none",
@@ -115,6 +116,7 @@ const fight = (): Recording => ({
       energy: 100,
       shieldHeading: null,
       shieldWait: 0,
+      chargeTicks: 0,
     };
     return {
       tick,
@@ -265,6 +267,17 @@ describe("a battle set out to be drawn", () => {
       const covered = (way: number) => paint(...from(way, 30)) > bare.paint(...from(way, 30));
       for (const aside of [-80, 0, 80]) expect(covered(heading + aside), `${aside} from ${heading}`).toBe(true);
       for (const aside of [100, 180, 260]) expect(covered(heading + aside), `${aside} from ${heading}`).toBe(false);
+    }
+  });
+
+  it("throws a burst of flame out behind a robot that charges, along its heading and not its turret's", () => {
+    for (const heading of [0, 75, 180, 290]) {
+      const painted = (charging: boolean) =>
+        setOut(sceneOf({ robots: [robot({ heading, turretHeading: heading + 90, charging })] })).paint;
+      const added = (way: number, far: number) =>
+        painted(true)(...from(heading + way, far)) - painted(false)(...from(heading + way, far));
+      expect(added(180, 55), `behind, heading ${heading}`).toBeGreaterThan(0);
+      for (const way of [0, 90, 270]) expect(added(way, 55), `${way} from ${heading}`).toBe(0);
     }
   });
 

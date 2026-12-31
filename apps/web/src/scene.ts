@@ -2,6 +2,7 @@ import {
   angleBetween,
   distanceToObstacle,
   normaliseHeading,
+  type Harm,
   type Recording,
   type Wall,
   type Weapon,
@@ -30,6 +31,8 @@ export interface SceneRobot {
   energy: number;
   /** Null when it has none up and none still fading. */
   shield: SceneShield | null;
+  /** Whether it is in the middle of a charge. */
+  charging: boolean;
   /** A destroyed robot stays in the scene, where it fell. */
   destroyed: boolean;
   /** How strongly the robot shows it has just been hit: 1 at the moment, fading to 0. */
@@ -46,7 +49,8 @@ export interface SceneDamage {
   x: number;
   y: number;
   amount: number;
-  weapon: Weapon;
+  /** What did it. Where a gun and something else hurt it in the same tick, the something else. */
+  weapon: Harm;
   /** 0 as it appears, rising to 1 as it floats away and fades. */
   age: number;
 }
@@ -189,7 +193,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         age: (t - frame.tick) / DAMAGE_TICKS,
       };
       sum.amount += happening.damage;
-      if (happening.weapon === "missile") sum.weapon = "missile";
+      if (happening.weapon !== "gun") sum.weapon = happening.weapon;
       lost.set(happening.robot, sum);
     }
     damages.push(...lost.values());
@@ -220,6 +224,11 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     return null;
   };
 
+  /** Part way through a tick, one that begins in that tick is already under way. */
+  const isCharging = (robot: number) =>
+    from.robots[robot]!.chargeTicks > 0 ||
+    (part > 0 && to.happened.some((happening) => happening.type === "charge" && happening.robot === robot));
+
   const robots = header.robots.map(({ name }, i): SceneRobot => {
     const a = from.robots[i]!;
     const b = to.robots[i]!;
@@ -232,6 +241,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       health: a.health,
       energy: a.energy,
       shield: shieldOf(i),
+      charging: isCharging(i),
       destroyed: a.health === 0,
       flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
       wear: wearOf(a.health, ruleset.startHealth),

@@ -132,6 +132,7 @@ describe("the reference read from the real declarations", () => {
       "aimBy",
       "raiseShield",
       "lowerShield",
+      "charge",
       "fire",
       "scan",
       "onTick",
@@ -173,6 +174,7 @@ describe("the reference read from the real declarations", () => {
       "missile",
       "energy",
       "shield",
+      "chargeTicks",
     ]);
     expect(named("ShieldReading").members.map((member) => member.name)).toEqual(["up", "heading", "waitTicks"]);
     expect(named("RobotContact").members.map((member) => member.name)).toEqual(["name", "shieldUp"]);
@@ -194,7 +196,7 @@ describe("the reference read from the real declarations", () => {
 
   it("names every reason an action can be refused for in what it says of a reply", () => {
     const reasons = [...named("Refusal").signature.matchAll(/"([\w-]+)"/g)].map(([, reason]) => reason!);
-    expect(reasons).toEqual(expect.arrayContaining(["no-energy", "shield-up", "shield-waiting", "firing"]));
+    expect(reasons).toEqual(expect.arrayContaining(["no-energy", "shield-up", "shield-waiting", "charging", "firing"]));
     const { doc } = named("Reply").members.find((member) => member.name === "reason")!;
     for (const reason of reasons) expect(doc).toContain(`"${reason}"`);
   });

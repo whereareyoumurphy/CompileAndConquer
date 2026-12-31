@@ -1,8 +1,8 @@
 {
-  "One-on-one in Open field": "6a81b20a71b02cce81fe09f1f809941a2c7b5f888d972f639f913b228f210c89",
-  "Eight robots in Open field": "ebc2b0d6fb6075ea39dcf573712b44517e5f21a9c386aedd32071cb44e2d3688",
-  "One-on-one in Pillars": "e331d4c652840ddf59e1311c7389a459ce2cbb2fedeb60ba99adbe795887bbf6",
-  "Eight robots in Pillars": "b086faf12d95fb98571f38f611d2d8dd472664b03717b2ae42a0c9af5af1dbe8",
-  "One-on-one in Divide": "a27d1f115afa060860fdbe5e32a225298ce41384e37f82561681d53cc3b31cdf",
-  "Eight robots in Divide": "b61ad61fc9e90dd512978d5767a9da1115ca427a655e813a84508cc08d9b2ef3"
+  "One-on-one in Open field": "1b671c5577967c6fc8e01a3fdfdec21ed1278d76dffe5813b887a94f9650448f",
+  "Eight robots in Open field": "e413d7601e0b7cbb7ac3873239dd805d099bc1e04b4d69d6d8d9ff305d936f0f",
+  "One-on-one in Pillars": "ce3f6b59788fa387b1f15aa04dd3cb8675fd9a09f2258a8c94ee2705a1372f75",
+  "Eight robots in Pillars": "f5dbc84bddd7f51ea2b86e6f90859ab0aa47e5fe293ae203d861e524e2dcb7f1",
+  "One-on-one in Divide": "6b3976a21216a825e3d5c45bfa625562c0861ff329d1907767bf94191401c759",
+  "Eight robots in Divide": "0a9ed52fcd93aa5425cec5a5c39fbbcd805b112e9dd7b120432321418b9888de"
 }

@@ -125,7 +125,7 @@ export function ReferencePanel() {
                 "Moving and aiming",
                 "The radar",
                 "Weapons",
-                "Energy and the shield",
+                "Energy, shield and charge",
                 "Events",
                 "Replies and refusals",
                 "The budget, errors and the log",
@@ -171,11 +171,11 @@ export function ReferencePanel() {
             <pre className={styles.example}>{starterProgram}</pre>
             <p>
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
-              the tick before. Then shields go up or down, bodies, turrets and shields turn, robots move and slide round
-              each other, shots fired leave their turrets, shots in flight move and do their damage or are stopped by a
-              shield, energy refills or pays for a raised shield, and robots with no health left are destroyed. No robot
-              gains from its program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks
-              a second.
+              the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
+              move, slide round each other and ram, shots fired leave their turrets, shots in flight move and do their
+              damage or are stopped by a shield, energy refills or pays for a raised shield, and robots with no health
+              left are destroyed. No robot gains from its program running first. Played back at normal speed, a battle
+              shows {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -228,8 +228,9 @@ export function ReferencePanel() {
             <p>
               A robot that runs into a wall or the boundary stops dead. One that runs into another robot slides round
               it: it loses only the part of its movement that points into the other, and never moves the other. Two that
-              meet exactly head-on both stop until one of them turns. None of this does any damage. A robot can be
-              trapped in a corner, with another sitting in front of it.
+              meet exactly head-on both stop until one of them turns. None of this does any damage, unless a robot is
+              charging when it runs into another. A robot can be trapped in a corner, with another sitting in front of
+              it.
             </p>
             <p>
               <code>robot.speed</code> is how fast the robot is really moving in the direction it faces, so it drops
@@ -303,10 +304,10 @@ export function ReferencePanel() {
               others, then by health. Robots level on both share a place.
             </p>
 
-            <h2 id="reference-Energy and the shield">Energy and the shield</h2>
+            <h2 id="reference-Energy, shield and charge">Energy, shield and charge</h2>
             <p>
-              A robot starts with {rules.startEnergy} energy, the most it can hold. Only the shield uses it: moving,
-              aiming, scanning and firing never do. It refills by itself whenever the shield is down.
+              A robot starts with {rules.startEnergy} energy, the most it can hold. Only shields and charges use it:
+              moving, aiming, scanning and firing never do. It refills by itself whenever the shield is down.
             </p>
             <p>
               <code>raiseShield(heading)</code> raises a shield that covers exactly half the robot, centred on any
@@ -318,7 +319,7 @@ export function ReferencePanel() {
               <tbody>
                 <tr>
                   <th>Energy refills</th>
-                  <td>{rules.energyRefill} a tick, while the shield is down</td>
+                  <td>{rules.energyRefill} a tick, while the shield is down, during a charge too</td>
                 </tr>
                 <tr>
                   <th>A raised shield uses</th>
@@ -350,12 +351,56 @@ export function ReferencePanel() {
               A raised shield stops its own robot too: weapons neither fire nor reload until it is down. A robot can
               lower its shield and fire in the same tick.
             </p>
+            <p>
+              <code>charge()</code> is a short burst in a straight line, the way the body faces. It cannot be steered or
+              stopped: a speed or a turn asked for meanwhile waits until it ends, and the robot then brakes as usual.
+              The turret still aims and weapons still fire, but the shield is lowered and cannot be raised until the
+              charge is over.
+            </p>
+            <table className={styles.numbers}>
+              <tbody>
+                <tr>
+                  <th>A charge uses</th>
+                  <td>{rules.chargeCost} energy, all of it as it begins</td>
+                </tr>
+                <tr>
+                  <th>It lasts</th>
+                  <td>{rules.chargeTicks} ticks</td>
+                </tr>
+                <tr>
+                  <th>Speed</th>
+                  <td>
+                    gains {rules.chargeAcceleration} a tick, up to {rules.chargeSpeed}
+                  </td>
+                </tr>
+                <tr>
+                  <th>Ramming does</th>
+                  <td>
+                    {rules.rammingDamage} damage for each unit a tick the two were closing at, and{" "}
+                    {rules.rammingDamageToSelf} to the robot that charged, each rounded to whole points
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Running into another robot during a charge rams it. A glancing blow counts too, but does less. That ends
+              the charge, and the robot stops where they touch. Hitting a still robot at full speed does{" "}
+              {rules.chargeSpeed * rules.rammingDamage} damage and costs {rules.chargeSpeed * rules.rammingDamageToSelf}
+              . Two that charge into each other each do that first damage to the other, up to{" "}
+              {2 * rules.chargeSpeed * rules.rammingDamage}. A shield does not stop ramming. What the robot that charged
+              suffers counts as damage dealt by nobody.
+            </p>
+            <p>
+              A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another runs
+              into, without running into it itself, carries on. It is harmed only if the other was charging too.
+            </p>
 
             <h2 id="reference-Events">Events</h2>
             <p>
               An event tells of something that happened in the tick before: your robot was hit, its shield stopped a
-              hit, it ran into something, one of its shots landed, or a robot was destroyed. Event handlers run at the
-              start of your program's turn, in the order things happened, before the tick handler.
+              hit, it ran into something, one of its shots or its ramming landed, or a robot was destroyed. Event
+              handlers run at the start of your program's turn, in the order things happened, before the tick handler.
+              The one exception: all that ramming did to others in a tick is told of before what it cost anyone.
             </p>
             <p>
               Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round
@@ -409,7 +454,13 @@ export function ReferencePanel() {
                   <th>
                     <code>"no-energy"</code>
                   </th>
-                  <td>There is too little energy to raise the shield.</td>
+                  <td>There is too little energy to charge, or to raise the shield.</td>
+                </tr>
+                <tr>
+                  <th>
+                    <code>"charging"</code>
+                  </th>
+                  <td>The shield cannot be raised, nor another charge begun, during a charge.</td>
                 </tr>
                 <tr>
                   <th>

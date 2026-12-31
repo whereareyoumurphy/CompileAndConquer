@@ -37,6 +37,23 @@ describe("the fingerprinted battles", () => {
     expect(frames.some(({ robots }) => robots.some((robot) => robot.shieldWait > 0 && robot.energy > 20))).toBe(true);
   });
 
+  it("have, between them, ramming, a charge that runs its course and one that a wall or the boundary ends", () => {
+    const ends = recordings.flatMap(([, { frames }]) =>
+      frames.slice(1).flatMap(({ tick, robots, happened }) =>
+        robots.flatMap(({ chargeTicks, health }, robot) => {
+          const before = frames[tick - 1]!.robots[robot]!.chargeTicks;
+          if (before === 0 || chargeTicks > 0 || health === 0) return [];
+          if (before === 1) return ["its course"];
+          const rammed = happened.some(
+            (event) => event.type === "hit" && event.weapon === "ramming" && event.robot === robot,
+          );
+          return [rammed ? "ramming" : "a wall"];
+        }),
+      ),
+    );
+    expect([...new Set(ends)]).toEqual(expect.arrayContaining(["ramming", "its course", "a wall"]));
+  });
+
   it("are the only ones with a fingerprint kept", () => {
     expect(Object.keys(fingerprints).toSorted()).toEqual(fingerprintedBattles.map(({ name }) => name).toSorted());
   });
