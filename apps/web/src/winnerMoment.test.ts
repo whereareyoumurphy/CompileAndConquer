@@ -83,7 +83,8 @@ describe("the words of the winner moment", () => {
     expect(words).toEqual({
       ending: null,
       lead: "And the winner is…",
-      winners: [{ robot: 1, name: "Dodger", figures: "100.3 damage dealt, 34.5 health left" }],
+      winners: [{ robot: 1, name: "Dodger" }],
+      figures: "100.3 damage dealt, 34.5 health left",
     });
   });
 
@@ -121,13 +122,14 @@ describe("the words of the winner moment", () => {
       [0, "Hunter"],
       [2, "Spinner"],
     ]);
+    expect(words.figures).toBe("0 damage dealt, 1 health left each");
   });
 
   it("claim no winner when no robot is left standing", () => {
     const words = winnerWords(
       battle("last-robot-standing", { place: 1, damageDealt: 90, health: 0 }, { place: 1, damageDealt: 90, health: 0 }),
     );
-    expect(words).toEqual({ ending: null, lead: "No robot is left standing", winners: [] });
+    expect(words).toEqual({ ending: null, lead: "No robot is left standing", winners: [], figures: null });
   });
 });
 

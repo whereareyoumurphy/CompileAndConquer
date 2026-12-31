@@ -7,7 +7,7 @@ onTick(() => {});
 
 const result = (page: Page) => page.getByRole("region", { name: "Result" });
 const lead = (page: Page) => page.getByText("And the win is shared by…");
-const figures = (page: Page) => page.getByText("0 damage dealt, 1 health left");
+const figures = (page: Page) => page.getByText("0 damage dealt, 1 health left each");
 
 /** Runs a battle between two robots that do nothing, which the drain ends with the win shared, and puts its result away. */
 async function runDrained(page: Page) {
@@ -30,7 +30,7 @@ test("a battle played to its end shows who won, and then the result", async ({ p
   await runDrained(page);
   await playToTheEnd(page);
   await expect(page.getByText("The drain ends the battle: the best are level on")).toBeVisible();
-  await expect(figures(page)).toHaveCount(2);
+  await expect(figures(page)).toBeVisible();
   const moment = page.getByRole("status").filter({ has: lead(page) });
   await expect(moment).toContainText("Robot 1");
   await expect(moment).toContainText("Sitting Duck");
@@ -53,8 +53,8 @@ test("a click or a key skips the winner moment, and does nothing else", async ({
 
   await playToTheEnd(page);
   // On the name of the other robot.
-  await expect(figures(page)).toHaveCount(2);
-  await figures(page).last().click();
+  await expect(figures(page)).toBeVisible();
+  await page.getByRole("status").getByText("Sitting Duck").click();
   await atTheEnd();
 
   // The Play button was pressed last, and Space would press it again: from the end, that is to start over.

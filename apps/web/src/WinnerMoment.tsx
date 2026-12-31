@@ -11,7 +11,7 @@ interface Props {
 
 /** What is said over the arena when a battle has played to its end: how it ended, and who won. */
 export function WinnerMoment({ recording, said }: Props) {
-  const { ending, lead, winners } = useMemo(() => winnerWords(recording), [recording]);
+  const { ending, lead, winners, figures } = useMemo(() => winnerWords(recording), [recording]);
   return (
     // Always there, so that a screen reader tells of what comes into it.
     <div role="status" className={said === "nothing" ? undefined : styles.moment}>
@@ -21,17 +21,13 @@ export function WinnerMoment({ recording, said }: Props) {
           <p className={styles.lead}>{lead}</p>
           {/* Their room is kept from the start, so that nothing moves when they come. */}
           <ul className={winners.length > 1 ? styles.shared : styles.winners}>
-            {winners.map(({ robot, name, figures }) => (
+            {winners.map(({ robot, name }) => (
               <li key={robot} style={robotColour(robot)}>
-                {said === "names" && (
-                  <>
-                    <strong className={styles.name}>{name}</strong>
-                    <span className={styles.figures}>{figures}</span>
-                  </>
-                )}
+                {said === "names" && <strong className={styles.name}>{name}</strong>}
               </li>
             ))}
           </ul>
+          {figures && <p className={styles.figures}>{said === "names" && figures}</p>}
         </>
       )}
     </div>

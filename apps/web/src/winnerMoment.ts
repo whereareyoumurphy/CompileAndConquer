@@ -12,7 +12,9 @@ export interface WinnerWords {
   /** What leads up to the names. */
   lead: string;
   /** Everyone who won: several if they share it, and none if no robot was left standing. */
-  winners: { robot: number; name: string; figures: string }[];
+  winners: { robot: number; name: string }[];
+  /** The winner's damage dealt and health left. Robots that share a win are level on both, so this is said once for them all. */
+  figures: string | null;
 }
 
 /** How much of the words is said so far: nothing, what leads up to the names, or the names too. */
@@ -34,20 +36,17 @@ export function winnerWords(recording: Recording): WinnerWords {
   const first = firstPlaces(result);
   const shared = first.length > 1;
   if (result.ended === "last-robot-standing" && shared)
-    return { ending: null, lead: "No robot is left standing", winners: [] };
+    return { ending: null, lead: "No robot is left standing", winners: [], figures: null };
 
   const how = result.ended === "drain" ? "The drain ends the battle" : "Time is up";
   const on = shared ? "the best are level on damage dealt and health" : `the win is on ${wonOn(result)}`;
+  const winners = resultRows(recording).filter(({ robot }) => first.includes(robot));
+  const { damageDealt, health } = winners[0]!;
   return {
     ending: result.ended === "last-robot-standing" ? null : `${how}: ${on}`,
     lead: shared ? "And the win is shared by…" : "And the winner is…",
-    winners: resultRows(recording)
-      .filter(({ robot }) => first.includes(robot))
-      .map(({ robot, name, damageDealt, health }) => ({
-        robot,
-        name,
-        figures: `${damageDealt} damage dealt, ${health} health left`,
-      })),
+    winners: winners.map(({ robot, name }) => ({ robot, name })),
+    figures: `${damageDealt} damage dealt, ${health} health left${shared ? " each" : ""}`,
   };
 }
 

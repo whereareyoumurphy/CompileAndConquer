@@ -46,7 +46,7 @@
 .shared li {
   flex: 1;
   min-width: 0;
-  min-height: 98px;
+  min-height: 65px;
 }
 
 /* Side by side as far as there is room. */
@@ -56,7 +56,7 @@
 
 .shared li {
   flex-basis: 220px;
-  min-height: 66px;
+  min-height: 41px;
 }
 
 .name {
@@ -78,8 +78,7 @@
 }
 
 .figures {
-  display: block;
-  padding: 6px 16px 0;
+  min-height: 21px;
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
@@ -88,8 +87,8 @@
 /* A small arena, as on a narrow screen: all of it must still fit, even with eight robots sharing the win. */
 @container (max-height: 400px) or (max-width: 460px) {
   .moment {
-    padding: 16px 0 6px;
-    gap: 2px;
+    padding: 6px 0 4px;
+    gap: 1px;
   }
 
   .ending {
@@ -102,11 +101,12 @@
 
   .winners li,
   .shared li {
-    min-height: 50px;
+    min-height: 30px;
   }
 
   .shared li {
     flex-basis: 110px;
+    min-height: 20px;
   }
 
   .name {
@@ -115,11 +115,12 @@
   }
 
   .shared .name {
+    padding: 1px 4px;
     font-size: 15px;
   }
 
   .figures {
-    padding: 2px 4px 0;
+    min-height: 17px;
     font-size: 12px;
   }
 }
