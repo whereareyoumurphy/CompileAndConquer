@@ -287,7 +287,7 @@ test("all text can be read against its background", async ({ page }) => {
   expect(await faintText(page), "a question").toEqual([]);
   // Eight robots, so that there is lettering on every colour a robot can have.
   await page.getByRole("button", { name: "Change" }).click();
-  for (const sample of ["Hunter", "Dodger", "Wall-hugger", "Hunter", "Dodger"])
+  for (const sample of ["Hunter", "Scavenger", "Guard", "Bull", "Dodger"])
     await page.getByRole("button", { name: `One more ${sample}` }).click();
 
   await runToResult(page);

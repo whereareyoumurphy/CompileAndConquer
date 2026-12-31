@@ -138,7 +138,7 @@ GitHub runs these each night on `main`. The journeys and battles in other browse
 |---|---|
 | Journeys in Firefox, and in WebKit | `pnpm test:journeys --browser firefox`, or `webkit` |
 | Same battle in Firefox, and in WebKit | `pnpm test:browser src/determinism.browser.test.ts`, with `TEST_BROWSER` set to `firefox` or `webkit` |
-| Sample robots on fresh seeds | `pnpm --filter @compile-and-conquer/web test src/sampleRobots.test.ts`, with `FIRST_SEED` set to the first seed |
+| Sample robots on fresh seeds | `pnpm --filter @compile-and-conquer/web test src/sampleRobots`, with `FIRST_SEED` set to the first seed |
 | Dependencies | `pnpm check:dependencies` |
 
 The first two need Playwright's own browsers: `pnpm --filter @compile-and-conquer/web exec playwright install firefox webkit`. To set a variable, put `FIRST_SEED=2000` before the command in a Unix shell, or run `$env:FIRST_SEED = "2000"` first in PowerShell, and `Remove-Item Env:FIRST_SEED` when you are done.
@@ -149,7 +149,7 @@ They are defined in [.github/workflows/nightly.yml](.github/workflows/nightly.ym
 
 ### When the sample robots fail on fresh seeds
 
-The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 15 with the robots as they are now. Spinner beats Sitting Duck in about 65% of battles, and will win no more than half of 50 about one night in 50. Hunter fails to finish off a Sitting Duck in about 1 battle in 500 in Pillars, and the check allows none in 20. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
+The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 75 with the robots as they are now. Spinner and Scavenger each beat the robot below them in about 68% of battles, and will win no more than half of 50 about one night in 150. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
 
 ## Using the game
 
@@ -157,7 +157,7 @@ The Playground has two screens, one for code and one for the battle.
 
 **The code screen** is where the game opens:
 
-- **Left:** your robots, and under them the five sample robots. A new player is given a robot to begin with. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it. In a window under 1200 pixels wide the list waits behind the **Robots** button over the editor.
+- **Left:** your robots, and under them the eight sample robots. A new player is given a robot to begin with. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it. In a window under 1200 pixels wide the list waits behind the **Robots** button over the editor.
 - **Middle:** the code editor. Programs are written in TypeScript; plain JavaScript is accepted. Every change is saved as you type. Problems are listed under the editor, and a syntax error keeps the program out of a battle; so do `namespace`, `import x = ...`, `export = ...`, `async` functions and `await`, since nothing in the robot API needs waiting for; and so do more than 100 brackets inside each other, or more than about 15 default values of arrow functions. Tab indents; to leave the editor by keyboard, press Ctrl+M first (Ctrl+Shift+M on a Mac), and again to go back to indenting.
 - **Right:** the setup of the next battle (arena, robots, time limit), with **Run**. Under it are two tabs: the last battle's log, and the **Reference**, a guide to how a program works and the rules a battle is fought under, then every handler, action, reading and helper a program can use. Its search box filters the API. Opening it folds the setup down to one line; **Change** brings the setup back.
 - **Top:** **Load recording** plays a recording from a file, and **Back to the battle** returns to the last battle.

@@ -48,7 +48,7 @@ jobs:
             command: pnpm test:browser src/determinism.browser.test.ts
             browser: webkit
           - name: Sample robots on fresh seeds
-            command: pnpm --filter @compile-and-conquer/web test src/sampleRobots.test.ts
+            command: pnpm --filter @compile-and-conquer/web test src/sampleRobots
           - name: Dependencies
             command: pnpm check:dependencies
     env:
