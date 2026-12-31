@@ -41,3 +41,29 @@ test("write a program, run a battle, see the result, and follow a log entry back
   await backToTheBattle(page).click();
   await expect(clock(page)).toHaveText(/^tick 25 \//);
 });
+
+test("read a sample robot's program, then watch all eight sample robots fight", async ({ page }) => {
+  await openGame(page);
+  const list = page.getByRole("list", { name: "Sample robots" });
+  await expect(list.getByRole("listitem")).toHaveText([
+    "Sitting Ducklevel 1",
+    "Spinnerlevel 2",
+    "Wall-huggerlevel 3",
+    "Dodgerlevel 4",
+    "Bulllevel 5",
+    "Guardlevel 6",
+    "Scavengerlevel 7",
+    "Hunterlevel 8",
+  ]);
+  await list.getByRole("button", { name: /^Bull/ }).click();
+  await expect(editor(page).getByText("// Bull closes in, lines up and charges")).toBeVisible();
+
+  // With a sample's program on show no robot of the player's enters, so all eight have a place.
+  const added = ["Wall-hugger", "Dodger", "Bull", "Guard", "Scavenger", "Hunter"];
+  for (const name of added) await page.getByRole("button", { name: `One more ${name}` }).click();
+  await expect(page.getByRole("heading", { name: "Robots · 8 of 8" })).toBeVisible();
+
+  const result = await runToResult(page);
+  for (const name of ["Sitting Duck", "Spinner", ...added])
+    await expect(result.getByRole("cell", { name, exact: true })).toBeVisible();
+});

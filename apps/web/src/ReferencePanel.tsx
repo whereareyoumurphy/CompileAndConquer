@@ -183,7 +183,7 @@ export function ReferencePanel() {
               {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
-              The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
+              The eight sample robots are ordinary programs written against this same API. Pick one in the robot list to
               read it, or copy it as a robot of your own.
             </p>
 

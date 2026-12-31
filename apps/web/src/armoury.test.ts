@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ArmouryRefusal, createArmoury } from "./armoury.ts";
 import { createMemoryStorage } from "./robotStorage.ts";
+import { sampleRobots } from "./sampleRobots.ts";
 import { starterProgram } from "./starterProgram.ts";
 
 const realCrypto = globalThis.crypto;
@@ -358,7 +359,7 @@ describe("a new player's first robot", () => {
 });
 
 describe("the sample robots' names", () => {
-  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+  const samples = sampleRobots.map((sample) => sample.name);
 
   it("are reserved: a player cannot make a robot with one, whatever the capitals", async () => {
     const { create, robots } = armoury(samples);
@@ -370,6 +371,12 @@ describe("the sample robots' names", () => {
     );
     expect(await robots()).toEqual([]);
     expect((await create("Hunter 2")).name).toBe("Hunter 2");
+  });
+
+  it.each(["Bull", "Guard", "Scavenger"])("include %s", async (name) => {
+    await expect(armoury(samples).create(name)).rejects.toThrow(
+      new ArmouryRefusal(`"${name}" is a sample robot's name. Choose another.`),
+    );
   });
 
   it("cannot be taken by renaming a robot either", async () => {
@@ -394,7 +401,7 @@ describe("the sample robots' names", () => {
 });
 
 describe("a robot that was given a sample robot's name before the names were reserved", () => {
-  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+  const samples = sampleRobots.map((sample) => sample.name);
 
   it("is given the next name free when the robots are read, and keeps it: everything else about it is as it was", async () => {
     const storage = createMemoryStorage();
@@ -414,7 +421,7 @@ describe("a robot that was given a sample robot's name before the names were res
 });
 
 describe("a copy of a sample robot", () => {
-  const samples = ["Sitting Duck", "Spinner", "Wall-hugger", "Dodger", "Hunter"];
+  const samples = sampleRobots.map((sample) => sample.name);
   const hunter = { name: "Hunter", program: "// locks on, chases\nonTick(() => {});\n" };
 
   it("is a new robot of the player's, named after the sample, whose first version is the sample's program", async () => {

@@ -79,7 +79,7 @@ it("the app mounts: a player of version one starts as a new player, with their r
       );
       expect(run, "the Run button").toBeDefined();
       expect(named("section", "Robots"), "the robot list").not.toBeNull();
-      expect(named("ul", "Sample robots")?.querySelectorAll("li"), "the sample robots").toHaveLength(5);
+      expect(named("ul", "Sample robots")?.querySelectorAll("li"), "the sample robots").toHaveLength(8);
       // A new player is given a robot to begin with, and it opens in the editor.
       expect(named("ul", "Your robots")?.querySelectorAll("li"), "the player's robots").toHaveLength(1);
       expect(named("ul", "Your robots")?.textContent, "the player's robots").toContain("Robot 1");
