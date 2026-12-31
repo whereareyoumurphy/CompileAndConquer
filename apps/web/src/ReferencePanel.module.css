@@ -75,14 +75,14 @@
   margin-top: 10px;
 }
 
-.contents a,
-.sample {
+.contents a {
   color: var(--highlight);
   text-decoration: none;
 }
 
 /* Among other words, so it cannot be told as a link by its colour alone. */
 .sample {
+  color: var(--highlight);
   text-decoration: underline;
 }
 

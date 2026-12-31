@@ -1,7 +1,7 @@
 import { defaultRuleset, type Ruleset } from "@compile-and-conquer/engine";
 import { useMemo, useState } from "react";
 import { apiReference, type ApiEntry, type ApiSection } from "./apiReference.ts";
-import { findInGuide, guide, OpenSample } from "./referenceGuide.tsx";
+import { findInGuide, guide, hasWords, OpenSample } from "./referenceGuide.tsx";
 import styles from "./ReferencePanel.module.css";
 import robotApi from "./robotApi.d.ts?raw";
 
@@ -41,10 +41,8 @@ function Said({ text }: { text: string }) {
 
 /** Whether an entry has all the words being looked for, in its name, how it is called, what is said of it or its parts. */
 function has(entry: ApiEntry, words: readonly string[]): boolean {
-  const all = [entry.signature, entry.doc, ...entry.members.flatMap((member) => [member.signature, member.doc])]
-    .join(" ")
-    .toLowerCase();
-  return words.every((word) => all.includes(word));
+  const said = [entry.signature, entry.doc, ...entry.members.flatMap((member) => [member.signature, member.doc])];
+  return hasWords(said.join(" "), words);
 }
 
 function Entry({ entry, rules }: { entry: ApiEntry; rules: Ruleset }) {

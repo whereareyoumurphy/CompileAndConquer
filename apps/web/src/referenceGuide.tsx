@@ -43,6 +43,12 @@ function textOf(node: ReactNode): string {
   return isValidElement<{ children?: ReactNode }>(node) ? textOf(node.props.children) : "";
 }
 
+/** Whether a text has all these words, which are in lower case. */
+export function hasWords(text: string, words: readonly string[]): boolean {
+  const all = text.toLowerCase();
+  return words.every((word) => all.includes(word));
+}
+
 /**
  * The parts of the guide that have all these words, in lower case: whole paragraphs, tables and lists, each under
  * its section's title, which counts as part of every one of them.
@@ -51,10 +57,7 @@ export function findInGuide(sections: readonly GuideSection[], words: readonly s
   return sections
     .map(({ title, blocks }) => ({
       title,
-      blocks: blocks.filter((block) => {
-        const all = `${title} ${textOf(block)}`.toLowerCase();
-        return words.every((word) => all.includes(word));
-      }),
+      blocks: blocks.filter((block) => hasWords(`${title} ${textOf(block)}`, words)),
     }))
     .filter(({ blocks }) => blocks.length > 0);
 }
@@ -232,7 +235,7 @@ export const guide = (rules: Ruleset): GuideSection[] => [
         units, and not whose they are or whether they are live. It reports a replenishment at any distance the radar
         reaches, and which kind it is. It also reports the distance to the nearest wall or boundary along its centre
         line. It does not tell a robot's heading, speed, health, energy or ammo, nor which way its shield points, and it
-        cannot see gun shots.
+        does not show gun shots, or the missiles your own robot fired.
       </p>
       <p>
         What it reports is exact at point-blank and less so with distance. At full range, distance may be out by up to{" "}
@@ -339,8 +342,8 @@ export const guide = (rules: Ruleset): GuideSection[] => [
         </tbody>
       </table>
       <p>
-        A robot sets off its own mines and is hurt by them, so be {rules.robotRadius + rules.mineTrigger} units clear of
-        one, measured from your robot's centre, by the time it goes live.
+        A robot sets off its own mines and is hurt by them, so be more than {rules.robotRadius + rules.mineTrigger}{" "}
+        units from one, measured from your robot's centre, by the time it goes live.
       </p>
       <p>
         The blast reaches through walls, and no shield stops it. A missile's blast that reaches a live mine sets it off
@@ -476,8 +479,8 @@ export const guide = (rules: Ruleset): GuideSection[] => [
         charge, and the robot stops where they touch. Hitting a still robot at full speed does{" "}
         {rules.chargeSpeed * rules.rammingDamage} damage and costs {rules.chargeSpeed * rules.rammingDamageToSelf}. Two
         that charge into each other each do that first damage to the other, up to{" "}
-        {2 * rules.chargeSpeed * rules.rammingDamage}. A shield does not stop ramming. What the robot that charged
-        suffers counts as damage dealt by nobody.
+        {2 * rules.chargeSpeed * rules.rammingDamage}. A shield does not stop ramming. What it costs a robot to ram one
+        that is not charging counts as damage dealt by nobody.
       </p>
       <p>
         A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another runs into,

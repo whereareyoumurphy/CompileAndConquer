@@ -84,7 +84,7 @@ interface ScanResult extends Reply {
   readonly wallDistance: number;
   /** The robots in the arc, nearest first. */
   readonly robots: readonly RobotContact[];
-  /** The missiles in the arc, nearest first. */
+  /** The missiles in the arc, nearest first, but none of this robot's own. */
   readonly missiles: readonly Contact[];
   /** The mines in the arc within `rules.mineRadarRange`, nearest first, this robot's own included. Not whose they are, nor whether they are live. */
   readonly mines: readonly Contact[];

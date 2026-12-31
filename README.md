@@ -2,11 +2,11 @@
 
 A game where you program robots that fight each other in bounded arenas. You write the program; the robot does the rest.
 
-This is version two: a single-player game that runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 3D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
+This is the second version of the game, for a single player, which runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 3D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
 
 A robot drives, aims its turret, and finds what is around it with a radar that has to turn. It fights with a gun, missiles and mines, and has energy to spend on a half-circle shield or on a charge that rams. Replenishments appear in the arena for whoever gets there first, and a drain ends a battle that nobody is fighting. Eight sample robots, each harder to beat than the last, show how all of it is used. The game's own reference explains every rule.
 
-Robots and recordings from version one cannot be used in version two.
+Robots and recordings made with the game's first version cannot be used in this one.
 
 The words used here (robot, program, battle, arena, Playground and so on) are defined in [GLOSSARY.md](GLOSSARY.md).
 
