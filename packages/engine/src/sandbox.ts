@@ -163,10 +163,12 @@ function describeThrown(ctx: QuickJSContext, error: QuickJSHandle): Thrown {
 
 type Reading = { as: "global" | "module" } | { problem: Thrown };
 
+/** A module there is none of: a program made to import it is read, and then goes no further. */
+const NOWHERE = "//nowhere";
+
 /** Reads a program without running any of it: whether it is run as a script or a module, or why it cannot be read. */
 function readProgram(context: QuickJSContext, source: string): Reading {
-  const compile = (type: "global" | "module") => context.evalCode(source, "program.js", { compileOnly: true, type });
-  const compiled = compile("global");
+  const compiled = context.evalCode(source, "program.js", { compileOnly: true, type: "global" });
   if (!compiled.error) {
     compiled.value.dispose();
     return { as: "global" };
@@ -174,15 +176,19 @@ function readProgram(context: QuickJSContext, source: string): Reading {
   const problem = compiled.error.consume((error) => describeThrown(context, error));
   // A program that exports something is run as a module, and so is read as one.
   if (!MAY_BE_MODULE.test(source)) return { problem };
-  const asModule = compile("module");
-  if (!asModule.error) {
-    asModule.value.dispose();
-    return { as: "module" };
+  // This build of QuickJS cannot be asked only to compile a module: it then answers with whatever was left in
+  // its memory, and may break on it. Importing what is not there stops the module just before it would run. It
+  // is asked for first, on the same line, to find a mistake where it is; then last, to find an import of the program's own.
+  for (const text of [`import "${NOWHERE}"; ${source}`, `${source}\n;import "${NOWHERE}";`]) {
+    const read = context.evalCode(text, "program.js", { type: "module" });
+    if (!read.error) {
+      read.value.dispose();
+      continue;
+    }
+    const stopped = read.error.consume((error) => describeThrown(context, error));
+    if (!stopped.message.includes(`'${NOWHERE}'`)) return { problem: stopped };
   }
-  // QuickJS also reports a failure, without an error, for a default export of a function it can read.
-  return asModule.error.consume((error) =>
-    context.typeof(error) === "undefined" ? { as: "module" } : { problem: describeThrown(context, error) },
-  );
+  return { as: "module" };
 }
 
 const MAY_BE_MODULE = /\b(import|export)\b/;
