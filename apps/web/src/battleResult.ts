@@ -79,11 +79,15 @@ export function resultRows(recording: Recording): ResultRow[] {
   });
 }
 
+/** The robots in first place: more than one if they could not be separated. */
+export const firstPlaces = ({ ranking }: Recording["result"]) =>
+  ranking.filter(({ place }) => place === 1).map(({ robot }) => robot);
+
 /**
  * What a battle that left several robots standing was won on: damage dealt, or health when the best of the
  * others still standing had dealt as much.
  */
-function wonOn({ ranking, statistics }: Recording["result"]): string {
+export function wonOn({ ranking, statistics }: Recording["result"]): string {
   const [winner, second] = ranking.map(({ robot }) => statistics[robot]!);
   const level = second !== undefined && second.health > 0 && second.damageDealt === winner!.damageDealt;
   return level ? "health" : "damage dealt";
@@ -91,15 +95,15 @@ function wonOn({ ranking, statistics }: Recording["result"]): string {
 
 /** Who won a battle that time or the drain ended, and on what, or who share first place. */
 export function survivorsOutcome({ header, result }: Recording): string {
-  const first = result.ranking.filter(({ place }) => place === 1).map(({ robot }) => header.robots[robot]!.name);
+  const first = firstPlaces(result).map((robot) => header.robots[robot]!.name);
   if (first.length === 1) return `${first[0]} wins on ${wonOn(result)}`;
   return `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
 }
 
 /** How and when a battle ended, in a line. */
 export function resultHeadline(recording: Recording): string {
-  const { ended, ticks, ranking } = recording.result;
-  const first = ranking.filter(({ place }) => place === 1).map(({ robot }) => recording.header.robots[robot]!.name);
+  const { ended, ticks } = recording.result;
+  const first = firstPlaces(recording.result).map((robot) => recording.header.robots[robot]!.name);
   const after = `after ${battleTime(ticks)}`;
   if (ended === "last-robot-standing")
     return first.length === 1

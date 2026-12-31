@@ -10,7 +10,7 @@ export interface Focus {
 
 /** How much floor is in view round a robot that is followed. */
 export const ROBOT_SIZE = 430;
-/** The least floor in view round a fight, and how much there is beyond the two robots in it. */
+/** The least floor in view round a fight, and how much there is beyond the robots furthest apart. */
 const FIGHT_SIZE = 340;
 const FIGHT_ROOM = 160;
 /** How many ticks after the latest hit a wreck is still looked at: a little over a second. */
@@ -54,11 +54,16 @@ const robotPath = ({ frames }: Recording, robot: number) =>
     ROBOT_TICKS,
   );
 
-/** The floor to look at to hold two robots, with some room round them. */
-export function between(a: Place, b: Place): Focus {
-  const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.max(FIGHT_SIZE, apart + FIGHT_ROOM) };
+/** The floor to look at to hold some robots, with some room round them, and never less of it than `least`. */
+export function around(places: readonly Place[], least: number): Focus {
+  const [xs, ys] = [places.map(({ x }) => x), places.map(({ y }) => y)];
+  const [left, right, bottom, top] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const apart = Math.max(right - left, top - bottom);
+  return { x: (left + right) / 2, y: (bottom + top) / 2, size: Math.max(least, apart + FIGHT_ROOM) };
 }
+
+/** The floor to look at to hold the two robots of a fight. */
+export const between = (a: Place, b: Place) => around([a, b], FIGHT_SIZE);
 
 /** The action: the two robots of the latest hit. When only one of them is left, the nearest robot still fighting soon takes the other's place. */
 function actionPath({ header: { arena }, frames }: Recording): Focus[] {

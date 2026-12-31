@@ -113,9 +113,9 @@ function scatter(...of: number[]) {
 const thrown = (age: number) => 1 - (1 - age) ** 2;
 
 /**
- * The smoke, sparks and flashes in the air at a moment of a recording, which must be within it. `time` is in ticks.
- * What happens in the very last tick leaves nothing: with no time after it, a flash would never fade, and would
- * hide the wreck it was over for as long as the last picture is shown.
+ * The smoke, sparks and flashes in the air at a moment of a recording, or past its end. `time` is in ticks, and not
+ * before the start. What happens in the very last tick leaves nothing while that tick is held: a flash would never
+ * fade, and would hide the wreck it was over. It is seen only past the end, as time goes on.
  */
 export function effectsAt({ header, frames }: Recording, time: number): Effects {
   const { arena, ruleset } = header;
@@ -127,9 +127,18 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
   const last = frames.length - 1;
   const lately = (ticks: number, see: (frame: Frame, since: number) => void) => {
     const tick = Math.floor(time);
-    for (let i = Math.max(0, tick - ticks + 1); i <= tick && i < last; i++) {
+    for (let i = Math.max(0, tick - ticks + 1); i <= tick && (i < last || (i === last && time > last)); i++) {
       const since = time - i;
       if (since < ticks) see(frames[i]!, since);
+    }
+  };
+  /** The same for what a robot gives off by itself, which goes on past the end, from where the last tick left it. */
+  const robotsLately = (ticks: number, see: (robots: Frame["robots"], tick: number, since: number) => void) => {
+    const now = Math.floor(time);
+    for (let tick = Math.max(0, now - ticks + 1); tick <= now; tick++) {
+      if (time === last && tick === last) continue;
+      const since = time - tick;
+      if (since < ticks) see(frames[Math.min(last, tick)]!.robots, tick, since);
     }
   };
   /** Sparks thrown from a place along a heading, up to `spread` degrees either side of it. */
@@ -167,14 +176,14 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
       smoke.push({ source: "missile", x: x + aside(0), y: y + aside(1), age: since / SMOKE_TICKS.missile });
     }
   });
-  lately(Math.max(SMOKE_TICKS.scorched, SMOKE_TICKS.burning), (frame, since) => {
-    frame.robots.forEach(({ x, y, health }, robot) => {
+  robotsLately(Math.max(SMOKE_TICKS.scorched, SMOKE_TICKS.burning), (robots, tick, since) => {
+    robots.forEach(({ x, y, health }, robot) => {
       const wear = wearOf(health, ruleset.startHealth);
       if (health === 0 || wear === "none") return;
       const source = wear === "torn" ? "burning" : "scorched";
       // Robots hurt alike do not all puff at once.
-      if ((frame.tick + robot) % PUFF_EVERY[source] !== 0 || since >= SMOKE_TICKS[source]) return;
-      const aside = (part: number) => (2 * scatter(robot, frame.tick, part) - 1) * ROBOT_SCATTER;
+      if ((tick + robot) % PUFF_EVERY[source] !== 0 || since >= SMOKE_TICKS[source]) return;
+      const aside = (part: number) => (2 * scatter(robot, tick, part) - 1) * ROBOT_SCATTER;
       smoke.push({ source, x: x + aside(0), y: y + aside(1), age: since / SMOKE_TICKS[source] });
     });
   });
@@ -212,10 +221,12 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
       const end = shotEnd(arena, shot, frame);
       if (!end.recorded) shotStrikes(end, shot.heading + 180, since, [frame.tick, shot.id]);
     }
-    frame.robots.forEach(({ x, y, health }, robot) => {
+  });
+  robotsLately(SPARK_TICKS, (robots, tick, since) => {
+    robots.forEach(({ x, y, health }, robot) => {
       if (health === 0 || wearOf(health, ruleset.startHealth) !== "torn") return;
-      if ((frame.tick + 4 * robot) % SPARKS_EVERY !== 0 || scatter(frame.tick, robot) > SPARKS_CHANCE) return;
-      spray({ x, y }, { heading: 0, spread: 180, reach: 30, count: 5 }, age, [frame.tick, robot]);
+      if ((tick + 4 * robot) % SPARKS_EVERY !== 0 || scatter(tick, robot) > SPARKS_CHANCE) return;
+      spray({ x, y }, { heading: 0, spread: 180, reach: 30, count: 5 }, since / SPARK_TICKS, [tick, robot]);
     });
   });
 

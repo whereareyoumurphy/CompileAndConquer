@@ -13,12 +13,18 @@ import { chargeText, readingsAt, shieldText, type WeaponReadings } from "./readi
 import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
 import type { ViewChoices } from "./ViewBar.tsx";
+import { WinnerMoment } from "./WinnerMoment.tsx";
+import { saidBy, type Said } from "./winnerMoment.ts";
 
 function clockText(time: number, lastTick: number): string {
   const seconds = Math.floor(time / TICKS_PER_SECOND);
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
 }
+
+/** Whether a key is pressed for itself: not to change another, and not for one of the browser's own shortcuts. */
+const isPlainKey = ({ key, ctrlKey, altKey, metaKey }: KeyboardEvent) =>
+  !ctrlKey && !altKey && !metaKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|F\d+)$/.test(key);
 
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
   ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
@@ -199,7 +205,8 @@ interface Props {
 /**
  * Plays a recording back. The arena has the most room, with the playback controls under it. Beside it are all
  * the robots, over the commentary and the chosen robot's log, and along the bottom that robot's readings.
- * When playback ends, or when asked, the result opens as a card over the arena.
+ * When playback ends, the winner is shown for a while, and then the result opens as a card over the arena.
+ * When asked for, the result opens at once.
  */
 export function BattlePlayer({
   recording,
@@ -222,9 +229,13 @@ export function BattlePlayer({
   // Held within this recording, whatever was showing of the one before it.
   const tick = Math.max(0, Math.min(lastTick, time));
   const [speed, setSpeed] = useState(1);
-  // The result is shown once playback has run to the end, or when asked for, until it is closed or the end is no longer what is showing.
+  /** How much the winner moment has said, if it is on. */
+  const [said, setSaid] = useState<Said>("nothing");
+  // The result is shown once the winner moment is over, or when asked for, until it is closed or the end is no longer what is showing.
   const [resultShown, setResultShown] = useState(false);
   const [tab, setTab] = useState<"commentary" | "log">("commentary");
+  const theatreRef = useRef<HTMLDivElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<BattleView | null>(null);
   // Without 3D there is no picture, but the battle can still be followed by everything round it.
@@ -273,15 +284,18 @@ export function BattlePlayer({
     // Put away before the new recording is painted, not a frame later when the loop first runs.
     // oxlint-disable-next-line react/set-state-in-effect
     setResultShown(false);
+    setSaid("nothing");
     let previous = performance.now();
     let request = requestAnimationFrame(function loop(now) {
       // A tab left in the background must not leap ahead when it comes back. And the first
       // frame's time can be a moment before the clock read above: time never runs backwards.
-      const ended = playback.advance(Math.max(0, Math.min(100, now - previous)));
+      const over = playback.advance(Math.max(0, Math.min(100, now - previous)));
       previous = now;
-      if (ended) setResultShown(true);
-      else if (playback.time < lastTick) setResultShown(false);
-      viewRef.current?.draw(recording, playback.time, showing.current);
+      const { pastEnd } = playback;
+      if (over) setResultShown(true);
+      else if (playback.time < lastTick || pastEnd !== null) setResultShown(false);
+      setSaid(saidBy(pastEnd));
+      viewRef.current?.draw(recording, playback.time + (pastEnd ?? 0), showing.current);
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
       setPlaying(playback.playing);
@@ -293,13 +307,54 @@ export function BattlePlayer({
     // oxlint-disable-next-line react/exhaustive-deps
   }, [recording, playback, lastTick]);
 
+  // Any click, tap or key skips the winner moment, before anything else on the page hears of it.
+  useEffect(() => {
+    const skip = () => {
+      playback.skipPastEnd();
+      setSaid("nothing");
+      setResultShown(true);
+    };
+    const onClick = (event: MouseEvent) => {
+      if (playback.pastEnd === null) return;
+      skip();
+      // On the arena it does nothing more, nor on Play, which was Pause until a moment ago. On any other button it is that button's click as well.
+      const on = event.target as Node;
+      if (theatreRef.current!.contains(on) || playRef.current!.contains(on)) event.stopPropagation();
+    };
+    /** The key that skipped it, until it is let go: a button can be pressed by the letting go of Space. */
+    let skippedWith: string | null = null;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.repeat) {
+        skippedWith = null;
+        if (playback.pastEnd === null || !isPlainKey(event)) return;
+        skip();
+        skippedWith = event.code;
+      } else if (event.code !== skippedWith) return;
+      // Held down, it goes on doing nothing else.
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === skippedWith) event.preventDefault();
+      skippedWith = null;
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [playback]);
+
   const { startHealth, startEnergy } = recording.header.ruleset;
 
   return (
     <>
       <div className={styles.field}>
         <div className={styles.stage}>
-          <div className={styles.theatre}>
+          <div ref={theatreRef} className={styles.theatre}>
             {/* A click on a robot chooses it. For the keyboard, the list of robots beside the arena does the same. */}
             {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
             <div
@@ -318,6 +373,7 @@ export function BattlePlayer({
                 </p>
               )}
             </div>
+            <WinnerMoment recording={recording} said={said} />
             {resultShown && (
               <section className={styles.result} aria-label="Result">
                 <div className={styles.resultHead}>
@@ -354,6 +410,7 @@ export function BattlePlayer({
           <div className={styles.controls}>
             <div className={styles.transport}>
               <button
+                ref={playRef}
                 type="button"
                 className={styles.play}
                 aria-label={playing ? "Pause" : "Play"}

@@ -514,7 +514,8 @@ describe("the shots in a scene", () => {
   it("are the last frame's at the end of the recording", () => {
     const cut: Recording = { ...fight, frames: fight.frames.slice(0, 3) };
     expect(sceneAt(cut, 2).projectiles).toHaveLength(2);
-    expect(sceneAt(cut, 99).projectiles).toEqual(sceneAt(cut, 2).projectiles);
+    // Past it the battle is over, and none is left hanging in the air.
+    expect(sceneAt(cut, 2.1).projectiles).toEqual([]);
   });
 });
 
@@ -763,6 +764,13 @@ describe("the smoke in a scene", () => {
     expect(billows(80)).toEqual([]);
   });
 
+  it("goes on past the end from a robot still standing, with sparks as well below 30% health", () => {
+    const standing: Recording = { ...wearingDown, frames: wearingDown.frames.slice(0, 151) };
+    const later = Array.from({ length: 80 }, (_, i) => sceneAt(standing, 190 + i));
+    for (const { smoke: puffs } of later) expect(puffs.some(({ source }) => source === "burning")).toBe(true);
+    expect(later.some(({ sparks }) => sparks.length > 0)).toBe(true);
+  });
+
   it("clears once a robot has been destroyed", () => {
     expect(sceneAt(wearingDown, 210).smoke.length).toBeGreaterThan(0);
     expect(sceneAt(wearingDown, 290).smoke).toEqual([]);
@@ -819,6 +827,28 @@ describe("the impacts and sparks in a scene", () => {
       expect(impacts).toEqual([]);
       expect(sparks.filter((spark) => spark.age === 0)).toEqual([]);
     }
+  });
+
+  it("play out past the end when a robot is destroyed in the last tick, and are then gone", () => {
+    const over: Recording = { ...wearingDown, frames: wearingDown.frames.slice(0, 201) };
+    expect(sceneAt(over, 201).impacts).toMatchObject([{ x: 900, y: 500, strength: 0.8 }]);
+    expect(sceneAt(over, 202).sparks.length).toBeGreaterThan(5);
+    expect(sceneAt(over, 210).smoke.some(({ source }) => source === "blast")).toBe(true);
+    expect(sceneAt(over, 201).robots[0]).toMatchObject({ x: 900, y: 500, destroyed: true });
+    const { impacts, sparks, smoke } = sceneAt(over, 240);
+    expect({ impacts, sparks, smoke }).toEqual({ impacts: [], sparks: [], smoke: [] });
+  });
+
+  it("lets a hit in the last tick fade past the end: its number, its blast and the robot's flash", () => {
+    const cut: Recording = { ...fight, frames: fight.frames.slice(0, 6) };
+    const [atEnd, after, later] = [5, 8, 40].map((time) => sceneAt(cut, time));
+    expect(atEnd!.damages[0]!.age).toBe(0);
+    expect(after!.damages[0]!.age).toBe(3 / 24);
+    expect(after!.blasts[0]!.strength).toBe(0.5);
+    expect(after!.robots[1]!.flash).toBeLessThan(atEnd!.robots[1]!.flash);
+    expect(later!.damages).toEqual([]);
+    expect(later!.blasts).toEqual([]);
+    expect(later!.robots[1]!.flash).toBe(0);
   });
 
   it("fly from a blast every way", () => {
@@ -904,13 +934,16 @@ describe("a shield in the scene", () => {
     expect(shieldAt(12, fallen)).toBeNull();
   });
 
-  it("leaves nothing when it drops in the very last tick, with no time left to fade", () => {
+  it("leaves nothing when it drops in the very last tick, until time goes on past the end", () => {
     const destroyedAtTheEnd = shielded((frames) => {
       frames.length = 5;
       frames[4]!.robots[0]!.health = 0;
     });
     expect(shieldAt(3.9, destroyedAtTheEnd)).toEqual({ heading: 14, strength: 1 });
     expect(shieldAt(4, destroyedAtTheEnd)).toBeNull();
+    // Past the end there is time.
+    expect(shieldAt(6, destroyedAtTheEnd)).toEqual({ heading: 14, strength: 0.75 });
+    expect(shieldAt(12, destroyedAtTheEnd)).toBeNull();
     const loweredAtTheEnd = shielded((frames) => {
       frames.length = 5;
     });

@@ -1,5 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
-import { survivorsOutcome } from "./battleResult.ts";
+import { firstPlaces, survivorsOutcome } from "./battleResult.ts";
 import { wearOf, WEARS, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
@@ -85,8 +85,8 @@ export function commentary(recording: Recording): Comment[] {
     }
   }
 
-  const { ended, ticks, ranking } = recording.result;
-  const first = ranking.filter(({ place }) => place === 1).map(({ robot }) => robot);
+  const { ended, ticks } = recording.result;
+  const first = firstPlaces(recording.result);
   const sole = first.length === 1 ? first[0]! : null;
   if (ended === "last-robot-standing") {
     comments.push({

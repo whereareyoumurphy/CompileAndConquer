@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlayback, SPEEDS } from "./playback.ts";
+import { createPlayback, SPEEDS, type Playback } from "./playback.ts";
 
 describe("playback", () => {
   it("starts paused at the beginning", () => {
@@ -113,17 +113,64 @@ describe("playback", () => {
     expect(playback.time).toBe(2);
   });
 
-  it("says when it has played to the end, once, and not when the end is reached any other way", () => {
-    const playback = createPlayback(45);
-    playback.play();
-    expect(playback.advance(1000)).toBe(false);
-    expect(playback.advance(1000)).toBe(true);
-    expect(playback.advance(1000)).toBe(false);
-    // Taken to the end by hand, there was nothing left to play.
-    playback.seek(45);
-    expect(playback.advance(1000)).toBe(false);
-    playback.seek(44);
-    playback.step(1);
-    expect(playback.advance(1000)).toBe(false);
+  describe("past the end", () => {
+    /** Played to the end of a recording of 45 ticks, a moment ago. */
+    const ended = (speed = 1) => {
+      const playback = createPlayback(45);
+      playback.setSpeed(speed);
+      playback.play();
+      while (playback.pastEnd === null) playback.advance(100);
+      return playback;
+    };
+
+    it("goes on for five seconds once the recording has played, at any speed, and says when they are over", () => {
+      for (const speed of SPEEDS) {
+        const playback = ended(speed);
+        expect(playback.pastEnd).toBe(0);
+        expect(playback.advance(2500)).toBe(false);
+        expect(playback.pastEnd).toBe(60);
+        expect(playback.time).toBe(45);
+        expect(playback.playing).toBe(false);
+        expect(playback.advance(2500)).toBe(true);
+        expect(playback.pastEnd).toBeNull();
+        expect(playback.advance(1000)).toBe(false);
+      }
+    });
+
+    it("is not gone into when the end is come to by hand", () => {
+      const playback = createPlayback(45);
+      playback.seek(45);
+      expect(playback.advance(1000)).toBe(false);
+      expect(playback.pastEnd).toBeNull();
+      playback.seek(44);
+      playback.step(1);
+      expect(playback.advance(1000)).toBe(false);
+      expect(playback.pastEnd).toBeNull();
+    });
+
+    it("can be cut short, staying at the last tick", () => {
+      const playback = ended();
+      playback.skipPastEnd();
+      expect(playback.pastEnd).toBeNull();
+      expect(playback.time).toBe(45);
+      expect(playback.advance(6000)).toBe(false);
+    });
+
+    it("is cancelled by going anywhere, and comes again when the end is played to again", () => {
+      for (const go of [
+        (playback: Playback) => playback.seek(40),
+        (playback: Playback) => playback.step(-1),
+        (playback: Playback) => playback.play(),
+      ]) {
+        const playback = ended();
+        playback.advance(1000);
+        go(playback);
+        expect(playback.pastEnd).toBeNull();
+        expect(playback.time).toBeLessThan(45);
+        playback.play();
+        expect(playback.advance(2000)).toBe(false);
+        expect(playback.pastEnd).toBe(0);
+      }
+    });
   });
 });
