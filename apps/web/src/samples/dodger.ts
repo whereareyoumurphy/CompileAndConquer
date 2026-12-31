@@ -6,6 +6,8 @@
 const EDGE = 100;
 /** Ticks between the two sightings that the target's movement is worked out from. */
 const WATCH = 8;
+/** Ticks it backs off for when it runs into something: time to turn round and get clear. */
+const BACK_OFF = 45;
 
 /** The compass heading it is wandering along. */
 let course = random() * 360;
@@ -21,15 +23,16 @@ let moving = { x: 0, y: 0 };
 let hurryUntil = 0;
 /** Where the last hit came from, until the tick handler has dealt with it. */
 let hitFrom: number | null = null;
-/** Where the thing last run into lies, until the tick handler has dealt with it. */
-let bumpedAt: number | null = null;
+/** The way clear of the last thing it ran into, and the tick until which it goes that way. */
+let clear = { heading: 0, until: 0 };
 
 onHit((hit) => {
   hitFrom = hit.bearing;
 });
 
 onCollide((bump) => {
-  bumpedAt = bump.bearing;
+  // A wall holds it for as long as it keeps driving at it, and this is told only once.
+  clear = { heading: bump.bearing + 150 + random() * 60, until: battle.tick + BACK_OFF };
 });
 
 /** Sets off at right angles to a threat, whichever way keeps nearer the middle of the arena. */
@@ -79,10 +82,9 @@ onTick(() => {
   } else if (random() < 0.02) course = course + random() * 120 - 60;
   if (hitFrom !== null) sidestep(hitFrom, 45);
   if (seen.missiles.length > 0 && seen.missiles[0].distance < 250) sidestep(seen.missiles[0].bearing, 30);
-  if (bumpedAt !== null) course = bumpedAt + 150 + random() * 60;
   if (nearEdge) course = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2) + random() * 90 - 45;
+  if (battle.tick < clear.until) course = clear.heading;
   hitFrom = null;
-  bumpedAt = null;
   turnTo(course);
   setSpeed(battle.tick < hurryUntil ? rules.topSpeedForward : 4);
 

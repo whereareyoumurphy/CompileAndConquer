@@ -108,19 +108,23 @@ describe("the Hunter", () => {
 
 describe("a sample robot that moves", () => {
   // Walls hold a robot that keeps driving at them, and it is told of running into one only once.
-  it.each(["Bull", "Guard", "Scavenger", "Hunter"])(
-    "does not stay against a wall: %s is never still for 5 seconds in Pillars",
+  it.each(["Dodger", "Bull", "Guard", "Scavenger", "Hunter"])(
+    "does not stay against a wall: %s never spends 5 seconds near one spot in Pillars",
     (name) => {
-      const robots = [sampleNamed(name), sampleNamed("Dodger")];
+      const robots = [sampleNamed(name), sampleNamed(name === "Dodger" ? "Guard" : "Dodger")];
       const stuck: string[] = [];
       for (const seed of seedsFor(10)) {
         const { frames } = runBattle({ arena: pillars, robots, seed, timeLimit: TIME_LIMIT }, sandbox);
-        let still = 0;
+        let spot = frames[0]!.robots[0]!;
+        let since = 0;
         for (const [tick, { robots: states }] of frames.entries()) {
           const at = states[0]!;
-          const before = frames[tick - 1]?.robots[0];
-          still = before && at.health > 0 && at.x === before.x && at.y === before.y ? still + 1 : 0;
-          if (still === 120) stuck.push(`seed ${seed}, until tick ${tick} at least`);
+          // Near, not still, so that one that only trembles against a wall counts as well.
+          if (at.health <= 0 || Math.hypot(at.x - spot.x, at.y - spot.y) > 60) {
+            spot = at;
+            since = tick;
+          }
+          if (tick - since === 120) stuck.push(`seed ${seed}, until tick ${tick} at least`);
         }
       }
       expect(stuck, seedsUsed(10)).toEqual([]);

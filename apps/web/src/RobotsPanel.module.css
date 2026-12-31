@@ -69,7 +69,8 @@
 }
 
 .list {
-  flex: 1 0 0;
+  /* As tall as its robots where the panel grows to fit. Short of room, it gives way before the samples, down to its least. */
+  flex: 1 1000 auto;
   min-height: 100px;
   overflow-y: auto;
   margin: 0;
