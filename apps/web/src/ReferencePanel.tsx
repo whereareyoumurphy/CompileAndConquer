@@ -16,7 +16,7 @@ const SECTIONS: [declared: string, title: string, about: string][] = [
   [
     "Actions",
     "Actions",
-    "What your program asks of its robot. Each answers a reply; a scan answers a reply plus what it found.",
+    "What your program asks of its robot. Each answers a reply; a scan answers a reply plus where it looked and what it found.",
   ],
   [
     "Readings (fixed for the whole tick)",
@@ -258,7 +258,8 @@ export function ReferencePanel() {
               The answer's <code>heading</code> says where it really looked, so finding nothing says nothing of the
               heading you asked for unless the radar got there. A search must step on from that <code>heading</code>, as
               in <code>look = seen.heading + 30</code>. One that steps on from the heading it asked for can run ahead of
-              the radar, which then turns back and never looks at part of the arena.
+              the radar, which then turns back: that wastes ticks, and with big steps it may never look at part of the
+              arena.
             </p>
             <p>
               <code>pointAt(bearing, distance)</code> turns what a scan reports of something into the point where it

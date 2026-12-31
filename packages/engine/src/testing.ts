@@ -2,6 +2,7 @@ import { angleBetween } from "./angles.ts";
 import { openField, type Arena } from "./arena.ts";
 import { validateArena } from "./arenaRules.ts";
 import { runBattle, type Recording } from "./battle.ts";
+import { defaultRuleset } from "./ruleset.ts";
 import { loadSandbox } from "./sandbox.ts";
 
 /** Test support: one sandbox shared by every test in a file. */
@@ -44,11 +45,13 @@ export const firstTurn = (program: string) => {
   return Math.round(angleBetween(start!.heading, next!.heading) * 1e6) / 1e6;
 };
 
-/** The first tick by which the radar has had time to turn right round to any heading. */
-export const RADAR_ROUND = 7;
-/** What a tick handler does to have its radar pointing along a heading when tick `ready` comes: a scan each tick, from six before it. */
+/** The most scans it takes to turn the radar to any heading: half a circle, the shorter way round. */
+const SCANS_ROUND = Math.ceil(180 / defaultRuleset.radarTurnRate);
+/** The first tick by which the radar has had time to turn to any heading. */
+export const RADAR_ROUND = SCANS_ROUND + 1;
+/** What a tick handler does to have its radar pointing along a heading when tick `ready` comes: a scan each tick, from as long before it as that can take. */
 export const pointRadar = (heading: number, ready = RADAR_ROUND) =>
-  `if (battle.tick >= ${ready - 6} && battle.tick < ${ready}) scan(${heading}, 1);`;
+  `if (battle.tick >= ${ready - SCANS_ROUND} && battle.tick < ${ready}) scan(${heading}, 1);`;
 
 /**
  * Asks a question from inside a program. The program can only answer through its robot,

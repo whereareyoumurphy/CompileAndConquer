@@ -102,7 +102,7 @@ export interface SceneScan {
   heading: number;
   /** The arc in degrees, centred on the heading. */
   width: number;
-  /** 1 while scans are being made, fading to 0 once they are not. */
+  /** 1 while scans are being made. It rises to that over the tick of the first, and fades to 0 once there are none. */
   strength: number;
   /**
    * The shape the radar covers: where it fans out from, then points fanning across the arc,

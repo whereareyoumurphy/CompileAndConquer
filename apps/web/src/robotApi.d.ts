@@ -69,7 +69,7 @@ interface ReplenishmentContact extends Contact {
   readonly kind: ReplenishmentKind;
 }
 
-/** What a scan answers: a reply plus what it found. */
+/** What a scan answers: a reply plus where it looked and what it found. */
 interface ScanResult extends Reply {
   /** The compass heading the radar really looked along: short of the one asked for if that was too far to turn. Step a search on from here. For a refused scan, where the radar points. */
   readonly heading: number;
