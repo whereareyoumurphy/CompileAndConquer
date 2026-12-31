@@ -103,6 +103,7 @@ describe("a program that cannot fight", () => {
     ["what it says of a parameter", "(x: any): x is {\n  a: number;\n}"],
     ["an object, after a type of its own", "<T,>(x: T): {\n  a: T;\n}"],
     ["an object, after a type of its own that extends another", "<T extends object>(x: T): {\n  a: T;\n}"],
+    ["an object, after a type that extends on a new line", "<T\n  extends object>(x: T): {\n  a: T;\n}"],
     ["an object, after a type of its own with a default", "<T = object>(x: T): {\n  a: T;\n}"],
   ])("is told the mistake in a function whose result's type is over several lines: %s", (_, head) => {
     const { line, message } = check(`const f = ${head} => {\n  let b = );\n};`).refusal!;
@@ -114,6 +115,13 @@ describe("a program that cannot fight", () => {
     ["an object, in a conditional", "true ? (x: number): {\n  a: number;\n} => {", "} : 1"],
     ["one of several, in a conditional", "true ? (x: number): 'a' |\n  'b' => {", "} : 1"],
     ["a list of functions, in a conditional", "true ? (x: number): (() => void)[] => {", "} : 1"],
+    ["an object of any names", "true ? (x: any): { [k: string]: number } => {", "} : 1"],
+    ["an object of any names, over lines", "true ? (x: any): {\n  [k: string]: number;\n} => {", "} : 1"],
+    ["an object that cannot change", "true ? (x: any): { readonly a: number } => {", "} : 1"],
+    ["an object with methods", "true ? (x: any): {\n  f(): void;\n  g(): void;\n} => {", "} : 1"],
+    ["a function whose result has a method", "true ? (x: any): (a: number) => { b(): void } => {", "} : 1"],
+    ["one after a space", "true ? (x: any) : (() => void)[] => {", "} : 1"],
+    ["one after a comment and a line break", "true ? (x: any) /* a */ // b\n  : {\n  a: number;\n} => {", "} : 1"],
     ["what it says of a parameter, in a call", "log((x: any): x is {\n  a: number;\n} => {", "})"],
   ])("is told the mistake in a function whose result's type is itself blamed: %s", (_, before, after) => {
     const { line, message } = check(`const f = ${before}\n  let b = );\n${after};`).refusal!;

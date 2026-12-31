@@ -157,8 +157,14 @@ function parseError(program: string): (Error & { pos?: number }) | null {
   }
 }
 
-/** Where Sucrase blames an arrow function with types of its own: after the first name in the list of them. */
-const AFTER_FIRST_TYPE = /[,>=]|extends\b/y;
+/** What Sucrase can blame in an arrow function's list of types of its own, once it has read the first name there. */
+const IN_OWN_TYPES = /[,>=]|extends\b/y;
+
+/** What comes before a function's result, up to its colon. There can be spaces and comments in between. */
+const BEFORE_RESULT = /\)(?:\s|\/\*[^]*?\*\/|\/\/.*)*:/g;
+
+/** How many functions before a blamed place are tried, to find one whose result's type the place is in. */
+const MOST_RESULTS_TRIED = 10;
 
 /**
  * Why Sucrase could not convert a program. When a mistake is inside an arrow function with
@@ -168,26 +174,32 @@ const AFTER_FIRST_TYPE = /[,>=]|extends\b/y;
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
   let mayRead = MOST_READ_FOR_LINE;
+  /** Where the types of the functions' results begin, each just after its colon. */
+  const results = [...program.matchAll(BEFORE_RESULT)].map((before) => before.index + before[0].length);
   /**
-   * The arrow that ends the types of a function, or null if none does. With these words before
-   * them, Sucrase can read the types, over any number of lines, and the arrow is the first thing it cannot.
+   * The arrow that ends a function's types, which are read from this place on, or null if none does.
+   * With the prefix, Sucrase can read them over any number of lines, and stops at the arrow. What is
+   * read counts towards the limit.
    */
-  const arrowAfter = (words: string, types: number): number | null => {
-    const stop = parseError(words + program.slice(types))?.pos;
+  const arrowAfter = (prefix: string, typesStart: number): number | null => {
+    const stop = parseError(prefix + program.slice(typesStart))?.pos;
     if (stop === undefined) return null;
-    const arrow = types + stop - words.length;
-    mayRead -= arrow - types;
+    const arrow = typesStart + stop - prefix.length;
+    mayRead -= arrow - typesStart;
     return program.startsWith("=>", arrow) ? arrow : null;
   };
-  /** The arrow of the function that is blamed at this place, or null if it is not one that is blamed. */
+  /** The arrow of the function that Sucrase gave up on, or null if it blames something else at this place. */
   const arrowOf = (blamed: number): number | null => {
-    // The place can be the `:` before the function's result, or be inside the result's type.
-    const colon = program[blamed] === ":" ? blamed : program.lastIndexOf("):", blamed) + 1;
-    const afterResult = colon > 0 ? arrowAfter("let f: () =>", colon + 1) : null;
-    if (afterResult !== null && afterResult > blamed) return afterResult;
+    // The place can be the colon before the function's result, or anywhere in the result's type.
+    // That type can have methods, with results of their own that end before the place or cannot be read.
+    const before = results.filter((typesStart) => typesStart <= blamed + 1).slice(-MOST_RESULTS_TRIED);
+    for (const typesStart of before.reverse()) {
+      const arrow = arrowAfter("let f: () =>", typesStart);
+      if (arrow !== null && arrow > blamed) return arrow;
+    }
     if (program.startsWith("=>", blamed)) return blamed;
-    AFTER_FIRST_TYPE.lastIndex = blamed;
-    return AFTER_FIRST_TYPE.test(program) ? arrowAfter("function f<T", blamed) : null;
+    IN_OWN_TYPES.lastIndex = blamed;
+    return IN_OWN_TYPES.test(program) ? arrowAfter("function f<T", blamed) : null;
   };
   /** The mistake inside the function that is blamed, if there is one. */
   const furtherIn = (from: number) => {
