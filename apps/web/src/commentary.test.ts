@@ -2,7 +2,21 @@ import { defaultRuleset, openField, type Frame, type Happening, type Recording }
 import { describe, expect, it } from "vitest";
 import { commentary, destructions } from "./commentary.ts";
 
-const robot = { x: 100, y: 100, heading: 0, turretHeading: 0, speed: 0, health: 100, gunAmmo: 100, missileAmmo: 8 };
+const robot = {
+  x: 100,
+  y: 100,
+  heading: 0,
+  turretHeading: 0,
+  speed: 0,
+  health: 100,
+  gunAmmo: 100,
+  missileAmmo: 8,
+  gunReload: 0,
+  missileReload: 0,
+  energy: 100,
+  shieldHeading: null,
+  shieldWait: 0,
+};
 const names = ["Hunter", "Dodger", "Spinner"];
 /** Hunter dealt the most damage. */
 const statistics = [70, 20, 5].map((damageDealt) => ({
@@ -13,6 +27,7 @@ const statistics = [70, 20, 5].map((damageDealt) => ({
   kills: 0,
   gun: { fired: 0, hit: 0, damage: 0 },
   missile: { fired: 0, hit: 0, damage: 0 },
+  shield: { hits: 0, damage: 0 },
   ticksSurvived: 0,
 }));
 
@@ -70,7 +85,36 @@ const setHealth = (recording: Recording, tick: number, robot: number, health: nu
   recording.frames[tick]!.robots[robot] = { ...recording.frames[tick]!.robots[robot]!, health };
 };
 
+/** A hit a shield stopped. */
+const stopped = (robot: number, by: number, weapon: "gun" | "missile"): Happening => ({
+  type: "shieldHit",
+  robot,
+  by,
+  weapon,
+  projectile: 1,
+  damage: 5,
+  bearing: 0,
+  x: 0,
+  y: 0,
+});
+
 describe("the commentary on a battle", () => {
+  it("tells of a shield stopping a missile or running out of energy, and of nothing else about shields", () => {
+    const recording = recordingOf([
+      [stopped(1, 0, "gun")],
+      [stopped(1, 0, "missile"), hit(2, 0, "missile", 10)],
+      [stopped(1, 1, "missile"), { type: "shieldOut", robot: 1, heading: 90 }],
+    ]);
+    // Up from tick 1 until it runs out.
+    for (const tick of [1, 2]) recording.frames[tick]!.robots[1] = { ...robot, shieldHeading: 90 };
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 2, robot: 1, text: "Dodger's shield stops Hunter's missile" },
+      { tick: 2, robot: 0, text: "Hunter's missile hits Spinner (-10)" },
+      { tick: 3, robot: 1, text: "Dodger's shield stops its own missile" },
+      { tick: 3, robot: 1, text: "Dodger's shield runs out of energy" },
+    ]);
+  });
+
   it("tells of missiles that do damage and robots destroyed, with who did it and how, in order", () => {
     const recording = recordingOf([
       [{ type: "shot", robot: 0, weapon: "missile", projectile: 1 }],

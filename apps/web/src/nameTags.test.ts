@@ -11,6 +11,8 @@ const robot = (name: string, x: number, y: number, rest: Partial<SceneRobot> = {
   heading: 0,
   turretHeading: 0,
   health: 100,
+  energy: 100,
+  shield: null,
   destroyed: false,
   flash: 0,
   wear: "none",
@@ -35,17 +37,20 @@ const view = { width: 1000, height: 800 };
 const camera = battleCamera({ width: 1000, height: 1000 }, view);
 /** Every letter is 7 pixels wide. */
 const widthOf = (text: string) => text.length * 7;
-const tagsOf = (scene: Scene, within = view, seen = camera) => nameTags(scene, 100, seen, within, widthOf);
+const tagsOf = (scene: Scene, within = view, seen = camera) =>
+  nameTags(scene, { startHealth: 100, startEnergy: 100 }, seen, within, widthOf);
 
 const overlap = (a: NameTag, b: NameTag) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 describe("the name tags over a battle", () => {
-  it("hold each robot's number, name and share of its health", () => {
-    const tags = tagsOf(sceneOf(robot("Hunter", 200, 200), robot("Spinner", 700, 600, { health: 35, selected: true })));
+  it("hold each robot's number, name and share of its health and energy", () => {
+    const tags = tagsOf(
+      sceneOf(robot("Hunter", 200, 200), robot("Spinner", 700, 600, { health: 35, energy: 12.5, selected: true })),
+    );
     expect(tags.sort((a, b) => a.robot - b.robot)).toMatchObject([
-      { robot: 0, number: "1", name: "Hunter", health: 1, selected: false },
-      { robot: 1, number: "2", name: "Spinner", health: 0.35, selected: true },
+      { robot: 0, number: "1", name: "Hunter", health: 1, energy: 1, selected: false },
+      { robot: 1, number: "2", name: "Spinner", health: 0.35, energy: 0.125, selected: true },
     ]);
   });
 

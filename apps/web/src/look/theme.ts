@@ -4,8 +4,8 @@ import "@fontsource/chakra-petch/latin-700.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 
 // How the game looks: its colours, its lettering and a battle's sizes. The models are beside it in art.ts, what
-// fills a glow or a streak in paint.ts, the code editor's colours in editorTheme.ts, and the shapes of panels and
-// buttons in shapes.module.css. Nothing here knows a rule or reads a recording.
+// fills a glow or a streak in paint.ts, a shield's dome in shield.ts, the code editor's colours in editorTheme.ts,
+// and the shapes of panels and buttons in shapes.module.css. Nothing here knows a rule or reads a recording.
 
 /** The robots' colours, in the order robots are entered in. Chosen to stay apart for the most common kinds of colour blindness. */
 const ROBOT_COLOURS = ["#5ad7ff", "#ff4fa0", "#fff06a", "#168a45", "#b388ff", "#ff9f1c", "#3d5afe", "#ffffff"];
@@ -121,6 +121,8 @@ export const COLOURS = {
   healthy: "#e9f2fb",
   hurt: "#ffc53d",
   critical: "#ff4438",
+  /** An energy bar, however much is left. */
+  energy: "#58c8ff",
   /** The small map's floor, and what the camera shows of it. */
   map: "rgba(9, 15, 24, 0.85)",
   mapSeen: "#b9e6ff",

@@ -1,3 +1,4 @@
+import type { Ruleset } from "@compile-and-conquer/engine";
 import type { BattleCamera, ViewSize } from "./battleCamera.ts";
 import { ROBOT_HEIGHT } from "./look/theme.ts";
 import type { Scene } from "./scene.ts";
@@ -10,6 +11,8 @@ export interface NameTag {
   name: string;
   /** The share of the health it began with that it still has, from 0 to 1. */
   health: number;
+  /** The same for its energy. */
+  energy: number;
   selected: boolean;
   x: number;
   y: number;
@@ -18,7 +21,7 @@ export interface NameTag {
 }
 
 /** How a tag is laid out: its height, the square that holds the number, and the space round the name. */
-export const TAG = { height: 26, number: 14, inset: 2, gap: 5 };
+export const TAG = { height: 30, number: 14, inset: 2, gap: 5 };
 /** The space kept between a tag and its robot's head, and between two tags. */
 const CLEAR = 4;
 const APART = 2;
@@ -29,7 +32,7 @@ const APART = 2;
  */
 export function nameTags(
   scene: Scene,
-  startHealth: number,
+  { startHealth, startEnergy }: Pick<Ruleset, "startHealth" | "startEnergy">,
   { project, sees }: BattleCamera,
   view: ViewSize,
   widthOf: (text: string) => number,
@@ -48,6 +51,7 @@ export function nameTags(
           number: String(i + 1),
           name: robot.name,
           health: robot.health / startHealth,
+          energy: robot.energy / startEnergy,
           selected: robot.selected,
           x: within(head.x - width / 2, view.width - width),
           y: within(head.y - CLEAR - height, view.height - height),

@@ -4,7 +4,16 @@ import { describe, expect, it } from "vitest";
 import { sceneAt } from "./scene.ts";
 
 /** A robot that has not been hurt and has not fired. */
-const FRESH = { health: 100, gunAmmo: 100, missileAmmo: 8 };
+const FRESH = {
+  health: 100,
+  gunAmmo: 100,
+  missileAmmo: 8,
+  gunReload: 0,
+  missileReload: 0,
+  energy: 100,
+  shieldHeading: null,
+  shieldWait: 0,
+};
 const NO_RESULT: Recording["result"] = { ended: "time-limit", ticks: 0, ranking: [], statistics: [] };
 
 /** A hand-written recording of two robots over three ticks. */
@@ -77,6 +86,8 @@ describe("the scene at a moment of a recording", () => {
           heading: 96,
           turretHeading: 114,
           health: 100,
+          energy: 100,
+          shield: null,
           destroyed: false,
           flash: 0,
           wear: "none",
@@ -89,6 +100,8 @@ describe("the scene at a moment of a recording", () => {
           heading: 2,
           turretHeading: 350,
           health: 100,
+          energy: 100,
+          shield: null,
           destroyed: false,
           flash: 0,
           wear: "none",
@@ -712,5 +725,84 @@ describe("the effects in a scene", () => {
     const straightThere = sceneAt(structuredClone(wearingDown), 170.4);
     for (let time = 0; time < 300; time += 7.3) sceneAt(wearingDown, time);
     expect(sceneAt(wearingDown, 170.4)).toEqual(straightThere);
+  });
+});
+
+describe("a shield in the scene", () => {
+  /** Alpha over ten ticks: its shield up from tick 1 to tick 3, turning, and lowered in tick 4. */
+  const shielded = (change: (frames: Recording["frames"]) => void = () => {}): Recording => {
+    const headings = [null, 350, 2, 14];
+    const frames = Array.from({ length: 15 }, (_, tick) => ({
+      tick,
+      projectiles: [],
+      happened: [],
+      robots: [
+        { ...recording.frames[0]!.robots[0]!, energy: 100 - tick, shieldHeading: headings[tick] ?? null },
+        recording.frames[0]!.robots[1]!,
+      ],
+    }));
+    change(frames);
+    return { ...recording, frames };
+  };
+  const shieldAt = (time: number, of = shielded()) => sceneAt(of, time).robots[0]!.shield;
+
+  it("points along its heading while it is up, turning smoothly the shorter way round", () => {
+    expect(shieldAt(0.9)).toBeNull();
+    expect(shieldAt(1)).toEqual({ heading: 350, strength: 1 });
+    expect(shieldAt(1.5)).toEqual({ heading: 356, strength: 1 });
+    expect(shieldAt(3)).toEqual({ heading: 14, strength: 1 });
+    expect(sceneAt(shielded(), 3).robots[1]!.shield).toBeNull();
+  });
+
+  it("fades for 8 ticks after it drops, where it last pointed", () => {
+    expect(shieldAt(4)).toEqual({ heading: 14, strength: 1 });
+    expect(shieldAt(6)).toEqual({ heading: 14, strength: 0.75 });
+    expect(shieldAt(11)).toEqual({ heading: 14, strength: 0.125 });
+    expect(shieldAt(12)).toBeNull();
+  });
+
+  it("fades too when it ran out of energy in the very tick it was raised", () => {
+    const spent = shielded((frames) => {
+      for (const frame of frames) frame.robots[0]!.shieldHeading = null;
+      frames[2]!.happened.push({ type: "shieldOut", robot: 0, heading: 77 });
+    });
+    expect(shieldAt(1.9, spent)).toBeNull();
+    expect(shieldAt(4, spent)).toEqual({ heading: 77, strength: 0.75 });
+  });
+
+  it("is not there over a robot that has been destroyed", () => {
+    const fallen = shielded((frames) => {
+      for (const frame of frames.slice(4)) frame.robots[0]!.health = 0;
+    });
+    expect(shieldAt(4, fallen)).toBeNull();
+  });
+
+  it("comes with its robot's energy", () => {
+    expect(sceneAt(shielded(), 5.5).robots[0]!.energy).toBe(95);
+  });
+
+  it("is where a gun shot it stopped is seen to strike, and costs no health", () => {
+    const stopping = shielded((frames) => {
+      frames[1]!.projectiles.push({ id: 5, weapon: "gun", owner: 1, x: 130, y: 100, heading: 270 });
+      frames[2]!.happened.push({
+        type: "shieldHit",
+        robot: 0,
+        by: 1,
+        weapon: "gun",
+        projectile: 5,
+        damage: 5,
+        bearing: 90,
+        x: 120,
+        y: 100,
+      });
+    });
+    // It flies the 10 units to the shield in half a tick, and no further.
+    expect(sceneAt(stopping, 1.4).projectiles).toHaveLength(1);
+    expect(sceneAt(stopping, 1.6).projectiles).toHaveLength(0);
+    const { impacts, sparks, damages, robots } = sceneAt(stopping, 2);
+    expect(impacts).toMatchObject([{ x: 120, y: 100 }]);
+    expect(sparks.length).toBeGreaterThan(0);
+    expect(damages).toEqual([]);
+    expect(robots[0]!.flash).toBe(0);
   });
 });

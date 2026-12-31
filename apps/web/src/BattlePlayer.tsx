@@ -6,10 +6,10 @@ import { destructions } from "./commentary.ts";
 import { CommentaryPanel } from "./CommentaryPanel.tsx";
 import { DownloadLog, LogPanel } from "./LogPanel.tsx";
 import { robotColour } from "./look/robotColour.ts";
-import { healthColour, INTERFACE } from "./look/theme.ts";
+import { COLOURS, healthColour, INTERFACE } from "./look/theme.ts";
 import { SPEEDS, TICKS_PER_SECOND, type Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
-import { readingsAt, type WeaponReadings } from "./readings.ts";
+import { readingsAt, shieldText, type WeaponReadings } from "./readings.ts";
 import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
 import type { ViewChoices } from "./ViewBar.tsx";
@@ -23,14 +23,11 @@ function clockText(time: number, lastTick: number): string {
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
   ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
 
-/** What the robot being watched would read about itself at a tick: bars for its health, ammo and budget, and words for the rest. */
+/** What the robot being watched would read about itself at a tick: bars for its health, energy, ammo and budget, and words for the rest. */
 function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
-  const { x, y, health, destroyed, heading, turretHeading, speed, gun, missile, budget } = readingsAt(
-    recording,
-    robot,
-    tick,
-  );
-  const { startHealth, gunAmmo, missileAmmo } = recording.header.ruleset;
+  const readings = readingsAt(recording, robot, tick);
+  const { x, y, health, destroyed, energy, heading, turretHeading, speed, gun, missile, budget } = readings;
+  const { startHealth, startEnergy, shieldLeastEnergy, gunAmmo, missileAmmo } = recording.header.ruleset;
   const reading = (name: string, value: string, bar?: React.ComponentProps<typeof SegmentedBar>) => (
     <div className={bar ? styles.barred : undefined}>
       <dt>{name}</dt>
@@ -46,6 +43,12 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
         full: health / startHealth,
         segments: 10,
         colour: healthColour(health / startHealth),
+      })}
+      {/* Rounded down, so that it never seems enough for a shield when it is not. */}
+      {reading("Energy", String(Math.floor(energy)), {
+        full: energy / startEnergy,
+        segments: 10,
+        colour: COLOURS.energy,
       })}
       {reading("Gun", weaponText(gun), { full: gun.ammo / gunAmmo, segments: 10, colour: INTERFACE.text })}
       {reading("Missiles", weaponText(missile), {
@@ -66,6 +69,7 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
               colour: budget.used >= budget.allowed ? INTERFACE.warning : INTERFACE.dim,
             },
           )}
+      {reading("Shield", shieldText(readings, shieldLeastEnergy))}
       {reading("Speed", speed.toFixed(1))}
       {reading("Heading", `${Math.round(heading)}°`)}
       {reading("Turret", `${Math.round(turretHeading)}°`)}
@@ -147,6 +151,10 @@ function ResultTable({ recording, selected, onSelect }: ResultTableProps) {
                           ))}
                         </tbody>
                       </table>
+                      <p>
+                        Shield: {row.shield.hits} {row.shield.hits === 1 ? "hit" : "hits"} stopped, {row.shield.damage}{" "}
+                        damage stopped
+                      </p>
                       <p>Health lost to itself: {row.damageToSelf}</p>
                     </td>
                   </tr>
@@ -273,7 +281,7 @@ export function BattlePlayer({
     // oxlint-disable-next-line react/exhaustive-deps
   }, [recording, playback, lastTick]);
 
-  const { startHealth } = recording.header.ruleset;
+  const { startHealth, startEnergy } = recording.header.ruleset;
 
   return (
     <>
@@ -420,7 +428,7 @@ export function BattlePlayer({
         <aside className={styles.drawer} aria-label="Robots and what happened">
           <div className={styles.roster} role="group" aria-label="Robots">
             {robots.map((robot, i) => {
-              const { health } = recording.frames[tick]!.robots[i]!;
+              const { health, energy } = recording.frames[tick]!.robots[i]!;
               return (
                 <button
                   key={i}
@@ -446,6 +454,13 @@ export function BattlePlayer({
                       segments={10}
                       colour={healthColour(health / startHealth)}
                     />
+                    <span className={styles.energyBar}>
+                      <SegmentedBar
+                        full={health === 0 ? 0 : energy / startEnergy}
+                        segments={10}
+                        colour={COLOURS.energy}
+                      />
+                    </span>
                   </span>
                 </button>
               );

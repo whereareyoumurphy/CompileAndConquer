@@ -59,7 +59,7 @@ export function readRecording(text: string): RecordingRead {
     return refuse(DAMAGED_RECORDING);
   if (
     !isObject(header.ruleset) ||
-    !areNumbers(header.ruleset, "startHealth") ||
+    !areNumbers(header.ruleset, "startHealth", "startEnergy", "shieldLeastEnergy") ||
     !areNumbers(header, "seed", "timeLimit")
   )
     return refuse(DAMAGED_RECORDING);
@@ -81,7 +81,9 @@ export function readRecording(text: string): RecordingRead {
     frame.robots.every(
       (robot) =>
         isObject(robot) &&
-        areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health", "gunAmmo", "missileAmmo"),
+        areNumbers(robot, "x", "y", "heading", "turretHeading", "speed", "health") &&
+        areNumbers(robot, "gunAmmo", "missileAmmo", "gunReload", "missileReload", "energy", "shieldWait") &&
+        (robot.shieldHeading === null || areNumbers(robot, "shieldHeading")),
     ) &&
     isList(frame.projectiles) &&
     frame.projectiles.every(
@@ -97,10 +99,12 @@ export function readRecording(text: string): RecordingRead {
         isObject(happening) &&
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
-        // A hit, and a robot destroyed, are told of by who did it and with what; a hit also by what it cost.
-        ((happening.type !== "hit" && happening.type !== "destroyed") ||
+        // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what; a hit
+        // also by how much, and a shield that ran out by where it pointed.
+        ((happening.type !== "hit" && happening.type !== "shieldHit" && happening.type !== "destroyed") ||
           (isRobot(happening.by) && typeof happening.weapon === "string")) &&
-        (happening.type !== "hit" || areNumbers(happening, "damage")),
+        ((happening.type !== "hit" && happening.type !== "shieldHit") || areNumbers(happening, "damage")) &&
+        (happening.type !== "shieldOut" || areNumbers(happening, "heading")),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(DAMAGED_RECORDING);
 
@@ -116,7 +120,9 @@ export function readRecording(text: string): RecordingRead {
     isObject(statistics) &&
     areNumbers(statistics, "health", "damageDealt", "damageTaken", "damageToSelf", "kills", "ticksSurvived") &&
     isWeapon(statistics.gun) &&
-    isWeapon(statistics.missile);
+    isWeapon(statistics.missile) &&
+    isObject(statistics.shield) &&
+    areNumbers(statistics.shield, "hits", "damage");
   if (
     !isList(result.statistics) ||
     result.statistics.length !== robots.length ||

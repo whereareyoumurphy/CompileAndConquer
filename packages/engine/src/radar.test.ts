@@ -6,8 +6,8 @@ import { defaultRuleset } from "./ruleset.ts";
 
 /** A scan made from the middle of Open field unless the test says otherwise. */
 const look = (heading: number, width: number, from = { x: 500, y: 500 }): Look => ({ ...from, heading, width });
-const other = (x: number, y: number, name = "Target") => ({ name, x, y });
-const scanFor = (l: Look, others: { name: string; x: number; y: number }[], arena: Arena = openField, seed = 1) =>
+const other = (x: number, y: number, name = "Target") => ({ name, x, y, shieldUp: false });
+const scanFor = (l: Look, others: ReturnType<typeof other>[], arena: Arena = openField, seed = 1) =>
   scan(l, others, [], arena, defaultRuleset, seededRandom(seed));
 
 describe("a scan", () => {

@@ -19,8 +19,8 @@ const listed = (names: string[]) =>
 
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
- * recording. It tells only the turning points: missiles that did damage, robots becoming
- * damaged and then badly damaged, robots destroyed, and how it ended.
+ * recording. It tells only the turning points: missiles that did damage or were stopped by a
+ * shield, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
@@ -28,9 +28,20 @@ export function commentary(recording: Recording): Comment[] {
   /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
-  // Within a tick: what the missiles did, then who that left damaged, then who was destroyed.
+  // Within a tick: what the missiles did and the shields that ran out, then who that left damaged, then who was destroyed.
   for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
+      if (happening.type === "shieldOut") {
+        const { robot } = happening;
+        comments.push({ tick, robot, text: `${name(robot)}'s shield runs out of energy` });
+        continue;
+      }
+      if (happening.type === "shieldHit" && happening.weapon === "missile") {
+        const { robot, by } = happening;
+        const whose = by === robot ? "its own" : `${name(by)}'s`;
+        comments.push({ tick, robot, text: `${name(robot)}'s shield stops ${whose} missile` });
+        continue;
+      }
       if (happening.type !== "hit" || happening.weapon !== "missile" || happening.damage === 0) continue;
       const { robot, by, damage } = happening;
       const text =

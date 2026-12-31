@@ -108,7 +108,7 @@ export function createBattleView(element: HTMLElement): BattleView {
       const battle = stageFor(recording);
       battle.set(scene, time, options.grid ?? false, from.camera);
       renderer.render(battle.world, from.camera);
-      drawOverlay(context, scene, recording.header.ruleset.startHealth, from, view, map, options.nameTags ?? true);
+      drawOverlay(context, scene, recording.header.ruleset, from, view, map, options.nameTags ?? true);
     },
 
     dispose() {

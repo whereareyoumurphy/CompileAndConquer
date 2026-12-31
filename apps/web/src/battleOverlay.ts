@@ -1,3 +1,4 @@
+import type { Ruleset } from "@compile-and-conquer/engine";
 import type { BattleCamera, ViewSize } from "./battleCamera.ts";
 import { COLOURS, colourOf, FONT, healthColour, letteringOn, ROBOT_HEIGHT } from "./look/theme.ts";
 import { nameTags, TAG, type NameTag } from "./nameTags.ts";
@@ -6,7 +7,8 @@ import type { SmallMap } from "./smallMap.ts";
 
 /** How far a damage number floats up before it has faded, in CSS pixels. */
 const DAMAGE_RISE = 26;
-const BAR = { segments: 10, height: 5, inset: 4, below: 18 };
+/** The bars at the foot of a name tag: health, and a thinner one for energy under it. */
+const BAR = { segments: 10, inset: 4, health: { below: 18, height: 5 }, energy: { below: 24, height: 3 } };
 /** How large a robot's mark is on the small map, and the ring round the robot being watched. */
 const MAP_MARK = { radius: 4, ring: 6.5 };
 const NAME_FONT = `600 12px ${FONT}`;
@@ -15,7 +17,7 @@ const NAME_FONT = `600 12px ${FONT}`;
 export function drawOverlay(
   c: CanvasRenderingContext2D,
   scene: Scene,
-  startHealth: number,
+  full: Pick<Ruleset, "startHealth" | "startEnergy">,
   camera: BattleCamera,
   view: ViewSize,
   map: SmallMap | null,
@@ -46,7 +48,7 @@ export function drawOverlay(
   // The tags go over the numbers, which soon float out from behind them.
   if (tagged) {
     c.font = NAME_FONT;
-    for (const tag of nameTags(scene, startHealth, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
+    for (const tag of nameTags(scene, full, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
   }
 
   if (map) drawMap(c, map);
@@ -108,8 +110,9 @@ function drawMap(c: CanvasRenderingContext2D, { x, y, width, height, walls, robo
   }
 }
 
-/** A tag with two corners cut off: a number on its robot's colour, the name, and under them a bar of its health. */
-function drawTag(c: CanvasRenderingContext2D, { robot, number, name, health, selected, x, y, width, height }: NameTag) {
+/** A tag with two corners cut off: a number on its robot's colour, the name, and under them bars of its health and energy. */
+function drawTag(c: CanvasRenderingContext2D, tag: NameTag) {
+  const { robot, number, name, health, energy, selected, x, y, width, height } = tag;
   const colour = colourOf(robot);
   const cut = 5;
   c.beginPath();
@@ -140,12 +143,16 @@ function drawTag(c: CanvasRenderingContext2D, { robot, number, name, health, sel
   c.fillText(name, x + from, lettering, Math.max(1, width - from - TAG.gap + 1));
 
   const step = (width - 2 * BAR.inset) / BAR.segments;
-  for (let segment = 0; segment < BAR.segments; segment++) {
-    const full = Math.min(1, Math.max(0, health * BAR.segments - segment));
-    const left = x + BAR.inset + segment * step;
-    c.fillStyle = COLOURS.barBack;
-    c.fillRect(left, y + BAR.below, step - 1, BAR.height);
-    c.fillStyle = healthColour(health);
-    c.fillRect(left, y + BAR.below, (step - 1) * full, BAR.height);
-  }
+  const bar = (share: number, { below, height: thick }: { below: number; height: number }, fill: string) => {
+    for (let segment = 0; segment < BAR.segments; segment++) {
+      const full = Math.min(1, Math.max(0, share * BAR.segments - segment));
+      const left = x + BAR.inset + segment * step;
+      c.fillStyle = COLOURS.barBack;
+      c.fillRect(left, y + below, step - 1, thick);
+      c.fillStyle = fill;
+      c.fillRect(left, y + below, (step - 1) * full, thick);
+    }
+  };
+  bar(health, BAR.health, healthColour(health));
+  bar(energy, BAR.energy, COLOURS.energy);
 }

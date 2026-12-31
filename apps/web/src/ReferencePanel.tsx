@@ -125,6 +125,7 @@ export function ReferencePanel() {
                 "Moving and aiming",
                 "The radar",
                 "Weapons",
+                "Energy and the shield",
                 "Events",
                 "Replies and refusals",
                 "The budget, errors and the log",
@@ -170,10 +171,11 @@ export function ReferencePanel() {
             <pre className={styles.example}>{starterProgram}</pre>
             <p>
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
-              the tick before. Then bodies and turrets turn, robots move and slide round each other, shots fired leave
-              their turrets, shots in flight move and do their damage, and robots with no health left are destroyed. No
-              robot gains from its program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND}{" "}
-              ticks a second.
+              the tick before. Then shields go up or down, bodies, turrets and shields turn, robots move and slide round
+              each other, shots fired leave their turrets, shots in flight move and do their damage or are stopped by a
+              shield, energy refills or pays for a raised shield, and robots with no health left are destroyed. No robot
+              gains from its program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks
+              a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -242,8 +244,9 @@ export function ReferencePanel() {
             </p>
             <p>
               A scan reports the robots and missiles in the arc, nearest first, each with a bearing and a distance, and
-              robots with their names. It also reports the distance to the nearest wall or boundary along its centre
-              line. It does not tell a robot's heading, speed, health or ammo, and it cannot see gun shots.
+              robots with their names and whether their shields are up. It also reports the distance to the nearest wall
+              or boundary along its centre line. It does not tell a robot's heading, speed, health, energy or ammo, nor
+              which way its shield points, and it cannot see gun shots.
             </p>
             <p>
               What it reports is exact at point-blank and less so with distance. At full range, distance may be out by
@@ -300,11 +303,59 @@ export function ReferencePanel() {
               others, then by health. Robots level on both share a place.
             </p>
 
+            <h2 id="reference-Energy and the shield">Energy and the shield</h2>
+            <p>
+              A robot starts with {rules.startEnergy} energy, the most it can hold. Only the shield uses it: moving,
+              aiming, scanning and firing never do. It refills by itself whenever the shield is down.
+            </p>
+            <p>
+              <code>raiseShield(heading)</code> raises a shield that covers exactly half the robot, centred on any
+              compass heading, whichever way the body and the turret face. It protects from the tick it is raised in and
+              stays up until <code>lowerShield()</code> or until its energy runs out. Raising it along another heading
+              turns it there.
+            </p>
+            <table className={styles.numbers}>
+              <tbody>
+                <tr>
+                  <th>Energy refills</th>
+                  <td>{rules.energyRefill} a tick, while the shield is down</td>
+                </tr>
+                <tr>
+                  <th>A raised shield uses</th>
+                  <td>
+                    {rules.shieldUpkeep} energy a tick, and {rules.shieldHitCost} for each point of damage it stops
+                  </td>
+                </tr>
+                <tr>
+                  <th>Raising it needs</th>
+                  <td>at least {rules.shieldLeastEnergy} energy</td>
+                </tr>
+                <tr>
+                  <th>Shield turns</th>
+                  <td>{rules.shieldTurnRate}° a tick, once it is up</td>
+                </tr>
+                <tr>
+                  <th>Once down, it stays down</th>
+                  <td>{rules.shieldWait} ticks at least, whether it was lowered or ran out of energy</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              A gun shot is stopped if it strikes the half of the body that is covered, and a blast if its centre lies
+              on that side. What is stopped does no damage at all, and counts as damage dealt by nobody. The hit that
+              uses up the last of the energy is still stopped in full, as is every other from that side in the same
+              tick.
+            </p>
+            <p>
+              A raised shield stops its own robot too: weapons neither fire nor reload until it is down. A robot can
+              lower its shield and fire in the same tick.
+            </p>
+
             <h2 id="reference-Events">Events</h2>
             <p>
-              An event tells of something that happened in the tick before: your robot was hit, it ran into something,
-              one of its shots landed, or a robot was destroyed. Event handlers run at the start of your program's turn,
-              in the order things happened, before the tick handler.
+              An event tells of something that happened in the tick before: your robot was hit, its shield stopped a
+              hit, it ran into something, one of its shots landed, or a robot was destroyed. Event handlers run at the
+              start of your program's turn, in the order things happened, before the tick handler.
             </p>
             <p>
               Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round
@@ -335,6 +386,30 @@ export function ReferencePanel() {
                     <code>"no-ammo"</code>
                   </th>
                   <td>The weapon has no shots left.</td>
+                </tr>
+                <tr>
+                  <th>
+                    <code>"shield-up"</code>
+                  </th>
+                  <td>A weapon cannot fire while the shield is up.</td>
+                </tr>
+                <tr>
+                  <th>
+                    <code>"firing"</code>
+                  </th>
+                  <td>The shield cannot be raised in a tick that has already fired.</td>
+                </tr>
+                <tr>
+                  <th>
+                    <code>"shield-waiting"</code>
+                  </th>
+                  <td>The shield was up too recently to be raised again.</td>
+                </tr>
+                <tr>
+                  <th>
+                    <code>"no-energy"</code>
+                  </th>
+                  <td>There is too little energy to raise the shield.</td>
                 </tr>
                 <tr>
                   <th>

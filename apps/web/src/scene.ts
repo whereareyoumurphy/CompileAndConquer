@@ -9,6 +9,14 @@ import {
 import { effectsAt, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
 import type { RadarChoice } from "./radar.ts";
 
+/** A shield as it should be drawn: half a dome round its robot. */
+export interface SceneShield {
+  /** The compass heading of the middle of the half it covers. */
+  heading: number;
+  /** 1 while it is up, fading to 0 once it has dropped. */
+  strength: number;
+}
+
 /** One robot as it should be drawn at a moment in time. */
 export interface SceneRobot {
   name: string;
@@ -19,6 +27,9 @@ export interface SceneRobot {
   /** The compass heading the turret points along. */
   turretHeading: number;
   health: number;
+  energy: number;
+  /** Null when it has none up and none still fading. */
+  shield: SceneShield | null;
   /** A destroyed robot stays in the scene, where it fell. */
   destroyed: boolean;
   /** How strongly the robot shows it has just been hit: 1 at the moment, fading to 0. */
@@ -109,6 +120,8 @@ export interface SceneOptions {
 /** How long a robot's flash lasts after a hit, and how long a blast takes to spread and fade, in ticks. */
 const FLASH_TICKS = 6;
 const BLAST_TICKS = 6;
+/** How long a shield takes to fade once it drops, in ticks: many are up too briefly to be noticed otherwise. */
+const SHIELD_FADE_TICKS = 8;
 /** How long a damage number floats, and how far back a trail reaches, in ticks. */
 const DAMAGE_TICKS = 24;
 const TRAIL_TICKS = 60;
@@ -189,6 +202,22 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     return frame && t - frame.tick;
   };
 
+  const shieldOf = (robot: number): SceneShield | null => {
+    const { health, shieldHeading } = from.robots[robot]!;
+    if (health === 0) return null;
+    if (shieldHeading !== null) {
+      const turn = angleBetween(shieldHeading, to.robots[robot]!.shieldHeading ?? shieldHeading);
+      return { heading: normaliseHeading(shieldHeading + turn * part), strength: 1 };
+    }
+    for (const frame of recent(SHIELD_FADE_TICKS)) {
+      // One that ran out of energy says where it pointed: it may have been raised in that same tick.
+      const out = frame.happened.find((h) => h.type === "shieldOut" && h.robot === robot);
+      const heading = out?.type === "shieldOut" ? out.heading : frames[frame.tick - 1]?.robots[robot]!.shieldHeading;
+      if (heading != null) return { heading, strength: 1 - (t - frame.tick) / SHIELD_FADE_TICKS };
+    }
+    return null;
+  };
+
   const robots = header.robots.map(({ name }, i): SceneRobot => {
     const a = from.robots[i]!;
     const b = to.robots[i]!;
@@ -199,6 +228,8 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       heading: normaliseHeading(a.heading + angleBetween(a.heading, b.heading) * part),
       turretHeading: normaliseHeading(a.turretHeading + angleBetween(a.turretHeading, b.turretHeading) * part),
       health: a.health,
+      energy: a.energy,
+      shield: shieldOf(i),
       destroyed: a.health === 0,
       flash: Math.max(0, 1 - (sinceHurt(i) ?? FLASH_TICKS) / FLASH_TICKS),
       wear: wearOf(a.health, ruleset.startHealth),

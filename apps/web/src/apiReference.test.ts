@@ -130,10 +130,13 @@ describe("the reference read from the real declarations", () => {
       "turnBy",
       "aimTo",
       "aimBy",
+      "raiseShield",
+      "lowerShield",
       "fire",
       "scan",
       "onTick",
       "onHit",
+      "onShieldHit",
       "onCollide",
       "onShotLanded",
       "onRobotDestroyed",
@@ -168,7 +171,11 @@ describe("the reference read from the real declarations", () => {
       "health",
       "gun",
       "missile",
+      "energy",
+      "shield",
     ]);
+    expect(named("ShieldReading").members.map((member) => member.name)).toEqual(["up", "heading", "waitTicks"]);
+    expect(named("RobotContact").members.map((member) => member.name)).toEqual(["name", "shieldUp"]);
     expect(named("ScanResult").members.map((member) => member.name)).toEqual([
       "wallSeen",
       "wallDistance",
@@ -181,5 +188,14 @@ describe("the reference read from the real declarations", () => {
     const numbers = named("RulesetNumbers").members.map((member) => member.name);
     expect(numbers.length).toBeGreaterThan(30);
     for (const name of numbers) expect(defaultRuleset[name as keyof typeof defaultRuleset], name).toBeTypeOf("number");
+    // And all of them, so that a new one cannot be forgotten.
+    expect(new Set(numbers)).toEqual(new Set(Object.keys(defaultRuleset)));
+  });
+
+  it("names every reason an action can be refused for in what it says of a reply", () => {
+    const reasons = [...named("Refusal").signature.matchAll(/"([\w-]+)"/g)].map(([, reason]) => reason!);
+    expect(reasons).toEqual(expect.arrayContaining(["no-energy", "shield-up", "shield-waiting", "firing"]));
+    const { doc } = named("Reply").members.find((member) => member.name === "reason")!;
+    for (const reason of reasons) expect(doc).toContain(`"${reason}"`);
   });
 });

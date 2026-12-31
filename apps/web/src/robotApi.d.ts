@@ -6,7 +6,7 @@
 type Weapon = "gun" | "missile";
 
 /** Why an action was refused. Empty text when it was accepted. */
-type Refusal = "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned";
+type Refusal = "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned" | "no-energy" | "shield-up" | "shield-waiting" | "firing";
 
 /** What every action answers. */
 interface Reply {
@@ -14,7 +14,10 @@ interface Reply {
   readonly ok: boolean;
   /**
    * Why not, when `ok` is false: `"bad-value"` for a value that means nothing, `"in-setup"` for
-   * an action or scan made outside the handlers, `"reloading"`, `"no-ammo"` or `"already-scanned"`.
+   * an action or scan made outside the handlers, `"reloading"`, `"no-ammo"`, `"already-scanned"`,
+   * `"no-energy"` for too little energy to raise the shield, `"shield-up"` for a weapon asked for while
+   * the shield is up, `"shield-waiting"` when the shield was up too recently to be raised, or `"firing"`
+   * for the shield asked for in a tick that has already fired.
    */
   readonly reason: Refusal;
   /** True if a number beyond a limit was cut down to the limit and accepted. */
@@ -31,6 +34,15 @@ interface WeaponReading {
   readonly ready: boolean;
 }
 
+/** The robot's shield, as it stands this tick. */
+interface ShieldReading {
+  readonly up: boolean;
+  /** The compass heading it points along, the middle of the half it covers; 0 while it is down. */
+  readonly heading: number;
+  /** Ticks until it can be raised again after it was up; 0 when it need not wait. */
+  readonly waitTicks: number;
+}
+
 /** Something the radar found. */
 interface Contact {
   /** The compass heading from this robot to it. */
@@ -41,6 +53,8 @@ interface Contact {
 /** A robot the radar found. */
 interface RobotContact extends Contact {
   readonly name: string;
+  /** Whether its shield is up. Not which way it points. */
+  readonly shieldUp: boolean;
 }
 
 /** What a scan answers: a reply plus what it found. */
@@ -71,6 +85,9 @@ interface RobotReadings {
   readonly health: number;
   readonly gun: WeaponReading;
   readonly missile: WeaponReading;
+  /** What a raised shield uses. It refills by itself while the shield is down. */
+  readonly energy: number;
+  readonly shield: ShieldReading;
 }
 
 /** This robot, as it stood at the end of the previous tick. */
@@ -131,6 +148,20 @@ interface RulesetNumbers {
   readonly missileAmmo: number;
   /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
   readonly blastRadius: number;
+  /** The energy every robot starts with, and the most it can hold. */
+  readonly startEnergy: number;
+  /** Energy that comes back each tick while no shield is up. */
+  readonly energyRefill: number;
+  /** Energy a raised shield uses each tick. */
+  readonly shieldUpkeep: number;
+  /** Energy a shield uses for each point of damage it stops. */
+  readonly shieldHitCost: number;
+  /** The least energy a shield can be raised with. */
+  readonly shieldLeastEnergy: number;
+  /** Degrees per tick a shield turns, once it is raised. */
+  readonly shieldTurnRate: number;
+  /** Ticks a shield stays down for, at least, once it is lowered or runs out of energy. */
+  readonly shieldWait: number;
   /** Least distance between two robots' starting positions. */
   readonly startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -169,7 +200,12 @@ declare function aimTo(heading: number): Reply;
 /** Swings the turret by this many degrees from where it points now. Positive is clockwise. */
 declare function aimBy(degrees: number): Reply;
 
-/** Fires a weapon along the turret's heading, if it is loaded. */
+/** Raises the shield along a compass heading, or turns it there if it is already up. It stays up until it is lowered or energy runs out, and weapons neither fire nor reload behind it. */
+declare function raiseShield(heading: number): Reply;
+/** Lowers the shield. */
+declare function lowerShield(): Reply;
+
+/** Fires a weapon along the turret's heading, if it is loaded and the shield is down. */
 declare function fire(weapon: Weapon): Reply;
 
 /** Looks along a compass heading with an arc `width` degrees wide. One scan a tick. */
@@ -181,6 +217,8 @@ declare function scan(heading: number, width: number): ScanResult;
 declare function onTick(handler: () => void): void;
 /** Sets what runs when this robot was hit in the previous tick. `bearing` is where the shot came from. */
 declare function onHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
+/** Sets what runs when this robot's shield stopped a shot or a blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
+declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
 /** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
 /** Sets what runs when one of this robot's shots damaged a robot in the previous tick. */

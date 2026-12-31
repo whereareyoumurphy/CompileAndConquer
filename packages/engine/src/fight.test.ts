@@ -257,6 +257,7 @@ describe("the end of a battle", () => {
         kills: 1,
         gun: { fired, hit: 20, damage: 100 },
         missile: { fired: 0, hit: 0, damage: 0 },
+        shield: { hits: 0, damage: 0 },
         ticksSurvived: ticks,
       },
       {
@@ -267,6 +268,7 @@ describe("the end of a battle", () => {
         kills: 0,
         gun: { fired: 0, hit: 0, damage: 0 },
         missile: { fired: 0, hit: 0, damage: 0 },
+        shield: { hits: 0, damage: 0 },
         ticksSurvived: ticks,
       },
     ]);

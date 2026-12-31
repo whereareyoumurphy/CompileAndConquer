@@ -42,7 +42,17 @@ export async function loadSandbox(options: LoadSandboxOptions = {}): Promise<San
 export interface Reply {
   ok: boolean;
   /** Why not, when `ok` is false; empty otherwise. */
-  reason: "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned";
+  reason:
+    | ""
+    | "bad-value"
+    | "in-setup"
+    | "reloading"
+    | "no-ammo"
+    | "already-scanned"
+    | "no-energy"
+    | "shield-up"
+    | "shield-waiting"
+    | "firing";
   /** True if a number beyond a limit was cut down to the limit. */
   clamped: boolean;
 }
@@ -69,16 +79,22 @@ export interface Readings {
   gunReload: number;
   missileAmmo: number;
   missileReload: number;
+  energy: number;
+  /** The compass heading the shield points along, or null while it is down. */
+  shieldHeading: number | null;
+  /** Ticks until the shield can be raised again; 0 when nothing but energy could keep it down. */
+  shieldWait: number;
 }
 
 /** Something that happened to or because of a robot in the previous tick, as its program is told of it. */
 export type ProgramEvent =
   | { type: "hit"; event: { weapon: string; damage: number; bearing: number } }
+  | { type: "shieldHit"; event: { weapon: string; damage: number; bearing: number } }
   | { type: "collide"; event: { with: "wall" | "boundary" | "robot"; bearing: number } }
   | { type: "shotLanded"; event: { weapon: string; target: string; damage: number } }
   | { type: "robotDestroyed"; event: { name: string } };
 
-export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy";
+export type ActionName = "setSpeed" | "turnTo" | "turnBy" | "aimTo" | "aimBy" | "raiseShield" | "lowerShield";
 
 /** What the battle provides to one robot's program. */
 export interface ProgramHost {
@@ -242,10 +258,21 @@ const IDLE = "The robot sits idle for the rest of the battle.";
 /** A quiet program's memory is measured every this many ticks: a little over a second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
 
-const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy"];
+const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "raiseShield", "lowerShield"];
 
 // Reply codes passed from the host into the sandbox, where the reply record is built.
-const REASONS: Reply["reason"][] = ["", "", "bad-value", "in-setup", "reloading", "no-ammo"];
+const REASONS: Reply["reason"][] = [
+  "",
+  "",
+  "bad-value",
+  "in-setup",
+  "reloading",
+  "no-ammo",
+  "no-energy",
+  "shield-up",
+  "shield-waiting",
+  "firing",
+];
 const OK_CLAMPED = 1;
 const IN_SETUP = 3;
 const codeFor = (reply: Reply) => (reply.ok ? (reply.clamped ? OK_CLAMPED : 0) : REASONS.indexOf(reply.reason));
@@ -274,7 +301,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   const compass = (degrees) => { const h = degrees % 360; return h < 0 ? h + 360 : h; };
   const angleBetween = (from, to) => { const d = compass(to - from); return d > 180 ? d - 360 : d; };
   let tickHandler = null;
-  const eventHandlers = { hit: null, collide: null, shotLanded: null, robotDestroyed: null };
+  const eventHandlers = { hit: null, shieldHit: null, collide: null, shotLanded: null, robotDestroyed: null };
   const handlerSetter = (apiName, set) =>
     define(apiName, (handler) => {
       if (typeof handler !== "function") throw new TypeError(apiName + " needs a function");
@@ -308,6 +335,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   define("aimedAt", (heading, tolerance) => abs(angleBetween(self.turretHeading, heading)) <= tolerance);
   handlerSetter("onTick", (handler) => { tickHandler = handler; });
   handlerSetter("onHit", (handler) => { eventHandlers.hit = handler; });
+  handlerSetter("onShieldHit", (handler) => { eventHandlers.shieldHit = handler; });
   handlerSetter("onCollide", (handler) => { eventHandlers.collide = handler; });
   handlerSetter("onShotLanded", (handler) => { eventHandlers.shotLanded = handler; });
   handlerSetter("onRobotDestroyed", (handler) => { eventHandlers.robotDestroyed = handler; });
@@ -318,12 +346,15 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload) {
+    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, energy, shieldHeading, waitTicks) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
         name, x, y, heading, speed, turretHeading, health,
         gun: weapon(gunAmmo, gunReload),
         missile: weapon(missileAmmo, missileReload),
+        energy,
+        // No heading at all crosses from the game as a negative one.
+        shield: freeze({ up: shieldHeading >= 0, heading: shieldHeading >= 0 ? shieldHeading : 0, waitTicks }),
       });
       define("robot", self);
       define("battle", freeze({ tick, arenaWidth, arenaHeight }));
@@ -379,6 +410,9 @@ export function startProgram(
       r.gunReload,
       r.missileAmmo,
       r.missileReload,
+      r.energy,
+      r.shieldHeading ?? -1,
+      r.shieldWait,
     ].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();

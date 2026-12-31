@@ -1,10 +1,19 @@
-import type { Recording, Weapon } from "@compile-and-conquer/engine";
+import type { Recording } from "@compile-and-conquer/engine";
 
 /** One weapon as it stood at the end of a tick. */
 export interface WeaponReadings {
   ammo: number;
   /** Ticks until it can fire again; 0 when it is loaded. */
   reloadTicks: number;
+}
+
+/** The shield as it stood at the end of a tick. */
+export interface ShieldReadings {
+  up: boolean;
+  /** The compass heading it points along while it is up; 0 while it is down. */
+  heading: number;
+  /** Ticks until it can be raised again, if there is the energy for it. */
+  waitTicks: number;
 }
 
 /** What the battle view shows of one robot at one tick: what its program reads of itself in the tick after. */
@@ -18,6 +27,8 @@ export interface Readings {
   destroyed: boolean;
   gun: WeaponReadings;
   missile: WeaponReadings;
+  energy: number;
+  shield: ShieldReadings;
   /**
    * The budget its program used, in whole units, out of what it was allowed: in the tick, or
    * before the first tick in setup, which has a budget of its own. Null if the recording does not say.
@@ -25,23 +36,10 @@ export interface Readings {
   budget: { used: number; allowed: number; of: "tick" | "setup" } | null;
 }
 
-/**
- * A robot's readings at a tick of a recording. A recording keeps ammo but not reload, so
- * reload is worked out from when the weapon last fired and the ruleset's reload time.
- */
+/** A robot's readings at a tick of a recording. */
 export function readingsAt(recording: Recording, robot: number, tick: number): Readings {
   const { ruleset } = recording.header;
-  const { x, y, heading, turretHeading, speed, health, gunAmmo, missileAmmo } = recording.frames[tick]!.robots[robot]!;
-  const reloadTicks = (weapon: Weapon, reload: number) => {
-    // The tick a weapon fires in is the first of its reload.
-    for (let since = 0; since < reload - 1 && since <= tick; since++) {
-      const fired = recording.frames[tick - since]!.happened.some(
-        (h) => h.type === "shot" && h.robot === robot && h.weapon === weapon,
-      );
-      if (fired) return reload - 1 - since;
-    }
-    return 0;
-  };
+  const { x, y, heading, turretHeading, speed, health, energy, ...state } = recording.frames[tick]!.robots[robot]!;
   const used = recording.private[robot]?.budgetUsed[tick];
   return {
     x,
@@ -51,8 +49,10 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
     speed,
     health,
     destroyed: health === 0,
-    gun: { ammo: gunAmmo, reloadTicks: reloadTicks("gun", ruleset.gunReload) },
-    missile: { ammo: missileAmmo, reloadTicks: reloadTicks("missile", ruleset.missileReload) },
+    gun: { ammo: state.gunAmmo, reloadTicks: state.gunReload },
+    missile: { ammo: state.missileAmmo, reloadTicks: state.missileReload },
+    energy,
+    shield: { up: state.shieldHeading !== null, heading: state.shieldHeading ?? 0, waitTicks: state.shieldWait },
     // A recording's first figure is what setup used; every one after it is a tick's.
     budget:
       used === undefined
@@ -61,4 +61,11 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
           ? { used, allowed: ruleset.setupBudget, of: "setup" }
           : { used, allowed: ruleset.tickBudget, of: "tick" },
   };
+}
+
+/** The shield in words: whether it is up, or could be, and what it is waiting for if not. `leastEnergy` is what raising it takes. */
+export function shieldText({ energy, shield }: Pick<Readings, "energy" | "shield">, leastEnergy: number): string {
+  if (shield.up) return `up, ${Math.round(shield.heading) % 360}°`;
+  if (energy < leastEnergy) return `needs ${leastEnergy} energy`;
+  return shield.waitTicks > 0 ? `waiting ${shield.waitTicks}` : "ready";
 }

@@ -38,6 +38,11 @@ function battle(
         health: tick >= (destroyed[i] ?? Infinity) ? 0 : 100,
         gunAmmo: 100,
         missileAmmo: 8,
+        gunReload: 0,
+        missileReload: 0,
+        energy: 100,
+        shieldHeading: null,
+        shieldWait: 0,
       };
     }),
   }));

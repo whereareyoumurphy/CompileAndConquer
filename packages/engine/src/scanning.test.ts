@@ -53,9 +53,11 @@ describe("a program's scan", () => {
     expect(says(`scan(${bearing} + 180, 45).robots.length === 0`)).toBe(true);
   });
 
-  it("reveals nothing of a robot but its name, bearing and distance", () => {
+  it("reveals nothing of a robot but its name, bearing, distance and whether its shield is up", () => {
     const { bearing, says } = duel();
-    expect(says(`Object.keys(scan(${bearing}, 20).robots[0]).sort().join() === "bearing,distance,name"`)).toBe(true);
+    expect(says(`Object.keys(scan(${bearing}, 20).robots[0]).sort().join() === "bearing,distance,name,shieldUp"`)).toBe(
+      true,
+    );
   });
 
   it("does not reach a robot more than 600 away", () => {

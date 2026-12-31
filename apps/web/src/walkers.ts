@@ -82,12 +82,16 @@ onTick(() => {
 });
 `;
 
-/** Drives about looking where it is going, turns away from walls and from hits, and shoots at any robot ahead. */
+/** Drives about looking where it is going, turns away from walls and from hits, shields the side it was last hit on for a while, and shoots at any robot ahead. */
 const scout = `
 let dodge = 0;
-onHit((hit) => { dodge = hit.bearing + 90; log("hit", hit); });
+let guardUntil = 0;
+const guard = (hit) => { raiseShield(hit.bearing); guardUntil = battle.tick + 80; };
+onHit((hit) => { dodge = hit.bearing + 90; log("hit", hit); guard(hit); });
+onShieldHit(guard);
 
 onTick(() => {
+  if (robot.shield.up && battle.tick >= guardUntil) lowerShield();
   const ahead = scan(robot.heading, 20);
   aimTo(robot.heading);
   if (ahead.robots.length > 0 && aimedAt(ahead.robots[0].bearing, 6)) fire("gun");

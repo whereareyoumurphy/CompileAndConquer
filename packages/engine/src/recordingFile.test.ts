@@ -85,6 +85,21 @@ describe("a file that is not a recording this game can play", () => {
     ["a frame without one of the robots", (c: any) => c.frames[40].robots.pop()],
     ["a robot placed nowhere", (c: any) => (c.frames[40].robots[0].x = null)],
     ["a robot without health", (c: any) => delete c.frames[40].robots[2].health],
+    ["a robot without energy", (c: any) => delete c.frames[40].robots[2].energy],
+    ["a robot that does not say if its shield is up", (c: any) => delete c.frames[40].robots[2].shieldHeading],
+    ["a robot without a weapon's reload", (c: any) => delete c.frames[40].robots[2].gunReload],
+    [
+      "a hit a shield stopped that does not say how much it stopped",
+      (c: any) => c.frames[40].happened.push({ type: "shieldHit", robot: 1, by: 0, weapon: "gun" }),
+    ],
+    [
+      "a hit a shield stopped that does not say who fired",
+      (c: any) => c.frames[40].happened.push({ type: "shieldHit", robot: 1, weapon: "gun", damage: 5 }),
+    ],
+    [
+      "a shield that ran out without saying where it pointed",
+      (c: any) => c.frames[40].happened.push({ type: "shieldOut", robot: 1 }),
+    ],
     ["a frame without its projectiles", (c: any) => delete c.frames[40].projectiles],
     ["a projectile without a heading", (c: any) => c.frames[40].projectiles.push({ id: 1, weapon: "gun", x: 1, y: 2 })],
     ["a frame without what happened", (c: any) => delete c.frames[40].happened],
@@ -148,6 +163,8 @@ describe("a file that is not a recording this game can play", () => {
       (c: any) =>
         c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 }),
     ],
+    ["a ruleset without the energy robots start with", (c: any) => delete c.header.ruleset.startEnergy],
+    ["statistics that do not say what a shield stopped", (c: any) => delete c.result.statistics[1].shield],
     ["a ruleset without the health robots start with", (c: any) => delete c.header.ruleset.startHealth],
     ["a ranking that leaves a robot out", (c: any) => c.result.ranking.pop()],
     ["statistics that leave a figure out", (c: any) => delete c.result.statistics[1].kills],

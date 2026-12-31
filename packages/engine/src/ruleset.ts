@@ -43,6 +43,20 @@ export interface Ruleset {
   missileAmmo: number;
   /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
   blastRadius: number;
+  /** The energy every robot starts with, and the most it can hold. */
+  startEnergy: number;
+  /** Energy that comes back each tick while no shield is up. */
+  energyRefill: number;
+  /** Energy a raised shield uses each tick. */
+  shieldUpkeep: number;
+  /** Energy a shield uses for each point of damage it stops. */
+  shieldHitCost: number;
+  /** The least energy a shield can be raised with. */
+  shieldLeastEnergy: number;
+  /** Degrees per tick, once it is raised. */
+  shieldTurnRate: number;
+  /** Ticks a shield stays down for, at least, once it is lowered or runs out of energy. */
+  shieldWait: number;
   /** Least distance between two robots' starting positions. */
   startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -90,6 +104,13 @@ export const defaultRuleset: Ruleset = {
   missileReload: 120,
   missileAmmo: 8,
   blastRadius: 40,
+  startEnergy: 100,
+  energyRefill: 0.2,
+  shieldUpkeep: 0.5,
+  shieldHitCost: 1,
+  shieldLeastEnergy: 10,
+  shieldTurnRate: 12,
+  shieldWait: 10,
   startSeparation: 200,
   startClearance: 50,
   tickBudget: 5,
