@@ -33,7 +33,7 @@ A single fight between robots in an arena, from drop-in to result.
 _Avoid_: Match, game, fight
 
 **Arena**:
-The bounded space a battle takes place in, optionally containing walls.
+The bounded space a battle takes place in, with its replenishment spots and optionally walls.
 _Avoid_: Map, level
 
 **Boundary**:

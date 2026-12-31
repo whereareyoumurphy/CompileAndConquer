@@ -1,3 +1,4 @@
+import { REPLENISHMENT_KINDS } from "@compile-and-conquer/engine";
 import {
   Color,
   DirectionalLight,
@@ -193,7 +194,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   const missiles = copiesOf(kept(missileModel()));
   const mines = copiesOf(kept(mineModel()));
   // One of each kind, of which at most one is shown.
-  const replenishments = (["repair", "ammunition"] as const).map((kind) => {
+  const replenishments = REPLENISHMENT_KINDS.map((kind) => {
     const model = place(kept(replenishmentModel(kind)), solid);
     world.add(model);
     return { kind, model };

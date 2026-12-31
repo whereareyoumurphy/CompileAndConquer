@@ -223,6 +223,17 @@ describe("the commentary on a battle", () => {
     ]);
   });
 
+  it("tells of a robot becoming damaged even when a repair in the same tick makes up for it", () => {
+    const gained = { health: 25, gunAmmo: 0, missileAmmo: 0, mineAmmo: 0 };
+    const recording = recordingOf([[hit(1, 0, "gun", 5), { type: "replenished", robot: 1, kind: "repair", gained }]]);
+    // It fell to 57 before the repair.
+    setHealth(recording, 1, 1, 82);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 1, robot: 1, text: "Dodger is damaged" },
+      { tick: 1, robot: 1, text: "Dodger repairs 25 health" },
+    ]);
+  });
+
   it("says when a robot is caught in its own blast, and when that destroys it", () => {
     const recording = recordingOf([
       [{ type: "blast", robot: 2, projectile: 4, x: 0, y: 0 }, hit(2, 2, "missile", 8.26)],

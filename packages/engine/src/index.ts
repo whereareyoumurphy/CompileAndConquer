@@ -6,7 +6,7 @@ export type { LogEntry, LogValue } from "./log.ts";
 export type { Mine } from "./mines.ts";
 export { distanceToObstacle, type Contact, type RobotContact } from "./radar.ts";
 export * from "./recordingFile.ts";
-export type { Replenishment, ReplenishmentKind } from "./replenishments.ts";
+export { REPLENISHMENT_KINDS, type Replenishment, type ReplenishmentKind } from "./replenishments.ts";
 export * from "./ruleset.ts";
 export type { Harm, Projectile, Weapon } from "./weapons.ts";
 export {

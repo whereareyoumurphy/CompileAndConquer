@@ -1,4 +1,5 @@
 import type { Recording } from "./battle.ts";
+import { REPLENISHMENT_KINDS } from "./replenishments.ts";
 
 /** The format version this game writes and reads. */
 export const RECORDING_FORMAT_VERSION = 2;
@@ -87,7 +88,7 @@ export function readRecording(text: string): RecordingRead {
 
   const isRobot = (index: unknown) =>
     Number.isInteger(index) && (index as number) >= 0 && (index as number) < robots.length;
-  const isKind = (kind: unknown) => kind === "repair" || kind === "ammunition";
+  const isKind = (kind: unknown) => REPLENISHMENT_KINDS.some((known) => known === kind);
   const isFrame = (frame: unknown, tick: number) =>
     isObject(frame) &&
     frame.tick === tick &&

@@ -10,7 +10,7 @@ export interface Comment {
   text: string;
 }
 
-/** Damage as it is shown: to one decimal place at most. */
+/** An amount of health or damage as it is shown: to one decimal place at most. */
 const points = (damage: number) => String(Math.round(damage * 10) / 10);
 
 /** A list of names as it is said: "A", "A and B", "A, B and C". */
@@ -56,7 +56,13 @@ export function commentary(recording: Recording): Comment[] {
       comments.push({ tick, robot: by, text: `${by === robot ? toItself : toAnother} (-${points(damage)})` });
     }
     // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.
-    robots.forEach(({ health }, robot) => {
+    robots.forEach(({ health: left }, robot) => {
+      // How far it fell in this tick, before any repair at the end of it.
+      const health = happened.reduce(
+        (before, event) =>
+          event.type === "replenished" && event.robot === robot ? before - event.gained.health : before,
+        left,
+      );
       const wear = wearOf(health, startHealth);
       if (health === 0 || WEARS.indexOf(wear) <= WEARS.indexOf(told[robot]!)) return;
       told[robot] = wear;

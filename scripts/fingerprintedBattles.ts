@@ -7,7 +7,10 @@ export interface FingerprintedBattle {
   setup: BattleSetup;
 }
 
-/** Chosen because every battle below then has hits with both weapons, a collision and a robot destroyed: see the tests. */
+/**
+ * Chosen because every battle below then has hits with both weapons, a collision and a robot destroyed, and between
+ * them they have the rest that the tests ask for, such as both kinds of replenishment taken.
+ */
 const SEED = 279;
 /** Three minutes, as a battle has unless the player changes it. */
 const TIME_LIMIT = 4320;

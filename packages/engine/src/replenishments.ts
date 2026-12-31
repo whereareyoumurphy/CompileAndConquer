@@ -3,7 +3,8 @@ import type { Random } from "./random.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 /** What a replenishment restores: health, or some of each weapon's ammo and of the mines. */
-export type ReplenishmentKind = "repair" | "ammunition";
+export const REPLENISHMENT_KINDS = ["repair", "ammunition"] as const;
+export type ReplenishmentKind = (typeof REPLENISHMENT_KINDS)[number];
 
 /** A replenishment lying in the arena, at one of its spots. */
 export interface Replenishment {
