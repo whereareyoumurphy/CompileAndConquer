@@ -259,7 +259,7 @@ declare function scan(heading: number, width: number): ScanResult;
 declare function onTick(handler: () => void): void;
 /** Sets what runs when this robot was hit in the previous tick, by a shot, a missile's blast, a mine or ramming, its own included. `bearing` is where it came from. */
 declare function onHit(handler: (hit: { readonly weapon: Harm; readonly damage: number; readonly bearing: number }) => void): void;
-/** Sets what runs when this robot's shield stopped a shot or a blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
+/** Sets what runs when this robot's shield stopped a gun shot or a missile's blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
 declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
 /** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;

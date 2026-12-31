@@ -175,7 +175,7 @@ export interface RammingHitHappening extends AnyHit {
 
 export type HitHappening = ShotHitHappening | MineHitHappening | RammingHitHappening;
 
-/** A robot's shield stopping a gun shot, or the part of a blast that would have caught the robot. */
+/** A robot's shield stopping a gun shot, or the part of a missile's blast that would have caught the robot. */
 export interface ShieldHitHappening extends Omit<ShotHitHappening, "type" | "damage"> {
   type: "shieldHit";
   /** The damage it stopped: all that the shot would have done. */
@@ -716,7 +716,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       }
 
       // 6. Projectiles move and mines are set off; shots and missile blasts do their damage unless a shield stops them,
-      // and mines do theirs whatever is up. A destroyed robot's shots fly on, and its mines lie on. Who is hit is
+      // and no shield stops a mine. A destroyed robot's shots fly on, and its mines lie on. Who is hit is
       // settled before any of the damage is done.
       const states = robots.map((robot) => robot.state);
       const flight = flyProjectiles(projectiles, states, arena, rules);

@@ -395,10 +395,10 @@ export function ReferencePanel() {
               </tbody>
             </table>
             <p>
-              A gun shot is stopped if it strikes the half of the body that is covered, and a blast if its centre lies
-              on that side. What is stopped does no damage at all, and counts as damage dealt by nobody. The hit that
-              uses up the last of the energy is still stopped in full, as is every other from that side in the same
-              tick.
+              A gun shot is stopped if it strikes the half of the body that is covered, and a missile's blast if its
+              centre lies on that side. What is stopped does no damage at all, and counts as damage dealt by nobody. The
+              hit that uses up the last of the energy is still stopped in full, as is every other from that side in the
+              same tick.
             </p>
             <p>
               A raised shield stops its own robot too: until it is down, weapons neither fire nor reload, and no mine

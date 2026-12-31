@@ -21,7 +21,8 @@ const GO = `const go = ({ x, y }) => {
   if (far > 2) turnTo(way);
   setSpeed(Math.abs(angleBetween(robot.heading, way)) < 5 ? Math.min(6, far / 4) : 0);
 };`;
-const place = (point: Point) => JSON.stringify(point);
+/** A place, as a program writes it. */
+const place = ({ x, y }: Point) => `{ x: ${x}, y: ${y} }`;
 const mineHits = (recording: Recording) =>
   recording.frames.flatMap(({ tick, happened }) =>
     happened
