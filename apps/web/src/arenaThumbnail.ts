@@ -13,11 +13,13 @@ export interface ArenaThumbnail {
   width: number;
   height: number;
   walls: PictureRectangle[];
+  /** Where replenishments can appear, measured across and down. */
+  spots: { x: number; y: number }[];
 }
 
 /**
  * The shapes of an arena's thumbnail, straight from the arena data. An arena measures up
- * from its bottom edge and a picture down from its top, so each wall is turned over.
+ * from its bottom edge and a picture down from its top, so everything in it is turned over.
  */
 export function arenaThumbnail(arena: Omit<Arena, "name">): ArenaThumbnail {
   return {
@@ -29,5 +31,6 @@ export function arenaThumbnail(arena: Omit<Arena, "name">): ArenaThumbnail {
       width: wall.width,
       height: wall.height,
     })),
+    spots: arena.replenishmentSpots.map(({ x, y }) => ({ x, y: arena.height - y })),
   };
 }

@@ -61,6 +61,14 @@ interface RobotContact extends Contact {
   readonly shieldUp: boolean;
 }
 
+/** What a replenishment restores: `"repair"` some health, or `"ammunition"` some gun rounds, missiles and mines. */
+type ReplenishmentKind = "repair" | "ammunition";
+
+/** A replenishment the radar found. */
+interface ReplenishmentContact extends Contact {
+  readonly kind: ReplenishmentKind;
+}
+
 /** What a scan answers: a reply plus what it found. */
 interface ScanResult extends Reply {
   /** Whether a wall or the boundary is within range on the scan's centre line. */
@@ -73,6 +81,8 @@ interface ScanResult extends Reply {
   readonly missiles: readonly Contact[];
   /** The mines in the arc within `rules.mineRadarRange`, nearest first, this robot's own included. Not whose they are, nor whether they are live. */
   readonly mines: readonly Contact[];
+  /** The replenishments in the arc, nearest first. No more than one is ever lying out. */
+  readonly replenishments: readonly ReplenishmentContact[];
 }
 
 // ---------- Readings (fixed for the whole tick) ----------
@@ -172,6 +182,16 @@ interface RulesetNumbers {
   readonly mineBlastRadius: number;
   /** How far away a scan finds a mine. */
   readonly mineRadarRange: number;
+  /** Ticks until the first replenishment appears, and from one being taken until the next appears. */
+  readonly replenishmentDelay: number;
+  /** Health a repair restores, up to what a robot starts with. */
+  readonly repairHealth: number;
+  /** Gun rounds that ammunition restores, up to what a robot starts with. */
+  readonly ammunitionGun: number;
+  /** Missiles that ammunition restores as well, up to what a robot starts with. */
+  readonly ammunitionMissile: number;
+  /** Mines that ammunition restores as well, up to what a robot starts with. */
+  readonly ammunitionMine: number;
   /** The energy every robot starts with, and the most it can hold. */
   readonly startEnergy: number;
   /** Energy that comes back each tick while no shield is up. */
@@ -265,6 +285,8 @@ declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly 
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
 /** Sets what runs when one of this robot's shots or mines, or its ramming, damaged another robot in the previous tick. */
 declare function onShotLanded(handler: (shot: { readonly weapon: Harm; readonly target: string; readonly damage: number }) => void): void;
+/** Sets what runs when this robot took a replenishment in the previous tick. `kind` is `"repair"` or `"ammunition"`; what it restored is in the readings already. */
+declare function onReplenished(handler: (taken: { readonly kind: ReplenishmentKind }) => void): void;
 /** Sets what runs when a robot was destroyed in the previous tick. */
 declare function onRobotDestroyed(handler: (gone: { readonly name: string }) => void): void;
 

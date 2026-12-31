@@ -17,8 +17,15 @@ import {
   type Sandbox,
 } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
-import { headingOf } from "./maths.ts";
+import { headingOf, tidy } from "./maths.ts";
 import { explodeMines, type Mine, type MineHit } from "./mines.ts";
+import {
+  nextReplenishment,
+  takersOf,
+  type Replenishment,
+  type ReplenishmentKind,
+  type Stocks,
+} from "./replenishments.ts";
 import { flyProjectiles, type Harm, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
@@ -199,6 +206,15 @@ export interface DestroyedHappening {
   weapon: Harm;
 }
 
+/** A robot taking a replenishment. Each of two that take the same one has its own. */
+export interface ReplenishedHappening {
+  type: "replenished";
+  robot: number;
+  kind: ReplenishmentKind;
+  /** What it really gained, which is less than the whole where that would be more than it started with. */
+  gained: Stocks;
+}
+
 /** One thing that happened in a tick. */
 export type Happening =
   | ScanHappening
@@ -211,7 +227,8 @@ export type Happening =
   | HitHappening
   | ShieldHitHappening
   | ShieldOutHappening
-  | DestroyedHappening;
+  | DestroyedHappening
+  | ReplenishedHappening;
 
 export interface Frame {
   tick: number;
@@ -221,6 +238,8 @@ export interface Frame {
   projectiles: Projectile[];
   /** Every mine lying in the arena at the end of the tick, in the order they were laid. */
   mines: Mine[];
+  /** The replenishment lying in the arena at the end of the tick, or null when none is. */
+  replenishment: Replenishment | null;
   /** What happened during the tick, in the order it happened. */
   happened: Happening[];
 }
@@ -271,6 +290,8 @@ export interface RobotStatistics {
   /** Its charges, and the ramming they did. */
   charge: WeaponStatistics;
   shield: ShieldStatistics;
+  /** The replenishments it took, of each kind. */
+  replenishments: { repairs: number; ammunition: number };
   /** The tick it was destroyed in, or the length of the battle. */
   ticksSurvived: number;
 }
@@ -427,6 +448,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: 0,
       },
       events: [],
@@ -447,6 +469,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   let nextMine = 1;
   /** The mines that a mine's blast reached in the tick before, by their ids: they go off in this one. */
   let reachedMines: ReadonlySet<number> = new Set();
+  let replenishment: Replenishment | null = null;
+  /** The tick at whose end the next replenishment appears, once none is lying out. */
+  let nextReplenishmentAt = rules.replenishmentDelay;
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
   const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings });
@@ -578,7 +603,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
                 ok: true,
                 reason: "",
                 clamped: arc !== width,
-                ...scan(look, others, missiles, mines, arena, rules, robot.radarRandom),
+                ...scan(look, others, missiles, mines, replenishment, arena, rules, robot.radarRandom),
               };
             },
           },
@@ -586,11 +611,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         ),
       );
     });
+    // Where the replenishments come from: a stream of its own, so nothing a robot does changes what comes.
+    const replenishmentRandom = seededRandom(Math.floor(random() * 2 ** 32));
     const snapshot = (tick: number): Frame => ({
       tick,
       robots: robots.map((r) => ({ ...r.state })),
       projectiles: projectiles.map((p) => ({ ...p })),
       mines: mines.map((mine) => ({ ...mine })),
+      replenishment: replenishment && { ...replenishment },
       happened,
     });
 
@@ -792,6 +820,28 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         happened.push({ type: "destroyed", robot: i, by: owner, weapon });
       }
 
+      // 9. A replenishment is taken by a robot still standing. The next one appears once its time has come, at the end of
+      // the tick, so that each lies out for a tick at least, for all to see, before it can be taken.
+      const takers = replenishment ? takersOf(replenishment, states, rules) : [];
+      for (const { robot: i, gained } of takers) {
+        const { kind } = replenishment!;
+        const robot = robots[i]!;
+        const { state } = robot;
+        state.health += gained.health;
+        for (const name of ARMS) {
+          robot[name].ammo += gained[`${name}Ammo`];
+          state[`${name}Ammo`] = robot[name].ammo;
+        }
+        robot.statistics.replenishments[kind === "repair" ? "repairs" : "ammunition"]++;
+        happened.push({ type: "replenished", robot: i, kind, gained });
+      }
+      if (takers.length > 0) {
+        replenishment = null;
+        nextReplenishmentAt = tick + rules.replenishmentDelay;
+      } else if (!replenishment && tick >= nextReplenishmentAt) {
+        replenishment = nextReplenishment(arena.replenishmentSpots, replenishmentRandom);
+      }
+
       // The robots still standing are told next tick what happened to them and because of them, in order.
       const tell = (robot: number, event: ProgramEvent) => {
         if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
@@ -815,6 +865,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         } else if (happening.type === "shieldHit") {
           const { weapon, damage, bearing } = happening;
           tell(happening.robot, { type: "shieldHit", event: { weapon, damage, bearing } });
+        } else if (happening.type === "replenished") {
+          tell(happening.robot, { type: "replenished", event: { kind: happening.kind } });
         } else if (happening.type === "destroyed") {
           robots.forEach((_, i) => tell(i, { type: "robotDestroyed", event: { name: robots[happening.robot]!.name } }));
         }
@@ -824,7 +876,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
 
-      // 9. The battle ends when a destruction leaves no more than one robot standing.
+      // 10. The battle ends when a destruction leaves no more than one robot standing.
       if (fallen.length > 0 && standing().length <= 1) {
         ended = "last-robot-standing";
         break;
@@ -880,12 +932,6 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
 function coveredByShield({ x, y, shieldHeading }: RobotState, hit: Hit): boolean {
   return shieldHeading !== null && Math.abs(angleBetween(shieldHeading, headingOf(hit.x - x, hit.y - y))) <= 90;
 }
-
-/**
- * An amount of energy or damage without the rounding that adding up fifths leaves behind, so that 50 refills of 0.2 come
- * to the 10 that a program compares it with.
- */
-const tidy = (amount: number) => Math.round(amount * 1e6) / 1e6;
 
 /** One tick's turn towards a target heading, the shortest way round, at no more than `rate` degrees. */
 function turnTowards(heading: number, target: number, rate: number): number {

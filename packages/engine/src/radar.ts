@@ -2,6 +2,7 @@ import { cosDegrees, distance as distanceAlong, headingOf, sinDegrees } from "./
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Arena, Wall } from "./arena.ts";
 import type { Random } from "./random.ts";
+import type { Replenishment, ReplenishmentKind } from "./replenishments.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 /** Where a scan looks from and along: a position, a compass heading and an arc width in degrees. */
@@ -24,6 +25,10 @@ export interface RobotContact extends Contact {
   shieldUp: boolean;
 }
 
+export interface ReplenishmentContact extends Contact {
+  kind: ReplenishmentKind;
+}
+
 /** What a scan found. */
 export interface Findings {
   /** Whether a wall or the boundary is within range on the scan's centre line. */
@@ -36,6 +41,8 @@ export interface Findings {
   missiles: Contact[];
   /** Nearest first. A scan does not tell whose a mine is, nor whether it is live. */
   mines: Contact[];
+  /** Nearest first. */
+  replenishments: ReplenishmentContact[];
 }
 
 /**
@@ -47,6 +54,7 @@ export function scan(
   others: { name: string; x: number; y: number; shieldUp: boolean }[],
   missiles: { x: number; y: number }[],
   mines: { x: number; y: number }[],
+  replenishment: Replenishment | null,
   arena: Arena,
   rules: Ruleset,
   random: Random,
@@ -80,6 +88,7 @@ export function scan(
     .filter((mine) => distanceAlong(mine.x - look.x, mine.y - look.y) <= rules.mineRadarRange)
     .map(contact)
     .filter((found) => found !== undefined);
+  const seenReplenishment = replenishment && contact(replenishment);
   const obstacle = distanceToObstacle(arena, look, look.heading);
   return {
     wallSeen: obstacle <= rules.radarRange,
@@ -87,6 +96,8 @@ export function scan(
     robots: robots.sort(nearestFirst),
     missiles: seenMissiles.sort(nearestFirst),
     mines: seenMines.sort(nearestFirst),
+    // Only one is ever out.
+    replenishments: replenishment && seenReplenishment ? [{ kind: replenishment.kind, ...seenReplenishment }] : [],
   };
 }
 

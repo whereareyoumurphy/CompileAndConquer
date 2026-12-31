@@ -8,7 +8,7 @@ export interface FingerprintedBattle {
 }
 
 /** Chosen because every battle below then has hits with both weapons, a collision and a robot destroyed: see the tests. */
-const SEED = 185;
+const SEED = 279;
 /** Three minutes, as a battle has unless the player changes it. */
 const TIME_LIMIT = 4320;
 

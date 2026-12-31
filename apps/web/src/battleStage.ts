@@ -20,6 +20,7 @@ import {
   missileModel,
   MODEL_RADIUS,
   outlineMaterial,
+  replenishmentModel,
   robotModel,
   solidMaterial,
 } from "./look/art.ts";
@@ -191,6 +192,12 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   };
   const missiles = copiesOf(kept(missileModel()));
   const mines = copiesOf(kept(mineModel()));
+  // One of each kind, of which at most one is shown.
+  const replenishments = (["repair", "ammunition"] as const).map((kind) => {
+    const model = place(kept(replenishmentModel(kind)), solid);
+    world.add(model);
+    return { kind, model };
+  });
 
   const flash = new Color(COLOURS.flash);
   const [white, wreck] = [new Color("#ffffff"), new Color(COLOURS.wreck)];
@@ -242,6 +249,11 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
         const { x, y } = scene.mines[i]!;
         group.position.set(...over(x, y));
       });
+      for (const { kind, model } of replenishments) {
+        const lying = scene.replenishment;
+        model.visible = lying?.kind === kind;
+        if (lying) model.position.set(...over(lying.x, lying.y));
+      }
 
       camera.updateMatrixWorld();
       right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -328,8 +340,23 @@ function paintGrid(paint: Paint, width: number, height: number) {
   for (let y = GRID_NUMBERS; y < height; y += GRID_NUMBERS) number(y, 9, y + 9);
 }
 
-/** What lies faintly on the floor and changes: radar arcs, trails and the rings round mines. */
+/** What lies faintly on the floor and changes: replenishment spots, radar arcs, trails and the rings round mines. */
 function paintWashes(paint: Paint, scene: Scene) {
+  /** A ring on the floor, or the part of one from one compass heading to another. */
+  const ring = (x: number, y: number, radius: number, height: number, from = 0, to = 360) =>
+    Array.from({ length: 25 }, (_, step) => {
+      const turn = radians(from + ((to - from) * step) / 24);
+      return over(x + Math.sin(turn) * radius, y + Math.cos(turn) * radius, height);
+    });
+  const { replenishment } = scene;
+  for (const { x, y } of scene.arena.replenishmentSpots) {
+    // A broken ring, faint while the spot is empty, and a full one in its own colour round a replenishment.
+    if (replenishment?.x === x && replenishment.y === y)
+      paint.line(ring(x, y, 24, 0.9), 3, COLOURS[replenishment.kind], 0.95);
+    else
+      for (const quarter of [0, 90, 180, 270])
+        paint.line(ring(x, y, 24, 0.9, quarter + 15, quarter + 75), 3, COLOURS.spot, 0.3);
+  }
   for (const { robot, outline } of scene.scans) {
     const [origin, ...rim] = outline.map(({ x, y }) => over(x, y, 1));
     for (let i = 1; i < rim.length; i++) paint.triangle(origin!, rim[i - 1]!, rim[i]!, colourOf(robot), 0.17);
@@ -341,11 +368,7 @@ function paintWashes(paint: Paint, scene: Scene) {
   }
   for (const { owner, x, y, live } of scene.mines) {
     // A ring in the colour of the robot that laid it: faint until the mine is live.
-    const ring = Array.from({ length: 25 }, (_, step) => {
-      const turn = radians(step * 15);
-      return over(x + Math.sin(turn) * 15, y + Math.cos(turn) * 15, 1.3);
-    });
-    paint.line(ring, 2.5, colourOf(owner), live ? 0.95 : 0.35);
+    paint.line(ring(x, y, 15, 1.3), 2.5, colourOf(owner), live ? 0.95 : 0.35);
   }
 }
 
@@ -417,7 +440,7 @@ function paintMarks(paint: Paint, scene: Scene, size: number) {
   });
 }
 
-/** What glows over the floor: live mines, thrusters, charges, fires, shots, blasts, impacts and sparks. */
+/** What glows over the floor: replenishments, live mines, thrusters, charges, fires, shots, blasts, impacts and sparks. */
 function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing: Facing) {
   const { toCamera } = facing;
   const across = new Vector3();
@@ -439,6 +462,11 @@ function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing
     paint.patch(over(x, y, height), across, along, "streak", colour, strength);
   };
 
+  if (scene.replenishment) {
+    const { kind, x, y } = scene.replenishment;
+    // Light on the floor round it, and not over it, where it would hide which kind it is.
+    paint.patch(over(x, y, 2), across.set(60, 0, 0), along.set(0, 0, 60), "glow", COLOURS[kind], 0.5);
+  }
   for (const { x, y, live } of scene.mines) {
     if (!live) continue;
     // Its light beats, all the while it could go off.

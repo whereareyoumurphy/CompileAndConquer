@@ -38,6 +38,7 @@ const recording: Recording = {
       tick: 0,
       projectiles: [],
       mines: [],
+      replenishment: null,
       happened: [],
       robots: [
         { x: 100, y: 100, heading: 90, turretHeading: 90, speed: 0, ...FRESH },
@@ -48,6 +49,7 @@ const recording: Recording = {
       tick: 1,
       projectiles: [],
       mines: [],
+      replenishment: null,
       happened: [],
       robots: [
         { x: 104, y: 100, heading: 90, turretHeading: 102, speed: 4, ...FRESH },
@@ -58,6 +60,7 @@ const recording: Recording = {
       tick: 2,
       projectiles: [],
       mines: [],
+      replenishment: null,
       // Alpha looked east from where it stood at the end of tick 1.
       happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
       robots: [
@@ -69,6 +72,7 @@ const recording: Recording = {
       tick: 3,
       projectiles: [],
       mines: [],
+      replenishment: null,
       happened: [],
       robots: [
         { x: 116, y: 104, heading: 102, turretHeading: 120, speed: 6, ...FRESH },
@@ -83,7 +87,7 @@ const recording: Recording = {
 describe("the scene at a moment of a recording", () => {
   it("is the recorded frame on a whole tick", () => {
     expect(sceneAt(recording, 2)).toEqual({
-      arena: { width: 1000, height: 1000, walls: [] },
+      arena: { width: 1000, height: 1000, walls: [], replenishmentSpots: openField.replenishmentSpots },
       robotRadius: 20,
       robots: [
         {
@@ -120,6 +124,7 @@ describe("the scene at a moment of a recording", () => {
       scans: [],
       projectiles: [],
       mines: [],
+      replenishment: null,
       blasts: [],
       impacts: [],
       smoke: [],
@@ -140,7 +145,7 @@ describe("the scene at a moment of a recording", () => {
     expect(sceneAt(recording, 1.75).robots[1]!.heading).toBe(0.5);
   });
 
-  it("carries the arena's size and walls, to be drawn under the robots", () => {
+  it("carries the arena's size, walls and replenishment spots, to be drawn under the robots", () => {
     const inPillars: Recording = { ...recording, header: { ...recording.header, arena: pillars } };
     expect(sceneAt(inPillars, 1).arena).toEqual({
       width: 1000,
@@ -150,6 +155,13 @@ describe("the scene at a moment of a recording", () => {
         { x: 650, y: 250, width: 100, height: 100 },
         { x: 250, y: 650, width: 100, height: 100 },
         { x: 650, y: 650, width: 100, height: 100 },
+      ],
+      replenishmentSpots: [
+        { x: 500, y: 500 },
+        { x: 500, y: 200 },
+        { x: 500, y: 800 },
+        { x: 200, y: 500 },
+        { x: 800, y: 500 },
       ],
     });
     const inDivide: Recording = { ...recording, header: { ...recording.header, arena: divide } };
@@ -242,6 +254,7 @@ describe("the radar arcs in a scene", () => {
           tick: 0,
           projectiles: [],
           mines: [],
+          replenishment: null,
           happened: [],
           robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
         },
@@ -249,6 +262,7 @@ describe("the radar arcs in a scene", () => {
           tick: 1,
           projectiles: [],
           mines: [],
+          replenishment: null,
           happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
           robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
         },
@@ -336,6 +350,7 @@ const fight: Recording = (() => {
       ],
       projectiles: flights[tick] ?? [],
       mines: [],
+      replenishment: null,
       happened: happenings[tick] ?? [],
     })),
     result: NO_RESULT,
@@ -402,6 +417,7 @@ describe("the shots in a scene", () => {
         happened: [],
         projectiles: f.tick === 1 ? [{ id: 7, weapon: "gun", owner: 0, x: 240, y: 300, heading: 90 }] : [],
         mines: [],
+        replenishment: null,
       })),
     };
     expect(sceneAt(walled, 1.25).projectiles.map(place)).toEqual([[245, 300]]);
@@ -534,6 +550,7 @@ describe("the trails in a scene", () => {
         tick,
         projectiles: [],
         mines: [],
+        replenishment: null,
         happened: [],
         robots: [{ x: 100 + tick, y: 100, heading: 90, turretHeading: 90, speed: 1, ...FRESH }],
       })),
@@ -561,6 +578,7 @@ const wearingDown: Recording = {
     tick,
     projectiles: [],
     mines: [],
+    replenishment: null,
     happened: tick === 200 ? [{ type: "destroyed" as const, robot: 0, by: 0, weapon: "missile" as const }] : [],
     robots: [
       {
@@ -752,6 +770,7 @@ describe("a shield in the scene", () => {
       tick,
       projectiles: [],
       mines: [],
+      replenishment: null,
       happened: [],
       robots: [
         { ...recording.frames[0]!.robots[0]!, energy: 100 - tick, shieldHeading: headings[tick] ?? null },
@@ -846,6 +865,7 @@ describe("a charge in the scene", () => {
       tick,
       projectiles: [],
       mines: [],
+      replenishment: null,
       happened: tick === 3 ? [{ type: "charge", robot: 0 }] : [],
       robots: [
         { ...recording.frames[0]!.robots[0]!, chargeTicks: tick >= 3 && tick < ends ? 26 - tick : 0 },
@@ -921,5 +941,23 @@ describe("a mine in the scene", () => {
     expect(smoke.length).toBeGreaterThan(0);
     for (const puff of smoke) expect(Math.hypot(puff.x - 300, puff.y - 300)).toBeLessThanOrEqual(60);
     expect(sparks.length).toBeGreaterThan(0);
+  });
+});
+
+describe("a replenishment in the scene", () => {
+  /** A repair lies in the middle from the end of tick 2 until Alpha takes it in tick 9. */
+  const supplied: Recording = {
+    ...recording,
+    frames: Array.from({ length: 21 }, (_, tick) => ({
+      ...recording.frames[0]!,
+      tick,
+      replenishment: tick >= 2 && tick < 9 ? { kind: "repair" as const, x: 500, y: 500 } : null,
+    })),
+  };
+
+  it("lies there, of its kind, from the end of the tick it appears in until it is taken", () => {
+    const at = (time: number) => sceneAt(supplied, time).replenishment;
+    expect([0, 1.9, 9, 20].map(at)).toEqual([null, null, null, null]);
+    for (const time of [2, 5.5, 8.9]) expect(at(time)).toEqual({ kind: "repair", x: 500, y: 500 });
   });
 });

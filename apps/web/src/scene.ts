@@ -3,8 +3,9 @@ import {
   distanceToObstacle,
   normaliseHeading,
   type Harm,
+  type Arena,
   type Recording,
-  type Wall,
+  type Replenishment,
   type Weapon,
 } from "@compile-and-conquer/engine";
 import { effectsAt, reachOf, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
@@ -110,12 +111,14 @@ export interface SceneScan {
 
 /** Everything to draw at one moment of a recording, in arena units. */
 export interface Scene extends Effects {
-  arena: { width: number; height: number; walls: Wall[] };
+  arena: Omit<Arena, "name">;
   robotRadius: number;
   robots: SceneRobot[];
   scans: SceneScan[];
   projectiles: SceneProjectile[];
   mines: SceneMine[];
+  /** The one lying out, if one is. */
+  replenishment: Replenishment | null;
   blasts: SceneBlast[];
   /** The latest first. */
   damages: SceneDamage[];
@@ -272,8 +275,9 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     });
   }
 
+  const { width, height, walls, replenishmentSpots } = header.arena;
   return {
-    arena: { width: header.arena.width, height: header.arena.height, walls: header.arena.walls },
+    arena: { width, height, walls, replenishmentSpots },
     robotRadius: header.ruleset.robotRadius,
     robots,
     // The scans of the tick now under way. Each was made from where its robot stood as the tick began.
@@ -294,6 +298,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     projectiles,
     // Part way through the tick one is laid in, its robot is still on the way to where it will lie.
     mines: from.mines.map(({ owner, x, y, liveAt }) => ({ owner, x, y, live: from.tick >= liveAt })),
+    replenishment: from.replenishment && { ...from.replenishment },
     blasts,
     ...effectsAt(recording, t),
     damages,

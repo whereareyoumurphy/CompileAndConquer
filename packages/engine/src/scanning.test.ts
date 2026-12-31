@@ -26,13 +26,13 @@ const duel = (seed = 2, arena: Arena = openField) => {
 };
 const reply = (call: string, ok: boolean, reason: string, clamped: boolean) =>
   `(() => { const r = ${call}; return r.ok === ${ok} && r.reason === "${reason}" && r.clamped === ${clamped}; })()`;
-const EMPTY = `r.wallSeen === false && r.wallDistance === 0 && r.robots.length === 0 && r.missiles.length === 0 && r.mines.length === 0`;
+const EMPTY = `r.wallSeen === false && r.wallDistance === 0 && r.robots.length === 0 && r.missiles.length === 0 && r.mines.length === 0 && r.replenishments.length === 0`;
 
 describe("a program's scan", () => {
-  it("answers with a reply plus wallSeen, wallDistance, robots, missiles and mines", () => {
+  it("answers with a reply plus wallSeen, wallDistance, robots, missiles, mines and replenishments", () => {
     expect(
       inTick(
-        `Object.keys(scan(0, 10)).sort().join() === "clamped,mines,missiles,ok,reason,robots,wallDistance,wallSeen"`,
+        `Object.keys(scan(0, 10)).sort().join() === "clamped,mines,missiles,ok,reason,replenishments,robots,wallDistance,wallSeen"`,
       ),
     ).toBe(true);
     expect(inTick(reply(`scan(0, 10)`, true, "", false))).toBe(true);

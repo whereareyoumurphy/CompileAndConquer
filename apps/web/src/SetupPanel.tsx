@@ -28,12 +28,15 @@ interface Props {
 
 /** A small picture of an arena, drawn from the arena data. */
 function Thumbnail({ arena }: { arena: Arena }) {
-  const { width, height, walls } = arenaThumbnail(arena);
+  const { width, height, walls, spots } = arenaThumbnail(arena);
   return (
     <svg className={styles.thumbnail} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       <rect className={styles.floor} width={width} height={height} />
       {walls.map((wall, i) => (
         <rect key={i} className={styles.wall} {...wall} />
+      ))}
+      {spots.map(({ x, y }, i) => (
+        <circle key={i} className={styles.spot} cx={x} cy={y} r={26} />
       ))}
     </svg>
   );

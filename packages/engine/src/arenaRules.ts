@@ -1,7 +1,7 @@
 import { distance } from "./maths.ts";
 import type { Arena, Wall } from "./arena.ts";
 import { defaultRuleset, type Ruleset } from "./ruleset.ts";
-import { findStartRoom } from "./start.ts";
+import { distanceToWall, findStartRoom } from "./start.ts";
 
 /** One way an arena breaks the validity rules. */
 export interface ArenaProblem {
@@ -12,7 +12,10 @@ export interface ArenaProblem {
     | "wall-too-thin"
     | "gap-too-narrow"
     | "floor-divided"
-    | "no-room-to-start";
+    | "no-room-to-start"
+    | "too-few-spots"
+    | "spot-hemmed-in"
+    | "spots-too-close";
   /** The problem in plain words, for showing to whoever built the arena. */
   message: string;
 }
@@ -24,11 +27,21 @@ const MIN_WALL_THICKNESS = 20;
 const MIN_GAP = 60;
 /** The most robots a battle can hold: an arena must have room for them all to start. */
 const MOST_ROBOTS = 8;
+const MIN_SPOTS = 3;
+/** Least distance from a replenishment spot to the boundary and to any wall: a robot can be trapped in a corner. */
+const SPOT_CLEARANCE = 100;
+/** Least distance between two replenishment spots, so that one robot or one mine cannot cover both. */
+const SPOT_SEPARATION = 250;
 
 /** Checks an arena against the validity rules. An empty list means the engine will accept it. */
 export function validateArena(arena: Arena, rules: Ruleset = defaultRuleset): ArenaProblem[] {
-  const { width, height, walls } = arena;
-  const measurements = [width, height, ...walls.flatMap((w) => [w.x, w.y, w.width, w.height])];
+  const { width, height, walls, replenishmentSpots: spots } = arena;
+  const measurements = [
+    width,
+    height,
+    ...walls.flatMap((w) => [w.x, w.y, w.width, w.height]),
+    ...spots.flatMap((spot) => [spot.x, spot.y]),
+  ];
   if (!measurements.every(Number.isInteger)) {
     // Nothing else can be judged until the arena is made of whole numbers.
     return [{ rule: "whole-units", message: "Every measurement must be a whole number of units." }];
@@ -80,7 +93,7 @@ export function validateArena(arena: Arena, rules: Ruleset = defaultRuleset): Ar
     });
   });
 
-  // The floor as a whole can only be judged once every wall is sound.
+  // The floor as a whole, and the spots on it, can only be judged once every wall is sound.
   if (problems.length > 0) return problems;
 
   if (floorIsDivided(arena)) {
@@ -92,6 +105,31 @@ export function validateArena(arena: Arena, rules: Ruleset = defaultRuleset): Ar
       message: `There must be room for ${MOST_ROBOTS} starting positions, each ${rules.startSeparation} units from the others and ${rules.startClearance} from any wall or the boundary.`,
     });
   }
+
+  if (spots.length < MIN_SPOTS) {
+    problems.push({
+      rule: "too-few-spots",
+      message: `The arena must have at least ${MIN_SPOTS} replenishment spots.`,
+    });
+  }
+  spots.forEach((spot, i) => {
+    const toBoundary = Math.min(spot.x, spot.y, width - spot.x, height - spot.y);
+    if (Math.min(toBoundary, ...walls.map((wall) => distanceToWall(spot, wall))) < SPOT_CLEARANCE) {
+      problems.push({
+        rule: "spot-hemmed-in",
+        message: `Replenishment spot ${i + 1} must be at least ${SPOT_CLEARANCE} units from the boundary and from any wall.`,
+      });
+    }
+  });
+  spots.forEach((spot, i) => {
+    spots.slice(i + 1).forEach((other, later) => {
+      if (distance(spot.x - other.x, spot.y - other.y) >= SPOT_SEPARATION) return;
+      problems.push({
+        rule: "spots-too-close",
+        message: `Replenishment spots ${i + 1} and ${i + later + 2} must be at least ${SPOT_SEPARATION} units apart.`,
+      });
+    });
+  });
   return problems;
 }
 

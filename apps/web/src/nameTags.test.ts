@@ -21,12 +21,13 @@ const robot = (name: string, x: number, y: number, rest: Partial<SceneRobot> = {
   ...rest,
 });
 const sceneOf = (...robots: SceneRobot[]): Scene => ({
-  arena: { width: 1000, height: 1000, walls: [] },
+  arena: { width: 1000, height: 1000, walls: [], replenishmentSpots: [] },
   robotRadius: 20,
   robots,
   scans: [],
   projectiles: [],
   mines: [],
+  replenishment: null,
   blasts: [],
   impacts: [],
   smoke: [],

@@ -1,10 +1,24 @@
 import { angleBetween } from "./angles.ts";
 import { openField, type Arena } from "./arena.ts";
+import { validateArena } from "./arenaRules.ts";
 import { runBattle, type Recording } from "./battle.ts";
 import { loadSandbox } from "./sandbox.ts";
 
 /** Test support: one sandbox shared by every test in a file. */
 export const sandbox = await loadSandbox();
+
+/** An arena with replenishment spots put wherever its walls leave room, for a test that is about something else. */
+export function anySpots(floor: Omit<Arena, "replenishmentSpots">): Arena {
+  let arena: Arena = { ...floor, replenishmentSpots: [] };
+  for (let y = 100; y < floor.height; y += 50) {
+    for (let x = 100; x < floor.width; x += 50) {
+      if (arena.replenishmentSpots.length === 3) return arena;
+      const more = { ...arena, replenishmentSpots: [...arena.replenishmentSpots, { x, y }] };
+      if (validateArena(more).every(({ rule }) => rule === "too-few-spots")) arena = more;
+    }
+  }
+  return arena;
+}
 
 /** Runs a battle between the given programs, in Open field unless another arena is given. */
 export function battle(programs: string[], ticks: number, seed = 1, arena: Arena = openField): Recording {

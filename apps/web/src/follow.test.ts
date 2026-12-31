@@ -15,6 +15,7 @@ function battle(
     tick,
     projectiles: [],
     mines: [],
+    replenishment: null,
     happened: hits
       .filter(([at]) => at === tick)
       .map(([, by, robot]): Happening => ({

@@ -57,6 +57,16 @@ export interface Ruleset {
   mineBlastRadius: number;
   /** How far away a scan finds a mine. */
   mineRadarRange: number;
+  /** Ticks until the first replenishment appears, and from one being taken until the next appears. */
+  replenishmentDelay: number;
+  /** Health a repair restores, up to what a robot starts with. */
+  repairHealth: number;
+  /** Gun rounds ammunition restores, up to what a robot starts with. */
+  ammunitionGun: number;
+  /** Missiles it restores as well, up to the same. */
+  ammunitionMissile: number;
+  /** Mines it restores as well, up to the same. */
+  ammunitionMine: number;
   /** The energy every robot starts with, and the most it can hold. */
   startEnergy: number;
   /** Energy that comes back each tick while no shield is up. */
@@ -137,6 +147,11 @@ export const defaultRuleset: Ruleset = {
   mineDamage: 35,
   mineBlastRadius: 60,
   mineRadarRange: 300,
+  replenishmentDelay: 240,
+  repairHealth: 25,
+  ammunitionGun: 25,
+  ammunitionMissile: 2,
+  ammunitionMine: 1,
   startEnergy: 100,
   energyRefill: 0.2,
   shieldUpkeep: 0.5,

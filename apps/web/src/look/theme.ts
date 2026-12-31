@@ -117,6 +117,11 @@ export const COLOURS = {
   missileTip: "#ff5a3c",
   /** The light on a live mine: red, since it is a danger to every robot. */
   mineLight: "#ff4438",
+  /** A repair and ammunition, and the light round each. */
+  repair: "#2fe08a",
+  ammunition: "#ffc02e",
+  /** The marking on the floor where a replenishment can appear. */
+  spot: "#b9e6ff",
   flash: "#ffffff",
   text: "#e9f2fb",
   tag: "rgba(9, 15, 24, 0.85)",

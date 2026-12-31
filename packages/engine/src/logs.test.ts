@@ -48,6 +48,7 @@ describe("a robot's log", () => {
           robots: [],
           missiles: [],
           mines: [],
+          replenishments: [],
         },
         { ok: true, reason: "", clamped: true },
       ],

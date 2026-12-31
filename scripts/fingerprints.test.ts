@@ -64,6 +64,13 @@ describe("the fingerprinted battles", () => {
     expect(recordings.some(([, recording]) => recording.frames.at(-1)!.mines.length > 0)).toBe(true);
   });
 
+  it("have, between them, a repair and ammunition taken", () => {
+    const kinds = recordings.flatMap(([, { frames }]) =>
+      frames.flatMap(({ happened }) => happened.flatMap((event) => (event.type === "replenished" ? [event.kind] : []))),
+    );
+    expect([...new Set(kinds)].toSorted()).toEqual(["ammunition", "repair"]);
+  });
+
   it("are the only ones with a fingerprint kept", () => {
     expect(Object.keys(fingerprints).toSorted()).toEqual(fingerprintedBattles.map(({ name }) => name).toSorted());
   });

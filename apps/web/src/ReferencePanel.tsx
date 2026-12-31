@@ -126,6 +126,7 @@ export function ReferencePanel() {
                 "The radar",
                 "Weapons",
                 "Mines",
+                "Replenishments",
                 "Energy, shield and charge",
                 "Events",
                 "Replies and refusals",
@@ -175,8 +176,9 @@ export function ReferencePanel() {
               the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
               move, slide round each other and ram, new mines are laid and shots fired leave their turrets, shots in
               flight move, shots and missile blasts do their damage unless a shield stops them, mines do theirs, energy
-              refills or pays for a raised shield, and robots with no health left are destroyed. No robot gains from its
-              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
+              refills or pays for a raised shield, robots with no health left are destroyed, and a robot still standing
+              takes a replenishment it touches. No robot gains from its program running first. Played back at normal
+              speed, a battle shows {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -187,7 +189,7 @@ export function ReferencePanel() {
             <p>
               Positions are measured from the arena's bottom-left corner: <code>x</code> across, <code>y</code> upwards.{" "}
               <code>battle.arenaWidth</code> and <code>battle.arenaHeight</code> give its size. A program is not told
-              where the walls are: the radar finds them.
+              where the walls are, nor where replenishments can appear: the radar finds them.
             </p>
             <p>
               Every angle is a compass heading in degrees: 0 is up, 90 is right, 180 is down, 270 is left. A robot is a
@@ -247,9 +249,10 @@ export function ReferencePanel() {
             <p>
               A scan reports the robots and missiles in the arc, nearest first, each with a bearing and a distance, and
               robots with their names and whether their shields are up. It reports mines too, but only within{" "}
-              {rules.mineRadarRange} units, and not whose they are or whether they are live. It also reports the
-              distance to the nearest wall or boundary along its centre line. It does not tell a robot's heading, speed,
-              health, energy or ammo, nor which way its shield points, and it cannot see gun shots.
+              {rules.mineRadarRange} units, and not whose they are or whether they are live. It reports a replenishment
+              at any distance the radar reaches, and which kind it is. It also reports the distance to the nearest wall
+              or boundary along its centre line. It does not tell a robot's heading, speed, health, energy or ammo, nor
+              which way its shield points, and it cannot see gun shots.
             </p>
             <p>
               What it reports is exact at point-blank and less so with distance. At full range, distance may be out by
@@ -299,7 +302,7 @@ export function ReferencePanel() {
             <p>
               Shots fly straight and are stopped by robots, walls and the boundary; they pass through each other. A
               missile explodes on whatever it hits, and its blast reaches through walls and can catch several robots,
-              the one that fired it included. Ammo is never topped up.
+              the one that fired it included. Only a replenishment brings ammo back.
             </p>
             <p>
               The last robot standing wins. If time runs out, the robots left are ranked by the damage they did to
@@ -316,7 +319,9 @@ export function ReferencePanel() {
               <tbody>
                 <tr>
                   <th>Mines carried</th>
-                  <td>{rules.mineAmmo}, never topped up</td>
+                  <td>
+                    {rules.mineAmmo}, and ammunition brings back {rules.ammunitionMine}
+                  </td>
                 </tr>
                 <tr>
                   <th>Between laying two</th>
@@ -355,6 +360,41 @@ export function ReferencePanel() {
             <p>
               What a mine does to other robots counts as damage dealt by the robot that laid it, even after that robot
               is destroyed. What it does to that robot itself counts as dealt by nobody.
+            </p>
+
+            <h2 id="reference-Replenishments">Replenishments</h2>
+            <p>
+              A replenishment lies at one of a few fixed spots in the arena, for whichever robot gets there first. Only
+              one is out at a time, and chance picks the spot and the kind. The spots are marked on the arena for
+              whoever is watching, but a program is not told where they are: it has to find a replenishment by radar.
+            </p>
+            <table className={styles.numbers}>
+              <tbody>
+                <tr>
+                  <th>Repair</th>
+                  <td>restores {rules.repairHealth} health</td>
+                </tr>
+                <tr>
+                  <th>Ammunition</th>
+                  <td>
+                    restores {rules.ammunitionGun} gun rounds, {rules.ammunitionMissile} missiles and{" "}
+                    {rules.ammunitionMine} {rules.ammunitionMine === 1 ? "mine" : "mines"}
+                  </td>
+                </tr>
+                <tr>
+                  <th>The first appears</th>
+                  <td>after {rules.replenishmentDelay} ticks</td>
+                </tr>
+                <tr>
+                  <th>The next appears</th>
+                  <td>{rules.replenishmentDelay} ticks after one is taken</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              A robot takes one by touching it: its centre has to come within {rules.robotRadius} units. Nothing goes
+              above what a robot starts with, and a robot that could use none of it leaves it lying. If two robots reach
+              it in the same tick, the nearer gets it, and two exactly as near both do. A mine can be laid on a spot.
             </p>
 
             <h2 id="reference-Energy, shield and charge">Energy, shield and charge</h2>
@@ -451,10 +491,10 @@ export function ReferencePanel() {
             <h2 id="reference-Events">Events</h2>
             <p>
               An event tells of something that happened in the tick before: your robot was hit, its shield stopped a
-              hit, it ran into something, one of its shots or mines or its ramming landed, or a robot was destroyed.
-              Event handlers run at the start of your program's turn, in the order things happened, before the tick
-              handler. The one exception: all that ramming did to others in a tick is told of before what it cost
-              anyone.
+              hit, it ran into something, one of its shots or mines or its ramming landed, it took a replenishment, or a
+              robot was destroyed. Event handlers run at the start of your program's turn, in the order things happened,
+              before the tick handler. The one exception: all that ramming did to others in a tick is told of before
+              what it cost anyone.
             </p>
             <p>
               Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round

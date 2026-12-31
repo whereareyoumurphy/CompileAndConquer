@@ -56,11 +56,13 @@ export function readRecording(text: string): RecordingRead {
     !isObject(arena) ||
     typeof arena.name !== "string" ||
     !areNumbers(arena, "width", "height") ||
-    !isList(arena.walls)
+    !isList(arena.walls) ||
+    !isList(arena.replenishmentSpots)
   )
     return refuse(NOT_WHOLE);
   if (!arena.walls.every((wall) => isObject(wall) && areNumbers(wall, "x", "y", "width", "height")))
     return refuse(NOT_WHOLE);
+  if (!arena.replenishmentSpots.every((spot) => isObject(spot) && areNumbers(spot, "x", "y"))) return refuse(NOT_WHOLE);
   if (
     !isObject(header.ruleset) ||
     !areNumbers(
@@ -85,6 +87,7 @@ export function readRecording(text: string): RecordingRead {
 
   const isRobot = (index: unknown) =>
     Number.isInteger(index) && (index as number) >= 0 && (index as number) < robots.length;
+  const isKind = (kind: unknown) => kind === "repair" || kind === "ammunition";
   const isFrame = (frame: unknown, tick: number) =>
     isObject(frame) &&
     frame.tick === tick &&
@@ -118,6 +121,10 @@ export function readRecording(text: string): RecordingRead {
     ) &&
     isList(frame.mines) &&
     frame.mines.every((mine) => isObject(mine) && isRobot(mine.owner) && areNumbers(mine, "id", "x", "y", "liveAt")) &&
+    (frame.replenishment === null ||
+      (isObject(frame.replenishment) &&
+        isKind(frame.replenishment.kind) &&
+        areNumbers(frame.replenishment, "x", "y"))) &&
     isList(frame.happened) &&
     frame.happened.every(
       (happening) =>
@@ -125,12 +132,17 @@ export function readRecording(text: string): RecordingRead {
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
         // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what; a hit
-        // also by how much, a shield that ran out by where it pointed, and a mine that exploded by where it lay.
+        // also by how much, a shield that ran out by where it pointed, a mine that exploded by where it lay, and a
+        // replenishment taken by its kind and what was gained.
         (!["hit", "shieldHit", "destroyed"].includes(happening.type) ||
           (isRobot(happening.by) && typeof happening.weapon === "string")) &&
         (!["hit", "shieldHit"].includes(happening.type) || areNumbers(happening, "damage")) &&
         (happening.type !== "shieldOut" || areNumbers(happening, "heading")) &&
-        (happening.type !== "mineBlast" || areNumbers(happening, "x", "y")),
+        (happening.type !== "mineBlast" || areNumbers(happening, "x", "y")) &&
+        (happening.type !== "replenished" ||
+          (isKind(happening.kind) &&
+            isObject(happening.gained) &&
+            areNumbers(happening.gained, "health", "gunAmmo", "missileAmmo", "mineAmmo"))),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(NOT_WHOLE);
 
@@ -150,7 +162,9 @@ export function readRecording(text: string): RecordingRead {
     isWeapon(statistics.mine) &&
     isWeapon(statistics.charge) &&
     isObject(statistics.shield) &&
-    areNumbers(statistics.shield, "hits", "damage");
+    areNumbers(statistics.shield, "hits", "damage") &&
+    isObject(statistics.replenishments) &&
+    areNumbers(statistics.replenishments, "repairs", "ammunition");
   if (
     !isList(result.statistics) ||
     result.statistics.length !== robots.length ||

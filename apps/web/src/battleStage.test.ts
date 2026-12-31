@@ -29,6 +29,7 @@ const sceneOf = (rest: Partial<Scene> = {}): Scene => ({
   scans: [],
   projectiles: [],
   mines: [],
+  replenishment: null,
   blasts: [],
   impacts: [],
   smoke: [],
@@ -138,6 +139,7 @@ const fight = (): Recording => ({
           ? [{ id: 1, weapon: "missile" as const, owner: 0, x: 320 + 8 * (tick - 20), y: 300, heading: 90 }]
           : [],
       mines: tick >= 5 && tick < 50 ? [{ id: 1, owner: 0, x: 700, y: 700, liveAt: 29 }] : [],
+      replenishment: tick >= 15 && tick < 45 ? { kind: "repair" as const, x: 750, y: 250 } : null,
       happened:
         tick === 40
           ? [
@@ -243,6 +245,35 @@ describe("a battle set out to be drawn", () => {
       expect(height(500, 620)).toBe(0);
     }
     expect(live!.paint(500, 600)).toBeGreaterThan(waiting!.paint(500, 600));
+  });
+
+  it("lays a replenishment where it is, low on the floor, and makes the two kinds look different", () => {
+    const at = { x: 500, y: 500 };
+    const [repair, ammunition] = (["repair", "ammunition"] as const).map((kind) =>
+      setOut(sceneOf({ replenishment: { kind, ...at } })),
+    );
+    for (const { height } of [repair!, ammunition!]) {
+      expect(height(500, 500)).toBeGreaterThan(0);
+      expect(height(500, 500)).toBeLessThan(WALL_HEIGHT);
+      expect(height(500, 530)).toBe(0);
+    }
+    // Unlike in shape, not only in colour: how high each is, over the floor round its middle.
+    const shape = ({ height }: ReturnType<typeof setOut>) =>
+      [-10, 0, 10].flatMap((x) => [-10, 0, 10].map((y) => height(500 + x, 500 + y)));
+    expect(shape(repair!)).not.toEqual(shape(ammunition!));
+    expect(setOut(sceneOf()).height(500, 500)).toBe(0);
+  });
+
+  it("marks each empty replenishment spot on the floor", () => {
+    const none = setOut(sceneOf({ arena: { ...pillars, replenishmentSpots: [] } }));
+    const empty = setOut(sceneOf());
+    /** Whether anything is painted out to the north-east of a spot that would not be if it were no spot. */
+    const marked = (x: number, y: number) =>
+      Array.from({ length: 30 }, (_, out) => out).some(
+        (out) => empty.paint(x + out, y + out) > none.paint(x + out, y + out),
+      );
+    for (const { x, y } of pillars.replenishmentSpots) expect(marked(x, y), `${x}, ${y}`).toBe(true);
+    expect(marked(150, 150)).toBe(false);
   });
 
   it("takes armour off a robot that is torn, and has it back when an earlier moment is shown", () => {

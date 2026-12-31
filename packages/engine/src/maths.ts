@@ -92,3 +92,9 @@ export function headingOf(dx: number, dy: number): number {
 export function distance(dx: number, dy: number): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
+
+/**
+ * An amount without what rounding leaves behind in its last places: so that, say, 50 refills of 0.2 energy come to the 10
+ * that a program compares it with.
+ */
+export const tidy = (amount: number) => Math.round(amount * 1e6) / 1e6;

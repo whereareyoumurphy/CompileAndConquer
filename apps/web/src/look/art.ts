@@ -11,6 +11,7 @@ import {
   type BufferGeometry,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { ReplenishmentKind } from "@compile-and-conquer/engine";
 import { COLOURS, WORN_COLOUR } from "./theme.ts";
 
 // The models of the theme, put together in code from simple solids. A model faces north, which is
@@ -168,6 +169,23 @@ export function mineModel(): Model {
   mine.tube(COLOURS.pale, [3, 4, 2], [0, 4, 0]);
   for (const turn of [0, Math.PI / 2]) mine.box(COLOURS.barrel, [21, 2, 3], [0, 1, 0], 0, turn);
   return mine.done();
+}
+
+/** A replenishment, lying on the floor: a cross on a disc for a repair, and a crate with rounds on it for ammunition. */
+export function replenishmentModel(kind: ReplenishmentKind): Model {
+  const model = modelKit(0.9);
+  if (kind === "repair") {
+    model.tube(COLOURS.barrel, [16, 18, 4], [0, 2, 0]);
+    model.box(COLOURS.repair, [25, 6, 8], [0, 7, 0]);
+    model.box(COLOURS.repair, [8, 6, 25], [0, 7, 0]);
+    return model.done();
+  }
+  model.box(COLOURS.barrel, [32, 8, 22], [0, 4, 0]);
+  for (const across of [-9, 0, 9]) {
+    model.tube(COLOURS.ammunition, [2.6, 2.6, 13], [across, 10, 2], -Math.PI / 2);
+    model.tube(COLOURS.pale, [0.6, 2.6, 5], [across, 10, -7], -Math.PI / 2);
+  }
+  return model.done();
 }
 
 /** Upright boxes standing on the floor, each given by its middle and its size: walls, or the boundary. */
