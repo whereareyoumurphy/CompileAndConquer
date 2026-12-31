@@ -1,7 +1,6 @@
 import type { Recording } from "@compile-and-conquer/engine";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { resultHeadline, resultRows } from "./battleResult.ts";
-import { createBattleView, type BattleView, type ViewOptions } from "./battleView.ts";
+import { useMemo, useRef, useState } from "react";
+import { resultHeadline } from "./battleResult.ts";
 import { destructions } from "./commentary.ts";
 import { CommentaryPanel } from "./CommentaryPanel.tsx";
 import { DownloadLog, LogPanel } from "./LogPanel.tsx";
@@ -10,21 +9,18 @@ import { COLOURS, healthColour, INTERFACE } from "./look/theme.ts";
 import { SPEEDS, TICKS_PER_SECOND, type Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
 import { chargeText, readingsAt, shieldText, type WeaponReadings } from "./readings.ts";
+import { ResultTable } from "./ResultTable.tsx";
 import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
+import { usePlayer } from "./usePlayer.ts";
 import type { ViewChoices } from "./ViewBar.tsx";
 import { WinnerMoment } from "./WinnerMoment.tsx";
-import { saidBy, type Said } from "./winnerMoment.ts";
 
 function clockText(time: number, lastTick: number): string {
   const seconds = Math.floor(time / TICKS_PER_SECOND);
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
 }
-
-/** Whether a key is pressed for itself: not to change another, and not for one of the browser's own shortcuts. */
-const isPlainKey = ({ key, ctrlKey, altKey, metaKey }: KeyboardEvent) =>
-  !ctrlKey && !altKey && !metaKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|F\d+)$/.test(key);
 
 const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
   ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
@@ -91,101 +87,6 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
   );
 }
 
-interface ResultTableProps {
-  recording: Recording;
-  selected: number | null;
-  onSelect: (robot: number) => void;
-}
-
-/** How a battle came out: the short table first, with the details of the robot chosen in it unfolded under its row. */
-function ResultTable({ recording, selected, onSelect }: ResultTableProps) {
-  // A robot is selected from the start, but its details wait until they are asked for.
-  const [unfolded, setUnfolded] = useState(false);
-  return (
-    <div className={styles.resultTable}>
-      <table>
-        <thead>
-          <tr>
-            <th aria-label="Place" />
-            <th>Robot</th>
-            <th>Health</th>
-            <th>Damage dealt</th>
-            <th>Damage taken</th>
-            <th>Kills</th>
-            <th>Survived</th>
-          </tr>
-        </thead>
-        <tbody>
-          {resultRows(recording).map((row) => {
-            const open = unfolded && row.robot === selected;
-            return (
-              <Fragment key={row.robot}>
-                <tr
-                  className={row.robot === selected ? styles.resultSelected : undefined}
-                  onClick={() => {
-                    onSelect(row.robot);
-                    setUnfolded(!open);
-                  }}
-                >
-                  <td>{row.place}</td>
-                  <td>
-                    {/* For the keyboard: pressing it is a click on the row. */}
-                    <button type="button" className={styles.resultName} aria-expanded={open}>
-                      <i className={styles.dot} style={robotColour(row.robot)} />
-                      {row.name}
-                    </button>
-                  </td>
-                  <td>{row.health}</td>
-                  <td>{row.damageDealt}</td>
-                  <td>{row.damageTaken}</td>
-                  <td>{row.kills}</td>
-                  <td>{row.survived}</td>
-                </tr>
-                {open && (
-                  <tr className={styles.resultDetails}>
-                    <td colSpan={7}>
-                      <table aria-label={`${row.name}'s details`}>
-                        <thead>
-                          <tr>
-                            <th>Weapon</th>
-                            <th>Used</th>
-                            <th>Hit another robot</th>
-                            <th>Damage done</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {row.weapons.map((weapon) => (
-                            <tr key={weapon.name}>
-                              <td>{weapon.name}</td>
-                              <td>{weapon.used}</td>
-                              <td>{weapon.hit}</td>
-                              <td>{weapon.damage}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      <p>
-                        Shield: {row.shield.hits} {row.shield.hits === 1 ? "hit" : "hits"} stopped, {row.shield.damage}{" "}
-                        damage stopped
-                      </p>
-                      <p>
-                        Repairs taken: {row.replenishments.repairs}. Ammunition taken: {row.replenishments.ammunition}.
-                      </p>
-                      <p>
-                        Health lost to itself: {row.damageToSelf}. Health lost to the drain: {row.lostToDrain}.
-                      </p>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 interface Props {
   recording: Recording;
   /** The moving "now" of the recording: held by the Playground, since the log beside the code moves with it too. */
@@ -221,132 +122,27 @@ export function BattlePlayer({
   const lastTick = recording.frames.length - 1;
   const robots = recording.header.robots;
 
-  // React knows which tick is showing, for the roster and the readings, and whether the battle
-  // is playing, for the button. The moving picture, the clock, the scrub bar and the marks on
-  // the log and the commentary are put straight on the page on every animation frame.
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  // Held within this recording, whatever was showing of the one before it.
-  const tick = Math.max(0, Math.min(lastTick, time));
-  const [speed, setSpeed] = useState(1);
-  /** How much the winner moment has said, if it is on. */
-  const [said, setSaid] = useState<Said>("nothing");
-  // The result is shown once the winner moment is over, or when asked for, until it is closed or the end is no longer what is showing.
-  const [resultShown, setResultShown] = useState(false);
   const [tab, setTab] = useState<"commentary" | "log">("commentary");
   const theatreRef = useRef<HTMLDivElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<BattleView | null>(null);
-  // Without 3D there is no picture, but the battle can still be followed by everything round it.
-  const [undrawable, setUndrawable] = useState(false);
   const clockRef = useRef<HTMLSpanElement>(null);
   const scrubRef = useRef<HTMLInputElement>(null);
   const destroyed = useMemo(() => destructions(recording), [recording]);
-
-  // What is drawn, and so what a click is on.
-  const shown: ViewOptions = { ...view, selected };
-  // What the drawing loop reads afresh on every frame.
-  const showing = useRef(shown);
-  useLayoutEffect(() => {
-    showing.current = shown;
-  });
-
-  // One view serves every recording: a browser is slow to set up drawing in 3D. This comes before the loop that draws with it.
-  useEffect(() => {
-    let made: BattleView;
-    try {
-      made = createBattleView(arenaRef.current!);
-    } catch (error) {
-      console.error("The battle cannot be drawn.", error);
-      // oxlint-disable-next-line react/set-state-in-effect
-      setUndrawable(true);
-      return;
-    }
-    viewRef.current = made;
-    return () => {
-      viewRef.current = null;
-      made.dispose();
-    };
-  }, []);
-
-  const begun = useRef<Playback | null>(null);
-  useEffect(() => {
-    // Only the first time it is seen: after that it waits wherever it was left, the very beginning included.
-    if (!inSight || begun.current === playback) return;
-    begun.current = playback;
-    // A log entry beside the code may have taken it somewhere already.
-    if (playback.time === 0) playback.play();
-  }, [playback, inSight]);
-
-  useEffect(() => {
-    playback.setSpeed(speed);
-    // Put away before the new recording is painted, not a frame later when the loop first runs.
-    // oxlint-disable-next-line react/set-state-in-effect
-    setResultShown(false);
-    setSaid("nothing");
-    let previous = performance.now();
-    let request = requestAnimationFrame(function loop(now) {
-      // A tab left in the background must not leap ahead when it comes back. And the first
-      // frame's time can be a moment before the clock read above: time never runs backwards.
-      const over = playback.advance(Math.max(0, Math.min(100, now - previous)));
-      previous = now;
-      const { pastEnd } = playback;
-      if (over) setResultShown(true);
-      else if (playback.time < lastTick || pastEnd !== null) setResultShown(false);
-      setSaid(saidBy(pastEnd));
-      viewRef.current?.draw(recording, playback.time + (pastEnd ?? 0), showing.current);
+  const player = usePlayer({
+    recording,
+    playback,
+    inSight,
+    shown: { ...view, selected },
+    arena: arenaRef,
+    skipOnly: [theatreRef, playRef],
+    // The clock and the scrub bar move too often for React, as the marks on the log and the commentary do.
+    onFrame() {
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
-      setPlaying(playback.playing);
-      setTime(Math.floor(playback.time));
-      request = requestAnimationFrame(loop);
-    });
-    return () => cancelAnimationFrame(request);
-    // The speed is passed on when it is chosen; here it only carries over to a new recording.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [recording, playback, lastTick]);
-
-  // Any click, tap or key skips the winner moment, before anything else on the page hears of it.
-  useEffect(() => {
-    const skip = () => {
-      playback.skipPastEnd();
-      setSaid("nothing");
-      setResultShown(true);
-    };
-    const onClick = (event: MouseEvent) => {
-      if (playback.pastEnd === null) return;
-      skip();
-      // On the arena it does nothing more, nor on Play, which was Pause until a moment ago. On any other button it is that button's click as well.
-      const on = event.target as Node;
-      if (theatreRef.current!.contains(on) || playRef.current!.contains(on)) event.stopPropagation();
-    };
-    /** The key that skipped it, until it is let go: a button can be pressed by the letting go of Space. */
-    let skippedWith: string | null = null;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.repeat) {
-        skippedWith = null;
-        if (playback.pastEnd === null || !isPlainKey(event)) return;
-        skip();
-        skippedWith = event.code;
-      } else if (event.code !== skippedWith) return;
-      // Held down, it goes on doing nothing else.
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === skippedWith) event.preventDefault();
-      skippedWith = null;
-    };
-    window.addEventListener("click", onClick, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    return () => {
-      window.removeEventListener("click", onClick, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    };
-  }, [playback]);
+    },
+  });
+  const { tick, playing, speed } = player;
 
   const { startHealth, startEnergy } = recording.header.ruleset;
 
@@ -361,24 +157,23 @@ export function BattlePlayer({
               ref={arenaRef}
               className={styles.arena}
               onClick={(event) => {
-                const robot =
-                  viewRef.current?.robotAt(recording, playback.time, shown, event.clientX, event.clientY) ?? null;
+                const { robot } = player.pick(event.clientX, event.clientY);
                 if (robot !== null) onSelect(robot);
               }}
             >
-              {undrawable && (
+              {player.undrawable && (
                 <p role="alert" className={styles.undrawable}>
                   This browser cannot draw in 3D, so the arena is not shown. Turning on hardware acceleration in its
                   settings may help. The commentary, readings, logs and result work as usual.
                 </p>
               )}
             </div>
-            <WinnerMoment recording={recording} said={said} />
-            {resultShown && (
+            <WinnerMoment recording={recording} said={player.said} />
+            {player.resultShown && (
               <section className={styles.result} aria-label="Result">
                 <div className={styles.resultHead}>
                   <h2>{resultHeadline(recording)}</h2>
-                  <button type="button" className={styles.button} onClick={() => setResultShown(false)}>
+                  <button type="button" className={styles.button} onClick={player.closeResult}>
                     Close
                   </button>
                 </div>
@@ -414,7 +209,7 @@ export function BattlePlayer({
                 type="button"
                 className={styles.play}
                 aria-label={playing ? "Pause" : "Play"}
-                onClick={() => (playback.playing ? playback.pause() : playback.play())}
+                onClick={player.toggle}
               >
                 {playing ? "❚❚" : "▶"}
               </button>
@@ -443,10 +238,7 @@ export function BattlePlayer({
                     type="button"
                     aria-pressed={choice === speed}
                     className={styles.speed}
-                    onClick={() => {
-                      playback.setSpeed(choice);
-                      setSpeed(choice);
-                    }}
+                    onClick={() => player.chooseSpeed(choice)}
                   >
                     {choice}×
                   </button>
@@ -485,14 +277,7 @@ export function BattlePlayer({
                 {recording.frames[tick]!.draining && "Drain"}
               </span>
               <span ref={clockRef} className={styles.clock} />
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => {
-                  playback.seek(lastTick);
-                  setResultShown(true);
-                }}
-              >
+              <button type="button" className={styles.button} onClick={player.showResult}>
                 Skip to result
               </button>
             </div>

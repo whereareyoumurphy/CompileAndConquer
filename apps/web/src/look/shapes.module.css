@@ -67,7 +67,8 @@
     --rim: var(--edge);
     --fill: var(--raised);
     flex: none;
-    height: 28px;
+    /* Taller on a phone, where it is pressed with a finger. */
+    height: var(--button-height, 28px);
     padding: 0 10px;
     background: var(--cuts) border-box var(--fill);
     color: var(--text);

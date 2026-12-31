@@ -1,6 +1,6 @@
 import type { Ruleset } from "@compile-and-conquer/engine";
 import type { BattleCamera, ViewSize } from "./battleCamera.ts";
-import { COLOURS, colourOf, FONT, healthColour, letteringOn, ROBOT_HEIGHT } from "./look/theme.ts";
+import { COLOURS, colourOf, FONT, healthColour, letteringOn, robotHeight } from "./look/theme.ts";
 import { nameTags, TAG, type NameTag } from "./nameTags.ts";
 import type { Scene } from "./scene.ts";
 import type { SmallMap } from "./smallMap.ts";
@@ -13,7 +13,7 @@ const BAR = { segments: 10, inset: 4, health: { below: 18, height: 5 }, energy: 
 const MAP_MARK = { radius: 4, ring: 6.5 };
 const NAME_FONT = `600 12px ${FONT}`;
 
-/** Draws what goes over a battle: the name tags if they are wanted, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
+/** Draws what goes over a battle: the name tags that are wanted, the damage numbers and, if there is one, the small map. The context measures in CSS pixels. */
 export function drawOverlay(
   c: CanvasRenderingContext2D,
   scene: Scene,
@@ -21,7 +21,7 @@ export function drawOverlay(
   camera: BattleCamera,
   view: ViewSize,
   map: SmallMap | null,
-  tagged: boolean,
+  tags: "all" | "short" | "none",
 ) {
   c.clearRect(0, 0, view.width, view.height);
   c.textBaseline = "middle";
@@ -31,24 +31,26 @@ export function drawOverlay(
   c.textAlign = "left";
   c.strokeStyle = COLOURS.ink;
   c.lineWidth = 3.5;
+  const middle = robotHeight(scene.robotScale) / 2;
   for (const { x, y, amount, weapon, age } of scene.damages) {
-    if (!camera.faces({ x, y }, ROBOT_HEIGHT / 2)) continue;
-    const at = camera.project({ x, y }, ROBOT_HEIGHT / 2);
+    if (!camera.faces({ x, y }, middle)) continue;
+    const at = camera.project({ x, y }, middle);
     const text = `-${Math.round(amount * 10) / 10}`;
     const heavy = weapon !== "gun";
     c.globalAlpha = 1 - age;
     c.font = `700 ${heavy ? 18 : 14}px ${FONT}`;
     c.fillStyle = heavy ? COLOURS.heavyDamage : COLOURS.gunDamage;
-    const [left, middle] = [at.x + 14, at.y - 4 - age * DAMAGE_RISE];
-    c.strokeText(text, left, middle);
-    c.fillText(text, left, middle);
+    const [left, level] = [at.x + 14, at.y - 4 - age * DAMAGE_RISE];
+    c.strokeText(text, left, level);
+    c.fillText(text, left, level);
   }
   c.globalAlpha = 1;
 
   // The tags go over the numbers, which soon float out from behind them.
-  if (tagged) {
+  if (tags !== "none") {
     c.font = NAME_FONT;
-    for (const tag of nameTags(scene, full, camera, view, (text) => c.measureText(text).width)) drawTag(c, tag);
+    const widthOf = (text: string) => c.measureText(text).width;
+    for (const tag of nameTags(scene, full, camera, view, widthOf, tags === "short")) drawTag(c, tag);
   }
 
   if (map) drawMap(c, map);

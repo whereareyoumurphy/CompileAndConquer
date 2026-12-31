@@ -10,6 +10,7 @@ import {
   type Weapon,
 } from "@compile-and-conquer/engine";
 import { effectsAt, reachOf, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
+import { ROBOT_SCALE } from "./look/theme.ts";
 import type { RadarChoice } from "./radar.ts";
 
 /** A shield as it should be drawn: half a dome round its robot. */
@@ -115,7 +116,9 @@ export interface SceneScan {
 /** Everything to draw at one moment of a recording, in arena units. */
 export interface Scene extends Effects {
   arena: Omit<Arena, "name">;
+  /** The circle the rules use, and how much larger than it robots are drawn. */
   robotRadius: number;
+  robotScale: number;
   robots: SceneRobot[];
   scans: SceneScan[];
   projectiles: SceneProjectile[];
@@ -136,6 +139,8 @@ export interface SceneOptions {
   radar?: RadarChoice;
   /** Show where each robot has lately been. */
   trails?: boolean;
+  /** How much larger than the rules' circle to draw robots: as on a computer unless told otherwise. */
+  robotScale?: number;
 }
 
 /** How long a robot's flash lasts after a hit, and how long a blast takes to spread and fade, in ticks. */
@@ -327,6 +332,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   return {
     arena: { width, height, walls, replenishmentSpots },
     robotRadius: header.ruleset.robotRadius,
+    robotScale: options.robotScale ?? ROBOT_SCALE,
     robots,
     scans: robots
       .map((_, i) => i)

@@ -6,7 +6,7 @@ import {
   CAMERA_TILT,
   CLOSE_CAMERA_FIELD,
   CLOSE_CAMERA_TILT,
-  ROBOT_HEIGHT,
+  robotHeight,
   ROBOT_SCALE,
 } from "./look/theme.ts";
 import type { Scene } from "./scene.ts";
@@ -42,10 +42,28 @@ export interface BattleCamera {
   floorAt: (point: ViewPoint) => Place;
 }
 
+/** How much of each side of the view is covered by something else, in CSS pixels. */
+export interface Covered {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** How the camera on the whole arena is set, where it is not as on a computer. */
+export interface WholeArena {
+  /** How far above level it looks down from, in degrees. */
+  tilt?: number;
+  /** What the arena is kept clear of. */
+  clear?: Covered;
+  /** How much larger than the rules' circle robots are drawn: there is room at the edges for them. */
+  robotScale?: number;
+}
+
 /** How much of the view the arena may fill. */
 const FILL = 0.975;
 /** How far from a robot, as drawn, a click still picks it out: a little more than the ring round its feet. */
-const PICK_WITHIN = 30 * ROBOT_SCALE;
+const PICK_WITHIN = 30;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
@@ -97,19 +115,30 @@ export function closeCamera({ x, y, size }: Focus, view: ViewSize): BattleCamera
 }
 
 /** A camera looking down on the arena from its near side, square-on, as near as it can be with the whole arena in view. */
-export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, view: ViewSize): BattleCamera {
-  const camera = new PerspectiveCamera(CAMERA_FIELD, view.width / view.height);
+export function battleCamera(
+  arena: Pick<Scene["arena"], "width" | "height">,
+  view: ViewSize,
+  { tilt = CAMERA_TILT, clear = { top: 0, right: 0, bottom: 0, left: 0 }, robotScale = ROBOT_SCALE }: WholeArena = {},
+): BattleCamera {
+  // It is fitted to what is left of the view, however little that is, and then shows what is round that as well.
+  const left = {
+    width: Math.max(1, view.width - clear.left - clear.right),
+    height: Math.max(1, view.height - clear.top - clear.bottom),
+  };
+  const camera = new PerspectiveCamera(CAMERA_FIELD, left.width / left.height);
   const point = new Vector3();
   const middle = new Vector3(arena.width / 2, 0, -arena.height / 2);
 
   // The furthest things out: the boundary's corners, at the floor and as high as a robot stands.
   const edge = BOUNDARY_THICKNESS;
   const corners = [-edge, arena.width + edge].flatMap((x) =>
-    [-edge, arena.height + edge].flatMap((y) => [0, ROBOT_HEIGHT].map((height) => new Vector3(x, height, -y))),
+    [-edge, arena.height + edge].flatMap((y) =>
+      [0, robotHeight(robotScale)].map((height) => new Vector3(x, height, -y)),
+    ),
   );
   /** Whether everything fits from here, once moved up or down to the middle of the view, and how far off the middle it is. */
   const lookFrom = (distance: number) => {
-    lookAt(camera, middle, CAMERA_TILT, distance);
+    lookAt(camera, middle, tilt, distance);
     const seen = corners.map((corner) => point.copy(corner).project(camera).toArray());
     const top = Math.max(...seen.map(([, y]) => y));
     const bottom = Math.min(...seen.map(([, y]) => y));
@@ -129,7 +158,8 @@ export function battleCamera(arena: Pick<Scene["arena"], "width" | "height">, vi
     else tooNear = between;
   }
   const { off } = lookFrom(far);
-  camera.setViewOffset(view.width, view.height, 0, (-off * view.height) / 2, view.width, view.height);
+  const down = (-off * left.height) / 2 - clear.top;
+  camera.setViewOffset(left.width, left.height, -clear.left, down, view.width, view.height);
 
   return settled(camera, view);
 }
@@ -148,8 +178,16 @@ export function cameraBetween(
   camera.near = Math.min(from.near, to.near);
   camera.far = Math.max(from.far, to.far);
   // Also makes the projection anew.
-  const down = mix(from.view?.offsetY ?? 0, to.view?.offsetY ?? 0);
-  camera.setViewOffset(view.width, view.height, 0, down, view.width, view.height);
+  const unmoved = { fullWidth: view.width, fullHeight: view.height, offsetX: 0, offsetY: 0 };
+  const [a, b] = [from.view ?? unmoved, to.view ?? unmoved];
+  camera.setViewOffset(
+    mix(a.fullWidth, b.fullWidth),
+    mix(a.fullHeight, b.fullHeight),
+    mix(a.offsetX, b.offsetX),
+    mix(a.offsetY, b.offsetY),
+    view.width,
+    view.height,
+  );
   camera.updateMatrixWorld();
   return settled(camera, view);
 }
@@ -158,11 +196,12 @@ export function cameraBetween(
 export function robotAt(scene: Scene, { project, faces }: BattleCamera, point: ViewPoint): number | null {
   let picked: number | null = null;
   let least = 1;
+  const tall = robotHeight(scene.robotScale);
   scene.robots.forEach((robot, i) => {
-    if (!faces(robot) || !faces(robot, ROBOT_HEIGHT)) return;
+    if (!faces(robot) || !faces(robot, tall)) return;
     const feet = project(robot);
-    const head = project(robot, robot.destroyed ? 0 : ROBOT_HEIGHT);
-    const reach = Math.abs(project({ x: robot.x + PICK_WITHIN, y: robot.y }).x - feet.x);
+    const head = project(robot, robot.destroyed ? 0 : tall);
+    const reach = Math.abs(project({ x: robot.x + PICK_WITHIN * scene.robotScale, y: robot.y }).x - feet.x);
     // The nearest the point is to the line from the robot's feet to its head, as a share of how near it must be.
     const [dx, dy] = [head.x - feet.x, head.y - feet.y];
     const length = dx * dx + dy * dy;

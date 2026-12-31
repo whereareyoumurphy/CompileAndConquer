@@ -1,0 +1,56 @@
+.arenas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.arena,
+.pickedArena {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arena:hover {
+  background: var(--raised);
+}
+
+.pickedArena {
+  border-color: var(--highlight);
+  box-shadow: inset 0 0 0 1px var(--highlight);
+}
+
+/* As wide as the arena is, to scale: Divide is wider than it is tall. */
+.thumbnail {
+  display: block;
+  max-width: 100%;
+  height: 60px;
+}
+
+.floor {
+  fill: var(--raised);
+  stroke: var(--edge);
+  stroke-width: 24;
+}
+
+.wall {
+  fill: var(--dim);
+}
+
+/* Where a replenishment can appear. */
+.spot {
+  fill: var(--highlight);
+}
+
+.size {
+  color: var(--dim);
+  font-weight: 400;
+}

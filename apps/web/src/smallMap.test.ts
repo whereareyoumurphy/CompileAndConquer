@@ -24,6 +24,7 @@ const robot = (x: number, y: number, rest: Partial<SceneRobot> = {}): SceneRobot
 const sceneOf = (...robots: SceneRobot[]): Scene => ({
   arena: divide,
   robotRadius: 20,
+  robotScale: 1.25,
   robots,
   scans: [],
   projectiles: [],
@@ -51,6 +52,13 @@ describe("the small map", () => {
       expect(x + width).toBeLessThanOrEqual(size.width);
       expect(y + height).toBeLessThanOrEqual(size.height);
     }
+  });
+
+  it("can be put at the top, under what is along it, and kept smaller", () => {
+    const map = smallMap(sceneOf(), camera, view, { top: 62, longest: 112 });
+    expect(map.y).toBe(62);
+    expect(map.x + map.width).toBe(view.width - 10);
+    expect(map.width).toBeCloseTo(112, 6);
   });
 
   it("has the walls and every robot, the destroyed too, where they are in the arena, with the far side at the top", () => {

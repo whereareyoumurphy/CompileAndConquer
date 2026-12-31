@@ -163,12 +163,15 @@ export const FLASH_STRENGTH = 0.6;
 /** How strongly the ring, the arrow and the turret line show through whatever stands in front of them. */
 export const HIDDEN_MARKS = 0.4;
 
-/** How much larger than the circle the rules use a robot is drawn. */
+/** How much larger than the circle the rules use a robot is drawn: on a computer, and on a phone. */
 export const ROBOT_SCALE = 1.25;
-/** Heights above the floor, in arena units: of a robot as drawn, of a wall, and of a shot in flight. */
+export const PHONE_ROBOT_SCALE = 1.5;
+/** Heights above the floor, in arena units: of a robot as drawn on a computer, of a wall, and of a shot in flight. */
 export const ROBOT_HEIGHT = 58;
 export const WALL_HEIGHT = 27;
 export const SHOT_HEIGHT = 24;
+/** The height of a robot drawn at another scale. */
+export const robotHeight = (scale: number) => (ROBOT_HEIGHT * scale) / ROBOT_SCALE;
 /** The boundary's height along the far side, and how thick it is. The near side is low, to hide nothing. */
 export const BOUNDARY_HEIGHT = 27;
 export const BOUNDARY_THICKNESS = 14;
@@ -176,6 +179,8 @@ export const BOUNDARY_THICKNESS = 14;
 /** How far above level the camera looks down from, and how wide it sees, in degrees. */
 export const CAMERA_TILT = 52;
 export const CAMERA_FIELD = 24;
+/** How far above level it looks down from on an upright phone: more of the height is filled from there. */
+export const UPRIGHT_CAMERA_TILT = 66;
 /** The same for the closer view, which looks along the floor more. */
 export const CLOSE_CAMERA_TILT = 44;
 export const CLOSE_CAMERA_FIELD = 34;

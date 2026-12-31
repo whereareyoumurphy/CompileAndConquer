@@ -35,7 +35,6 @@ import {
   COLOURS,
   FLASH_STRENGTH,
   HIDDEN_MARKS,
-  ROBOT_SCALE,
   SHOT_HEIGHT,
   SMOKE,
   WALL_HEIGHT,
@@ -83,7 +82,7 @@ const SEGMENTS = [
 ] as const;
 
 /** Sets out a battle in an arena, with as many robots as it has. */
-export function createBattleStage(arena: Scene["arena"], robotRadius: number, robotCount: number): BattleStage {
+export function createBattleStage(arena: Scene["arena"], robotCount: number): BattleStage {
   const world = new World();
   world.background = new Color(COLOURS.page);
   const sun = new DirectionalLight(COLOURS.sun, 2.6);
@@ -156,12 +155,10 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   gridLines.finish();
 
   const dome = made(shieldDome());
-  const size = (robotRadius / MODEL_RADIUS) * ROBOT_SCALE;
   const robots = Array.from({ length: robotCount }, (_, i) => {
     // Each has a material of its own, to flash by itself.
     const material: MeshToonMaterial = made(solid.clone());
     const root = new Group();
-    root.scale.setScalar(size);
     world.add(root);
     // It has a model for each state it can be in, of which one is shown.
     const looks = WEARS.map((wear) => {
@@ -209,6 +206,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
   return {
     world,
     set(scene, time, grid, camera) {
+      const size = (scene.robotRadius / MODEL_RADIUS) * scene.robotScale;
       gridLines.mesh.visible = grid;
       washes.clear();
       paintWashes(washes, scene);
@@ -230,7 +228,7 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
         turret.position.y = hover + (robot.destroyed ? waist * 0.6 : waist);
         body.rotation.z = robot.destroyed ? 0.2 : 0;
         turret.rotation.x = robot.destroyed ? 0.3 : 0;
-        root.scale.y = robot.destroyed ? size * 0.7 : size;
+        root.scale.set(size, robot.destroyed ? size * 0.7 : size, size);
         shield.mesh.visible = robot.shield !== null;
         if (robot.shield) {
           shield.mesh.rotation.y = -radians(robot.shield.heading);

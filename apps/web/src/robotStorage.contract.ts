@@ -135,5 +135,15 @@ export function describeRobotStorage(kind: string, newStore: () => () => RobotSt
       expect(await connect().readRadar()).toBe("chosen");
       expect(await connect().readSetup()).toEqual({ arena: "Pillars" });
     });
+
+    it("remembers a phone's setup apart from a computer's", async () => {
+      const connect = newStore();
+      const storage = connect();
+      expect(await storage.readPhoneSetup()).toBeNull();
+      await storage.writePhoneSetup({ arena: "Divide", places: [{ sample: "Bull" }], minutes: 2 });
+      expect(await storage.readSetup()).toBeNull();
+      await storage.writeSetup({ arena: "Pillars" });
+      expect(await connect().readPhoneSetup()).toEqual({ arena: "Divide", places: [{ sample: "Bull" }], minutes: 2 });
+    });
   });
 }

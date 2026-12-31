@@ -1,7 +1,7 @@
 import type { Arena } from "@compile-and-conquer/engine";
 import { useState } from "react";
 import { latestVersion } from "./armoury.ts";
-import { arenaThumbnail } from "./arenaThumbnail.ts";
+import { ArenaPicker } from "./ArenaPicker.tsx";
 import {
   MOST_ROBOTS,
   robotCount,
@@ -28,22 +28,6 @@ interface Props {
   refusals: Refusals;
   /** The robot in the editor, which always enters, as it is named there; null if the player has none. */
   edited: string | null;
-}
-
-/** A small picture of an arena, drawn from the arena data. */
-function Thumbnail({ arena }: { arena: Arena }) {
-  const { width, height, walls, spots } = arenaThumbnail(arena);
-  return (
-    <svg className={styles.thumbnail} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      <rect className={styles.floor} width={width} height={height} />
-      {walls.map((wall, i) => (
-        <rect key={i} className={styles.wall} {...wall} />
-      ))}
-      {spots.map(({ x, y }, i) => (
-        <circle key={i} className={styles.spot} cx={x} cy={y} r={26} />
-      ))}
-    </svg>
-  );
 }
 
 /**
@@ -76,23 +60,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, refusals,
     <div className={styles.setup} role="group" aria-label="Battle setup">
       <div>
         <h2 className={styles.head}>Arena</h2>
-        <div className={styles.arenas}>
-          {arenas.map((arena) => (
-            <button
-              key={arena.name}
-              type="button"
-              className={arena.name === setup.arena ? styles.pickedArena : styles.arena}
-              aria-pressed={arena.name === setup.arena}
-              onClick={() => onChange({ ...setup, arena: arena.name })}
-            >
-              <Thumbnail arena={arena} />
-              {arena.name}
-              <span className={styles.muted}>
-                {arena.width} × {arena.height}
-              </span>
-            </button>
-          ))}
-        </div>
+        <ArenaPicker arenas={arenas} chosen={setup.arena} onChoose={(arena) => onChange({ ...setup, arena })} />
       </div>
 
       <div>

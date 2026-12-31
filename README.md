@@ -112,7 +112,7 @@ All from the repo root.
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, saving and opening recordings, the editor's language, determinism, and that the app mounts. |
-| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also that a battle runs in the game as it is served to a phone, and that everything can be reached by keyboard and all text can be read. |
+| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also setting up and watching a battle by touch on a phone-sized screen, that a battle runs in the game as it is served to a phone, and that everything can be reached by keyboard and all text can be read. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
@@ -210,6 +210,12 @@ The Playground has two screens, one for code and one for the battle.
 - **Middle:** the arena, with the playback controls under it. When the battle ends, the camera moves in on the winner for about five seconds; a click, a tap or a key skips that. Then a card opens over the arena with the ranking and statistics, and you can run again from the same start or a new one. Click a robot in it for its details. **Close** brings the arena back.
 - **Right:** all the robots with their health and energy, over the commentary and the chosen robot's log. Clicking a log entry jumps to its tick and, for a robot of yours, opens the code screen at the line of the program that wrote it.
 - **Bottom:** the chosen robot's readings: a bar and a number for its health, energy, gun, missiles, mines and budget, and numbers or words for the rest.
+
+**On a phone**, and in any window narrower than 900 pixels or shorter than 500, the game is laid out for touch. Robots are not written there, so there is no editor. Nothing you have is changed by going from one layout to the other, and a battle on show stays where it was.
+
+- **Setup** has eight places. Tap one to choose its robot, or to empty it. Below them, or beside them with the phone held sideways, are the arenas and the time limit. The first visit offers one of every sample robot in Pillars, and after that you find it as you left it, apart from the setup on the code screen.
+- **In a battle** the arena fills the screen. The camera shows the whole **Arena**, follows the **Action**, or follows the chosen **Robot**: tap a robot, or its button, to choose it. Held upright, a battle starts by following your own robot, or the action if you have none in it; held sideways, it starts with the whole arena. Tap empty floor to hide the controls, and again to bring them back.
+- **View options**, behind the **⋯** button, are the radar, name tags, playback speed and **Skip to result**.
 
 Messages, such as why a file was refused, appear under the top bar on either screen and stay until you dismiss them.
 

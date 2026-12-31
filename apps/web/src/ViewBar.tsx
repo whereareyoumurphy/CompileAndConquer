@@ -1,14 +1,14 @@
 import type { ViewOptions } from "./battleView.ts";
 import styles from "./Playground.module.css";
-import { RADAR_CHOICES, type RadarChoice } from "./radar.ts";
+import { RADAR_CHOICES, RADAR_NAMES, type RadarChoice } from "./radar.ts";
 
 /** What the player chooses to see of a battle. Which robot is watched is chosen elsewhere. */
-export type ViewChoices = Required<Omit<ViewOptions, "selected">>;
+export type ViewChoices = Required<Pick<ViewOptions, "radar" | "nameTags" | "closer" | "grid" | "trails">>;
 
-const RADAR: Record<RadarChoice, { name: string; title: string }> = {
-  chosen: { name: "Chosen", title: "Show only the chosen robot's radar" },
-  all: { name: "All", title: "Show every robot's radar" },
-  off: { name: "Off", title: "Show no radar" },
+const RADAR_TITLES: Record<RadarChoice, string> = {
+  chosen: "Show only the chosen robot's radar",
+  all: "Show every robot's radar",
+  off: "Show no radar",
 };
 
 interface Props {
@@ -32,7 +32,7 @@ export function ViewBar({ view, onChange }: Props) {
       <span className={styles.radar} role="group" aria-label="Radar">
         <span aria-hidden="true">Radar</span>
         {RADAR_CHOICES.map((radar) =>
-          button(RADAR[radar].name, view.radar === radar, () => onChange({ radar }), RADAR[radar].title),
+          button(RADAR_NAMES[radar], view.radar === radar, () => onChange({ radar }), RADAR_TITLES[radar]),
         )}
       </span>
       {option("nameTags", "Name tags", "Show each robot's number, name and health over it")}

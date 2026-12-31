@@ -1,9 +1,9 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { defaultRuleset, openField, systemArenas } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { battleCamera, closeCamera, robotAt } from "./battleCamera.ts";
+import { battleCamera, cameraBetween, closeCamera, robotAt } from "./battleCamera.ts";
 import { between, ROBOT_SIZE } from "./follow.ts";
-import { ROBOT_HEIGHT } from "./look/theme.ts";
+import { PHONE_ROBOT_SCALE, ROBOT_HEIGHT, robotHeight } from "./look/theme.ts";
 import { sceneAt } from "./scene.ts";
 
 const VIEWS = [
@@ -55,6 +55,61 @@ describe("the battle's camera", () => {
     expect(nearRight.x - nearLeft.x).toBeGreaterThan(farRight.x - farLeft.x);
     // What stands on the floor rises up the view.
     expect(project({ x: 500, y: 500 }, ROBOT_HEIGHT).y).toBeLessThan(project({ x: 500, y: 500 }).y);
+  });
+});
+
+describe("the camera on a whole arena with part of the view covered", () => {
+  const sideways = { width: 860, height: 380 };
+  const upright = { width: 412, height: 780 };
+
+  it("keeps the arena, and the largest robots at its edges, clear of what covers the view", () => {
+    for (const arena of systemArenas) {
+      for (const [view, clear] of [
+        [sideways, { top: 56, left: 110, bottom: 0, right: 0 }],
+        [upright, { top: 56, left: 0, bottom: 170, right: 0 }],
+      ] as const) {
+        const camera = battleCamera(arena, view, { clear, robotScale: PHONE_ROBOT_SCALE });
+        for (const x of [0, arena.width])
+          for (const y of [0, arena.height])
+            for (const height of [0, robotHeight(PHONE_ROBOT_SCALE)]) {
+              const at = camera.project({ x, y }, height);
+              const where = `${arena.name} at ${view.width}x${view.height}: ${x},${y},${height}`;
+              expect(at.x, where).toBeGreaterThanOrEqual(clear.left);
+              expect(at.x, where).toBeLessThanOrEqual(view.width - clear.right);
+              expect(at.y, where).toBeGreaterThanOrEqual(clear.top);
+              expect(at.y, where).toBeLessThanOrEqual(view.height - clear.bottom);
+            }
+        // What is under a point of the view is still found, for a tap.
+        const place = camera.floorAt(camera.project({ x: 350, y: 620 }));
+        expect(place.x).toBeCloseTo(350, 4);
+        expect(place.y).toBeCloseTo(620, 4);
+      }
+    }
+  });
+
+  it("fills more of an upright view from higher up", () => {
+    const down = (tilt?: number) => {
+      const { project } = battleCamera(openField, upright, tilt === undefined ? {} : { tilt });
+      return project({ x: 500, y: 0 }).y - project({ x: 500, y: 1000 }).y;
+    };
+    expect(down(66)).toBeGreaterThan(1.1 * down());
+    // The angle itself: a camera 66 degrees above level.
+    const { camera } = battleCamera(openField, upright, { tilt: 66 });
+    const along = Math.hypot(camera.position.x - 500, camera.position.z + 500);
+    expect((Math.atan2(camera.position.y, along) * 180) / Math.PI).toBeCloseTo(66, 6);
+  });
+
+  it("begins and ends a move to another camera exactly where each of them is", () => {
+    const from = battleCamera(openField, sideways, { clear: { top: 56, left: 110, bottom: 0, right: 0 } });
+    const to = closeCamera({ x: 300, y: 600, size: 420 }, sideways);
+    for (const [part, end] of [
+      [0, from],
+      [1, to],
+    ] as const) {
+      const at = cameraBetween(from, to, part, sideways).project({ x: 350, y: 620 }, 20);
+      expect(at.x).toBeCloseTo(end.project({ x: 350, y: 620 }, 20).x, 6);
+      expect(at.y).toBeCloseTo(end.project({ x: 350, y: 620 }, 20).y, 6);
+    }
   });
 });
 
@@ -128,7 +183,7 @@ describe("the floor at a point of the view", () => {
 });
 
 /** Robots standing still where they are put; the last may be destroyed. */
-const standing = (places: { x: number; y: number }[], destroyed = false) => {
+const standing = (places: { x: number; y: number }[], destroyed = false, robotScale?: number) => {
   const recording: Recording = {
     header: {
       formatVersion: 2,
@@ -170,7 +225,7 @@ const standing = (places: { x: number; y: number }[], destroyed = false) => {
     result: { ended: "time-limit", ticks: 0, ranking: [], statistics: [] },
     private: [],
   };
-  return sceneAt(recording, 0);
+  return sceneAt(recording, 0, { ...(robotScale !== undefined && { robotScale }) });
 };
 
 describe("the robot at a point of the view", () => {
@@ -189,6 +244,12 @@ describe("the robot at a point of the view", () => {
     // The ring round its feet, and a little more, for a hand that is not quite steady.
     expect(pick(scene, 530, 500)).toBe(1);
     expect(pick(scene, 500, 470)).toBe(1);
+  });
+
+  it("is found further out where robots are drawn larger", () => {
+    const at = [{ x: 500, y: 500 }];
+    expect(pick(standing(at), 541, 500)).toBeNull();
+    expect(pick(standing(at, false, PHONE_ROBOT_SCALE), 541, 500)).toBe(0);
   });
 
   it("is none when the point is well clear of every robot", () => {
