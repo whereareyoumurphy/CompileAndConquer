@@ -392,7 +392,7 @@ export function ReferencePanel() {
             </p>
             <p>
               A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another runs
-              into, without running into it itself, carries on, and no harm is done.
+              into, without running into it itself, carries on. It is harmed only if the other was charging too.
             </p>
 
             <h2 id="reference-Events">Events</h2>
@@ -400,6 +400,7 @@ export function ReferencePanel() {
               An event tells of something that happened in the tick before: your robot was hit, its shield stopped a
               hit, it ran into something, one of its shots or its ramming landed, or a robot was destroyed. Event
               handlers run at the start of your program's turn, in the order things happened, before the tick handler.
+              The one exception: all that ramming did to others in a tick is told of before what it cost anyone.
             </p>
             <p>
               Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round
