@@ -18,7 +18,7 @@ interface Props {
   armoury: Armoury;
   /** Where the setup is remembered from one visit to the next. */
   remembered: Pick<RobotStorage, "readPhoneSetup" | "writePhoneSetup">;
-  /** The player's robots as they last changed elsewhere on the page, or null if they are still to be read. */
+  /** The robots as another part of the page last had them. A new list is the sign to read them again: another tab may have changed them since. */
   latest: Robot[] | null;
 }
 
@@ -46,7 +46,7 @@ export function PhonePlayground({ battle, armoury, remembered, latest }: Props) 
     let current = true;
     void (async () => {
       const kept = await remembered.readPhoneSetup().catch(() => null);
-      const read = latest ?? (await armoury.robots().catch(() => []));
+      const read = await armoury.robots().catch(() => []);
       if (!current) return;
       setRobots(read);
       // What has been chosen here since stands.

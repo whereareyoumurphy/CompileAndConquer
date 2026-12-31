@@ -276,6 +276,31 @@ test("a window made small and large again keeps the robot in the editor, even wh
   await expect(editor(page).getByText("// the only copy")).toBeVisible();
 });
 
+test("a window made small has the robots and the setup another tab has left since", async ({ page, context }) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  const other = await context.newPage();
+  await other.setViewportSize(COMPUTER);
+  await openGame(other);
+  await other.getByRole("button", { name: "New robot" }).click();
+  await expect(other.getByLabel("Robot name")).toHaveValue("Robot 2");
+  await other.setViewportSize(UPRIGHT);
+  await places(other).first().tap();
+  await other.getByRole("dialog", { name: "Place 1" }).getByRole("button", { name: "Robot 2" }).tap();
+  await expect
+    .poll(() => stored(other, "remembered"))
+    .toContainEqual(
+      expect.objectContaining({
+        places: expect.arrayContaining([expect.objectContaining({ robot: expect.any(String) })]),
+      }),
+    );
+
+  // Made small without being gone to first, as when windows are tiled.
+  await page.setViewportSize(UPRIGHT);
+  await expect(places(page)).toHaveCount(8);
+  await expect(places(page).first()).toContainText("Robot 2");
+});
+
 test("a window made small and large again leaves the battle on show as it was", async ({ page }) => {
   await page.setViewportSize(COMPUTER);
   await openGame(page);
