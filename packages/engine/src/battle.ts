@@ -247,7 +247,7 @@ export interface WeaponStatistics {
 }
 
 export interface ShieldStatistics {
-  /** Hits stopped: gun shots, and blasts that would have caught the robot. */
+  /** Hits stopped: gun shots, and missile blasts that would have caught the robot. */
   hits: number;
   /** Damage stopped. It is nobody's damage dealt or taken. */
   damage: number;
@@ -715,8 +715,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         }
       }
 
-      // 6. Projectiles move and mines are set off; hits and blasts apply damage, unless a shield stops them. A
-      // destroyed robot's shots fly on, and its mines lie on. Who is hit is settled before any of the damage is done.
+      // 6. Projectiles move and mines are set off; shots and missile blasts do their damage unless a shield stops them,
+      // and mines do theirs whatever is up. A destroyed robot's shots fly on, and its mines lie on. Who is hit is
+      // settled before any of the damage is done.
       const states = robots.map((robot) => robot.state);
       const flight = flyProjectiles(projectiles, states, arena, rules);
       projectiles = flight.flying;
@@ -796,7 +797,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
       };
       const tellLanded = ({ by, robot, weapon, damage }: HitHappening) => {
-        // A shot or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
+        // A shot, a mine or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
         if (damage > 0 && by !== robot)
           tell(by, { type: "shotLanded", event: { weapon, target: robots[robot]!.name, damage } });
       };

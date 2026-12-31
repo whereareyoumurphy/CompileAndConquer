@@ -1,7 +1,6 @@
-import { normaliseHeading } from "./angles.ts";
-import { distance, headingOf } from "./maths.ts";
+import { distance } from "./maths.ts";
 import type { Ruleset } from "./ruleset.ts";
-import type { Blast, Hit } from "./weapons.ts";
+import { caughtInBlast, gapToEdge, type Blast, type Hit } from "./weapons.ts";
 
 /** A mine lying in the arena. */
 export interface Mine {
@@ -43,30 +42,21 @@ export function explodeMines(
   tick: number,
   rules: Ruleset,
 ): Explosions {
-  const gapTo = (mine: Mine, robot: { x: number; y: number }) =>
-    Math.max(0, distance(robot.x - mine.x, robot.y - mine.y) - rules.robotRadius);
   const isReached = (mine: Mine, from: { x: number; y: number }, reach: number) =>
     tick >= mine.liveAt && distance(from.x - mine.x, from.y - mine.y) <= reach;
   const goesOff = (mine: Mine) =>
     reachedBefore.has(mine.id) ||
     missileBlasts.some((blast) => isReached(mine, blast, rules.blastRadius)) ||
-    (tick >= mine.liveAt && robots.some((robot) => robot.health > 0 && gapTo(mine, robot) <= rules.mineTrigger));
+    (tick >= mine.liveAt &&
+      robots.some((robot) => robot.health > 0 && gapToEdge(mine, robot, rules) <= rules.mineTrigger));
 
   const lying: Mine[] = [];
   const exploding: Mine[] = [];
   for (const mine of mines) (goesOff(mine) ? exploding : lying).push(mine);
 
   const exploded = exploding.map((mine) => {
-    const { id, owner, x, y } = mine;
-    const hits: MineHit[] = [];
-    robots.forEach((robot, i) => {
-      if (robot.health <= 0) return;
-      const damage = Math.round(rules.mineDamage * (1 - gapTo(mine, robot) / rules.mineBlastRadius));
-      if (damage <= 0) return;
-      const bearing = normaliseHeading(headingOf(x - robot.x, y - robot.y));
-      hits.push({ weapon: "mine", mine: id, owner, robot: i, damage, bearing, x, y });
-    });
-    return { mine, hits };
+    const caught = caughtInBlast(mine, rules.mineDamage, rules.mineBlastRadius, robots, rules);
+    return { mine, hits: caught.map((hit): MineHit => ({ weapon: "mine", mine: mine.id, owner: mine.owner, ...hit })) };
   });
   const reached = lying.filter((mine) => exploding.some((other) => isReached(mine, other, rules.mineBlastRadius)));
   return { lying, exploded, reached: new Set(reached.map(({ id }) => id)) };

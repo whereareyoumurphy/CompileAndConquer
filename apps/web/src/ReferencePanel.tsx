@@ -174,9 +174,9 @@ export function ReferencePanel() {
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
               the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
               move, slide round each other and ram, new mines are laid and shots fired leave their turrets, shots in
-              flight move, shots, blasts and mines do their damage unless a shield stops them, energy refills or pays
-              for a raised shield, and robots with no health left are destroyed. No robot gains from its program running
-              first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
+              flight move, shots and missile blasts do their damage unless a shield stops them, mines do theirs, energy
+              refills or pays for a raised shield, and robots with no health left are destroyed. No robot gains from its
+              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to

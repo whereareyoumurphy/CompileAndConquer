@@ -167,7 +167,7 @@ The Playground has two screens, one for code and one for the battle.
 - **Top:** **Back to the code**, which pauses the battle and keeps its place, and what to see: whose radar (the chosen robot's, all or none), name tags, grid and trails. **Closer view** follows the chosen robot from nearby, with a small map of the whole arena; click the robot in the list again to choose none, and it follows the action.
 - **Middle:** the arena, with the playback controls under it. When the battle ends, a card opens over the arena with the ranking and statistics, and you can run again from the same start or a new one. Click a robot in it for its details. **Close** brings the arena back.
 - **Right:** all the robots with their health and energy, over the commentary and the chosen robot's log. Clicking a log entry jumps to its tick and, for a robot of yours, opens the code screen at the line of the program that wrote it.
-- **Bottom:** the chosen robot's readings: a bar and a number for its health, energy, gun, missiles and budget, and numbers or words for the rest.
+- **Bottom:** the chosen robot's readings: a bar and a number for its health, energy, gun, missiles, mines and budget, and numbers or words for the rest.
 
 Messages, such as why a file was refused, appear under the top bar on either screen and stay until you dismiss them.
 
