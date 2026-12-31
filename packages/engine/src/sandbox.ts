@@ -430,7 +430,10 @@ export function startProgram(
   // meter unit, and the turn is cut short when it has used more than its allowance.
   let used = 0;
   let allowance = rules.setupBudget;
-  /** Whether the program was stopped in the middle of its turn for going over the memory cap. */
+  /**
+   * Whether the program was stopped in the middle of its turn for going over the memory cap. However the turn
+   * then ends, that shuts the program down: an async function, for one, takes the stop for an error of its own.
+   */
   let hoarded = false;
   const log = createLog(rules, lines);
   /** The tick whose turn is running; 0 during setup. */
@@ -542,7 +545,7 @@ export function startProgram(
     runtime.computeMemoryUsage().dispose();
     // A program that takes memory without end is stopped at the first unit that finds it over the cap. Left
     // until its turn is over, it could take a gigabyte in setup.
-    runtime.setInterruptHandler(() => ++used > allowance || (hoarded = overMemoryCap()));
+    runtime.setInterruptHandler(() => ++used > allowance || (hoarded ||= overMemoryCap()));
 
     const numberIn = (value: QuickJSHandle) => (ctx.typeof(value) === "number" ? ctx.getNumber(value) : undefined);
     const hostAct = ctx.newFunction("act", (code, value) => {
@@ -603,10 +606,11 @@ export function startProgram(
     const setup = ctx.evalCode(source, "program.js", { type });
     const overBudget = `Setup used up its budget of ${rules.setupBudget} units.`;
     if (setup.error) {
-      const refusedMemory = hoarded || ranOutOfMemory(ctx, setup.error);
+      const refusedMemory = ranOutOfMemory(ctx, setup.error);
       const { message, line } = describeThrown(ctx, setup.error);
       setup.error.dispose();
-      if (refusedMemory) noteMemoryCap();
+      // Asked last: reading the error can run the program's own code.
+      if (refusedMemory || hoarded) noteMemoryCap();
       else if (used > allowance) log.note(0, "setup-failed", `${overBudget} ${IDLE}`, line);
       else log.note(0, "setup-failed", `Setup failed with ${message}. ${IDLE}`, line);
       retire();
@@ -616,7 +620,7 @@ export function startProgram(
       // be a promise of the program's own, which says nothing of its setup.
       const unfinished = type === "module" && ctx.getPromiseState(setup.value).type === "pending";
       setup.value.dispose();
-      if (overMemoryCap()) {
+      if (hoarded || overMemoryCap()) {
         noteMemoryCap();
         retire();
       } else if (unfinished) {
@@ -656,10 +660,10 @@ export function startProgram(
           return "finished";
         }
         // An overrun or a thrown error only ends the turn; being refused memory ends the robot's battle.
-        const refusedMemory = hoarded || ranOutOfMemory(ctx, turn.error);
+        const refusedMemory = ranOutOfMemory(ctx, turn.error);
         const { message, line } = describeThrown(ctx, turn.error);
         turn.error.dispose();
-        if (refusedMemory) return "out-of-memory";
+        if (refusedMemory || hoarded) return "out-of-memory";
         if (used > allowance)
           log.note(
             now,
@@ -674,10 +678,13 @@ export function startProgram(
       // too slow to do after every turn as well, so it is done after one that did real work or failed, and
       // otherwise once a second.
       const suspect = outcome === "cut-short" || used > 0 || readings.tick % MEMORY_CHECK_INTERVAL === 0;
-      if (outcome === undefined) {
+      if (hoarded || outcome === "out-of-memory") {
+        noteMemoryCap();
+        retire();
+      } else if (outcome === undefined) {
         log.note(now, "error", `The game could not run the program any further. ${IDLE}`);
         retire();
-      } else if (outcome === "out-of-memory" || (suspect && overMemoryCap())) {
+      } else if (suspect && overMemoryCap()) {
         noteMemoryCap();
         retire();
       } else noteLeftWaiting();

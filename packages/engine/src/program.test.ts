@@ -300,6 +300,50 @@ describe("a program that goes wrong", () => {
     }
   });
 
+  it.each([
+    ["in an async function, which takes the error for its own", 1, `onTick(() => { (async () => { HOARD })(); });`],
+    [
+      "in an async function, on a tick before one with an error",
+      2,
+      `onTick(() => { if (battle.tick === 2) (async () => { HOARD })(); if (battle.tick === 3) null.oops; });`,
+    ],
+    ["in an async function in setup", 0, `(async () => { HOARD })();`],
+    ["in a module that is left unfinished", 0, `{ HOARD } await null; export const a = 1;`],
+    ["while the error it threw is read, in setup", 0, `throw { get message() { HOARD } };`],
+    ["while the error it threw is read, in a tick", 1, `onTick(() => { throw { get message() { HOARD } }; });`],
+  ])("is shut down, and told why, when it goes over the memory cap %s", (_, turn, program) => {
+    const hoard = `const hoard = []; for (;;) hoard.push(new Array(1000).fill(1));`;
+    const { log } = battle([program.replace("HOARD", hoard)], 5).private[0]!;
+    expect(log.map((entry) => "note" in entry && [entry.tick, entry.note])).toEqual([[turn, "memory-cap"]]);
+  });
+
+  it("is told that it went over the memory cap even when the game finds out while giving it its readings", () => {
+    /** Takes 24 MB in quiet steps on tick 1, after so many passes of a loop. */
+    const afterPasses = (passes: number, ticks: number) =>
+      battle(
+        [
+          `let big;
+          onTick(() => {
+            if (battle.tick > 1) return;
+            for (let i = 0; i < ${passes}; i++) {}
+            big = [1, 2, 3].map(() => new Float64Array(1000000));
+          });`,
+        ],
+        ticks,
+      ).private[0]!;
+    // The fewest passes that use up a unit in tick 1. With a few less, it is used up soon after: often in the readings.
+    let [without, using] = [0, 20_000];
+    while (using - without > 1) {
+      const passes = Math.floor((without + using) / 2);
+      if (afterPasses(passes, 1).budgetUsed[1]! > 0) using = passes;
+      else without = passes;
+    }
+    for (let passes = using - 40; passes < using; passes += 4) {
+      const notes = afterPasses(passes, 31).log.map((entry) => "note" in entry && entry.note);
+      expect(notes, `${passes} passes`).toEqual(["memory-cap"]);
+    }
+  });
+
   it("is stopped by the memory cap even when the memory is taken in one quiet step", () => {
     // 32 MB in a single allocation costs no budget at all.
     const inSetup = drive(3, `onTick(() => { setSpeed(6); }); const big = new Float64Array(4000000);`);
