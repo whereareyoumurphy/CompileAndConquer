@@ -298,32 +298,42 @@ describe("a robot that runs into another robot", () => {
     expect(apart(frames[210]!.robots[0]!, frames[210]!.robots[1]!)).toBeCloseTo(2 * RADIUS + 45, 5);
   });
 
-  it("never overlaps another robot or a wall however eight robots mill about", () => {
-    const milling = (quirk: number) => `
-      let moving = false;
-      onTick(() => {
-        if (moving && robot.speed === 0) turnBy(70 + ${quirk} * 23);
-        if (random() < 0.03) turnBy(random() * 180 - 90);
-        moving = robot.speed !== 0;
-        setSpeed(6);
-      });`;
-    const programs = Array.from({ length: 8 }, (_, i) => milling(i));
-    for (const arena of [openField, pillars, divide]) {
+  // Each arena is a test of its own, so that each has the whole time limit.
+  it.each([openField, pillars, divide].map((arena) => [arena.name, arena] as const))(
+    "never overlaps another robot or a wall however eight robots mill about, in %s",
+    (_, arena) => {
+      const milling = (quirk: number) => `
+        let moving = false;
+        onTick(() => {
+          if (moving && robot.speed === 0) turnBy(70 + ${quirk} * 23);
+          if (random() < 0.03) turnBy(random() * 180 - 90);
+          moving = robot.speed !== 0;
+          setSpeed(6);
+        });`;
+      const programs = Array.from({ length: 8 }, (_, i) => milling(i));
       const { frames } = battle(programs, 1500, 2, arena);
       let collisions = 0;
-      for (const f of frames) {
-        collisions += f.happened.filter((h) => h.type === "collision" && h.with === "robot").length;
-        for (const robot of f.robots) {
-          for (const wall of arena.walls) expect(distanceToWall(robot, wall)).toBeGreaterThanOrEqual(RADIUS - HAIR);
-        }
-        for (let i = 0; i < 8; i++) {
-          for (let j = i + 1; j < 8; j++) {
-            expect(apart(f.robots[i]!, f.robots[j]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
+      // Gathered, and expected to be none at the end: there are too many gaps to call `expect` for each.
+      const overlaps: string[] = [];
+      for (const { tick, robots, happened } of frames) {
+        collisions += happened.filter((h) => h.type === "collision" && h.with === "robot").length;
+        for (const [i, robot] of robots.entries()) {
+          for (const [w, wall] of arena.walls.entries()) {
+            const gap = distanceToWall(robot, wall);
+            // Asked this way round, a gap that is not a number is an overlap too.
+            if (!(gap >= RADIUS - HAIR)) overlaps.push(`tick ${tick}: robot ${i} is ${gap} from wall ${w}`);
+          }
+          for (let j = i + 1; j < robots.length; j++) {
+            const gap = apart(robot, robots[j]!);
+            if (!(gap >= 2 * RADIUS - HAIR)) overlaps.push(`tick ${tick}: robots ${i} and ${j} are ${gap} apart`);
           }
         }
       }
+      expect(overlaps).toEqual([]);
+      expect(frames).toHaveLength(1501);
+      expect(frames.every(({ robots }) => robots.length === 8)).toBe(true);
       // The test means nothing unless robots really did meet.
       expect(collisions).toBeGreaterThan(0);
-    }
-  });
+    },
+  );
 });
