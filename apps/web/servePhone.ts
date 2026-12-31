@@ -1,8 +1,6 @@
 import { createSocket } from "node:dgram";
 import { isIPv4 } from "node:net";
-import { fileURLToPath } from "node:url";
-import { generate } from "selfsigned";
-import { preview } from "vite";
+import { serveToPhone } from "./phoneServer.ts";
 
 // Serves the built game over https on the home network, for a phone to open: `pnpm serve:phone`, from the
 // repo root, which builds it first. It takes this computer's address on that network, where the one it finds
@@ -13,16 +11,8 @@ const [address = await networkAddress(), port = "4443"] = process.argv.slice(2);
 if (!isIPv4(address)) stop(`"${address}" is not an address such as 192.168.1.20.`);
 if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) stop(`"${port}" is not a port.`);
 
-const { cert, private: key } = await certificateFor(address);
 try {
-  await preview({
-    root: fileURLToPath(new URL(".", import.meta.url)),
-    configFile: false,
-    // An address that leads to no file is answered with "not found", not with the game.
-    appType: "mpa",
-    // At this one address, so that the computer's other networks do not get the game too.
-    preview: { host: address, port: Number(port), strictPort: true, https: { cert, key } },
-  });
+  await serveToPhone(address, Number(port));
 } catch (error) {
   stop(
     `The game could not be served at ${address}, port ${port}: ${error instanceof Error ? error.message : String(error)}`,
@@ -53,23 +43,6 @@ async function networkAddress(): Promise<string> {
   } finally {
     socket.close();
   }
-}
-
-/** A certificate for the address, and its key. They are made afresh at every start and never written to a file. */
-function certificateFor(ip: string) {
-  const day = 24 * 60 * 60 * 1000;
-  return generate([{ name: "commonName", value: "Compile & Conquer" }], {
-    algorithm: "sha256",
-    // From yesterday, for a phone whose clock is behind.
-    notBeforeDate: new Date(Date.now() - day),
-    notAfterDate: new Date(Date.now() + 90 * day),
-    extensions: [
-      { name: "basicConstraints", cA: false },
-      { name: "keyUsage", digitalSignature: true, keyEncipherment: true },
-      { name: "extKeyUsage", serverAuth: true },
-      { name: "subjectAltName", altNames: [{ type: 7, ip }] },
-    ],
-  });
 }
 
 function stop(message: string): never {

@@ -12,6 +12,7 @@
     "vite.config.ts",
     "vitest.browser.config.ts",
     "programPlugin.ts",
+    "phoneServer.ts",
     "servePhone.ts"
   ],
   "exclude": ["src/robotApi.d.ts", "src/samples"]
