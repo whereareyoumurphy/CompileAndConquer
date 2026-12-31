@@ -3,6 +3,7 @@
 
 // ---------- Plain values ----------
 
+/** The weapons on the turret, as `fire` takes them. */
 type Weapon = "gun" | "missile";
 
 /** What can do a robot damage: a weapon, a mine, or a robot charging into another. */
@@ -40,6 +41,7 @@ interface WeaponReading {
 
 /** The robot's shield, as it stands this tick. */
 interface ShieldReading {
+  /** Whether it is raised. */
   readonly up: boolean;
   /** The compass heading it points along, the middle of the half it covers; 0 while it is down. */
   readonly heading: number;
@@ -51,11 +53,13 @@ interface ShieldReading {
 interface Contact {
   /** The compass heading from this robot to it. */
   readonly bearing: number;
+  /** How far it is from this robot, centre to centre. */
   readonly distance: number;
 }
 
 /** A robot the radar found. */
 interface RobotContact extends Contact {
+  /** The name it fights under in this battle. */
   readonly name: string;
   /** Whether its shield is up. Not which way it points. */
   readonly shieldUp: boolean;
@@ -66,6 +70,7 @@ type ReplenishmentKind = "repair" | "ammunition";
 
 /** A replenishment the radar found. */
 interface ReplenishmentContact extends Contact {
+  /** What it restores. */
   readonly kind: ReplenishmentKind;
 }
 
@@ -91,8 +96,11 @@ interface ScanResult extends Reply {
 
 /** This robot's readings. */
 interface RobotReadings {
+  /** The name it fights under in this battle. */
   readonly name: string;
+  /** How far across the arena its centre is, from the left edge. */
   readonly x: number;
+  /** How far up the arena its centre is, from the bottom edge. */
   readonly y: number;
   /** The compass heading the body faces: 0 is up, increasing clockwise. */
   readonly heading: number;
@@ -102,13 +110,17 @@ interface RobotReadings {
   readonly turretHeading: number;
   /** The compass heading the radar points along, whichever way the body and turret face. Only a scan turns it. */
   readonly radarHeading: number;
+  /** The health it has left. At 0 it is destroyed. */
   readonly health: number;
+  /** Its gun: the shots left, and whether it is loaded. */
   readonly gun: WeaponReading;
+  /** Its missiles: how many are left, and whether one is loaded. */
   readonly missile: WeaponReading;
   /** The mines it has left to lay. */
   readonly mine: WeaponReading;
   /** What a raised shield and a charge use. It refills by itself while the shield is down. */
   readonly energy: number;
+  /** Its shield: whether it is up, which way it points, and how long until it can be raised again. */
   readonly shield: ShieldReading;
   /** Ticks left of the charge under way; 0 when not charging. */
   readonly chargeTicks: number;
@@ -121,7 +133,9 @@ declare const robot: RobotReadings;
 interface BattleReadings {
   /** The tick being played; 0 during setup. */
   readonly tick: number;
+  /** How far the arena reaches across: the largest `x` there is. */
   readonly arenaWidth: number;
+  /** How far the arena reaches up: the largest `y` there is. */
   readonly arenaHeight: number;
   /** Whether the drain is on: every robot is losing health, and no replenishment comes, until robots do each other enough damage again. */
   readonly draining: boolean;
@@ -134,6 +148,7 @@ declare const battle: BattleReadings;
 interface RulesetNumbers {
   /** The number the ruleset itself is known by. It goes up when the rules change. */
   readonly number: number;
+  /** From a robot's centre to its edge. */
   readonly robotRadius: number;
   /** Units per tick. */
   readonly topSpeedForward: number;
@@ -163,9 +178,11 @@ interface RulesetNumbers {
   readonly startHealth: number;
   /** Units per tick. */
   readonly gunSpeed: number;
+  /** Damage a gun shot does to the robot it hits. */
   readonly gunDamage: number;
   /** Ticks from one shot to the next. */
   readonly gunReload: number;
+  /** The gun shots every robot starts with, and the most it can hold. */
   readonly gunAmmo: number;
   /** Units per tick. */
   readonly missileSpeed: number;
@@ -173,6 +190,7 @@ interface RulesetNumbers {
   readonly missileDamage: number;
   /** Ticks from one shot to the next. */
   readonly missileReload: number;
+  /** The missiles every robot starts with, and the most it can hold. */
   readonly missileAmmo: number;
   /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
   readonly blastRadius: number;
@@ -293,17 +311,17 @@ declare function scan(heading: number, width: number): ScanResult;
 
 /** Sets the tick handler: what the game runs once every tick. */
 declare function onTick(handler: () => void): void;
-/** Sets what runs when this robot was hit in the previous tick, by a shot, a missile's blast, a mine or ramming, its own included. `bearing` is where it came from. */
+/** Sets what runs when this robot was hit in the previous tick, by a shot, a missile's blast, a mine or ramming, its own included. `weapon` is what did it, `damage` is the health it took, and `bearing` is the compass heading it came from. */
 declare function onHit(handler: (hit: { readonly weapon: Harm; readonly damage: number; readonly bearing: number }) => void): void;
-/** Sets what runs when this robot's shield stopped a gun shot or a missile's blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
+/** Sets what runs when this robot's shield stopped a gun shot or a missile's blast in the previous tick. `weapon` is which of the two, `damage` is what it stopped, and `bearing` is the compass heading it came from. */
 declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
-/** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
+/** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. `with` is which of the three, and `bearing` is the compass heading to it. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
-/** Sets what runs when one of this robot's shots or mines, or its ramming, damaged another robot in the previous tick. */
+/** Sets what runs when one of this robot's shots or mines, or its ramming, damaged another robot in the previous tick. `weapon` is what did it, `target` is that robot's name, and `damage` is the health it took. */
 declare function onShotLanded(handler: (shot: { readonly weapon: Harm; readonly target: string; readonly damage: number }) => void): void;
 /** Sets what runs when this robot took a replenishment in the previous tick. `kind` is `"repair"` or `"ammunition"`; what it restored is in the readings already. */
 declare function onReplenished(handler: (taken: { readonly kind: ReplenishmentKind }) => void): void;
-/** Sets what runs when a robot was destroyed in the previous tick. */
+/** Sets what runs when another robot was destroyed in the previous tick. `name` is that robot's name. */
 declare function onRobotDestroyed(handler: (gone: { readonly name: string }) => void): void;
 
 // ---------- Helpers ----------

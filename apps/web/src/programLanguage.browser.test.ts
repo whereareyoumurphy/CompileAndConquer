@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { examineProgram, openProgram } from "./programLanguage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
+import { starterProgram } from "./starterProgram.ts";
 import { walkers } from "./walkers.ts";
 
 /** What the editor makes of a program: its problems, and what it converts to if it may be run. */
@@ -24,6 +25,10 @@ describe("the problems the editor finds in a program", () => {
 
   it("are none for any sample robot's program: they are written in the language players use", async () => {
     for (const { name, program } of sampleRobots) expect(await problemsWith(program), name).toEqual([]);
+  });
+
+  it("are none for the starter program: a new robot begins without a warning", async () => {
+    expect(await problemsWith(starterProgram)).toEqual([]);
   });
 
   it("are none for a program that uses every part of the robot API, with or without annotations", async () => {

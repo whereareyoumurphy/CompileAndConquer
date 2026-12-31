@@ -85,6 +85,30 @@ test("read the reference beside the code, with the setup folded out of its way",
   await expect(setup).toBeVisible();
 });
 
+test("look up a rule in the reference, and follow it to the sample robot that shows it", async ({ page }) => {
+  await openGame(page);
+  await page.getByRole("tab", { name: "Reference" }).click();
+  const reference = page.getByRole("region", { name: "Program reference" });
+  const search = reference.getByRole("searchbox");
+  const headings = reference.getByRole("heading", { level: 2 });
+
+  // The rules are searched as well as the API, which comes first.
+  await search.fill("works out shield");
+  await expect(headings).toHaveText(["Energy, shield and charge"]);
+  await search.fill("raiseShield");
+  await expect(headings.first()).toHaveText("Actions");
+  await expect(headings).toContainText(["Energy, shield and charge"]);
+  await search.fill("wibble");
+  await expect(reference.getByText('Nothing in the reference has "wibble".')).toBeVisible();
+
+  await search.fill("works out shield");
+  await reference.getByRole("link", { name: "Guard" }).click();
+  await expect(editor(page).getByText("// Guard shields itself, and only for as long as it must")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy as a new robot" })).toBeVisible();
+  // The reference stays open beside the program.
+  await expect(search).toHaveValue("works out shield");
+});
+
 test("a refused file is told of on either screen, until the message is dismissed", async ({ page }) => {
   await openGame(page);
   const chooseFile = async (button: string, name: string) => {

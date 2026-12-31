@@ -2,7 +2,11 @@
 
 A game where you program robots that fight each other in bounded arenas. You write the program; the robot does the rest.
 
-This is the first playable version: a single-player game that runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 3D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
+This is version two: a single-player game that runs entirely in the browser. You write a program for a robot, enter it into a battle against sample robots, watch the battle in 3D, read your robot's log, change the program and try again. There is no backend and there are no accounts: your robots are kept in the browser's own storage.
+
+A robot drives, aims its turret, and finds what is around it with a radar that has to turn. It fights with a gun, missiles and mines, and has energy to spend on a half-circle shield or on a charge that rams. Replenishments appear in the arena for whoever gets there first, and a drain ends a battle that nobody is fighting. Eight sample robots, each harder to beat than the last, show how all of it is used. The game's own reference explains every rule.
+
+Robots and recordings from version one cannot be used in version two.
 
 The words used here (robot, program, battle, arena, Playground and so on) are defined in [GLOSSARY.md](GLOSSARY.md).
 
@@ -157,9 +161,9 @@ The Playground has two screens, one for code and one for the battle.
 
 **The code screen** is where the game opens:
 
-- **Left:** your robots, and under them the eight sample robots. A new player is given a robot to begin with. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it. In a window under 1200 pixels wide the list waits behind the **Robots** button over the editor.
+- **Left:** your robots, and under them the eight sample robots. A new player is given a robot to begin with, whose starter program moves, scans and shoots, and a first battle against a Sitting Duck and a Spinner that it will probably win. Click a sample to read its program, and "Copy as a new robot" to start one of your own from it. In a window under 1200 pixels wide the list waits behind the **Robots** button over the editor.
 - **Middle:** the code editor. Programs are written in TypeScript; plain JavaScript is accepted. Every change is saved as you type. Problems are listed under the editor, and a syntax error keeps the program out of a battle; so do `namespace`, `import x = ...`, `export = ...`, `async` functions and `await`, since nothing in the robot API needs waiting for; and so do more than 100 brackets inside each other, or more than about 15 default values of arrow functions. Tab indents; to leave the editor by keyboard, press Ctrl+M first (Ctrl+Shift+M on a Mac), and again to go back to indenting.
-- **Right:** the setup of the next battle (arena, robots, time limit), with **Run**. Under it are two tabs: the last battle's log, and the **Reference**, a guide to how a program works and the rules a battle is fought under, then every handler, action, reading and helper a program can use. Its search box filters the API. Opening it folds the setup down to one line; **Change** brings the setup back.
+- **Right:** the setup of the next battle (arena, robots, time limit), with **Run**. Under it are two tabs: the last battle's log, and the **Reference**, a guide to how a program works and the rules a battle is fought under, then every handler, action, reading and helper a program can use. Its search box searches all of it. A sample robot's name in it opens the program of the robot that shows what is being explained. Opening it folds the setup down to one line; **Change** brings the setup back.
 - **Top:** **Load recording** plays a recording from a file, and **Back to the battle** returns to the last battle.
 
 **The battle screen** opens when you press Run, which computes a battle and plays it straight away:

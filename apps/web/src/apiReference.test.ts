@@ -1,4 +1,4 @@
-import { defaultRuleset } from "@compile-and-conquer/engine";
+import { defaultRuleset, loadSandbox, openField, runBattle, type Reply } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { apiReference } from "./apiReference.ts";
 import robotApi from "./robotApi.d.ts?raw";
@@ -209,9 +209,68 @@ describe("the reference read from the real declarations", () => {
     expect(new Set(numbers)).toEqual(new Set(Object.keys(defaultRuleset)));
   });
 
+  it("says something of every action, event, reading and helper, and of every part of what they give", () => {
+    const shown = sections.filter(({ title }) => title !== "What the language has and a program does not");
+    const unsaid = shown.flatMap((section) =>
+      section.entries.flatMap(({ name, doc, members }) => [
+        ...(doc === "" ? [name] : []),
+        ...members.filter((member) => member.doc === "").map((member) => `${name}.${member.name}`),
+      ]),
+    );
+    expect(unsaid).toEqual([]);
+  });
+
+  it("says what each part of an event is", () => {
+    for (const { name, signature, doc } of entries.filter((entry) => entry.name.startsWith("on"))) {
+      const parts = [...signature.matchAll(/readonly (\w+):/g)].map(([, part]) => part!);
+      for (const part of parts) expect(doc, name).toContain(`\`${part}\``);
+    }
+  });
+
+  it("has all that a program is really given, and nothing that it is not", async () => {
+    // A program that looks round and logs the names of all it finds.
+    const program = `
+      onTick(() => {
+        if (battle.tick > 1) return;
+        log("globals", Object.keys(globalThis));
+        log("RobotReadings", Object.keys(robot));
+        log("WeaponReading", Object.keys(robot.gun));
+        log("ShieldReading", Object.keys(robot.shield));
+        log("BattleReadings", Object.keys(battle));
+        log("Reply", Object.keys(setSpeed(0)));
+        log("ScanResult", Object.keys(scan(0, 10)));
+      });`;
+    const robots = [
+      { name: "Looker", program },
+      { name: "Other", program: "" },
+    ];
+    const { log } = runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, await loadSandbox()).private[0]!;
+    const found = new Map(log.map((entry) => ("values" in entry ? entry.values : []) as [string, string[]]));
+    const told = (name: string) => named(name).members.map((member) => member.name);
+
+    const usable = entries.filter((entry) => entry.kind !== "type" && entry.name !== "Date");
+    expect(usable.map((entry) => entry.name).sort()).toEqual(found.get("globals")!.sort());
+    for (const name of ["RobotReadings", "WeaponReading", "ShieldReading", "BattleReadings", "Reply"])
+      expect(told(name).sort(), name).toEqual(found.get(name)!.sort());
+    expect([...told("Reply"), ...told("ScanResult")].sort()).toEqual(found.get("ScanResult")!.sort());
+  });
+
   it("names every reason an action can be refused for in what it says of a reply", () => {
+    // The engine's own reasons: one left out here, or that the engine has not, is a type error.
+    const refusals: Record<Exclude<Reply["reason"], "">, true> = {
+      "bad-value": true,
+      "in-setup": true,
+      reloading: true,
+      "no-ammo": true,
+      "already-scanned": true,
+      "no-energy": true,
+      "shield-up": true,
+      "shield-waiting": true,
+      charging: true,
+      firing: true,
+    };
     const reasons = [...named("Refusal").signature.matchAll(/"([\w-]+)"/g)].map(([, reason]) => reason!);
-    expect(reasons).toEqual(expect.arrayContaining(["no-energy", "shield-up", "shield-waiting", "charging", "firing"]));
+    expect(reasons.sort()).toEqual(Object.keys(refusals).sort());
     const { doc } = named("Reply").members.find((member) => member.name === "reason")!;
     for (const reason of reasons) expect(doc).toContain(`"${reason}"`);
   });
