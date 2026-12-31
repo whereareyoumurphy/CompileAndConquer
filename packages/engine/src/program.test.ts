@@ -284,6 +284,22 @@ describe("a program that goes wrong", () => {
     expect(states[3]).toEqual(states[0]);
   });
 
+  it("is stopped soon after it goes over the memory cap, and not only once its budget is spent", () => {
+    // Each takes about 8 MB in 1,000 pushes, and would take over 100 MB in a tick's budget and 1 GB in setup's.
+    const hoard = `for (;;) hoard.push(new Array(1000).fill(1));`;
+    for (const [turn, program] of [
+      [0, `const hoard = []; ${hoard}`],
+      [1, `const hoard = []; onTick(() => { ${hoard} });`],
+    ] as const) {
+      const { log, budgetUsed } = battle([program], 3).private[0]!;
+      expect(
+        log.map((entry) => "note" in entry && [entry.tick, entry.note]),
+        program,
+      ).toEqual([[turn, "memory-cap"]]);
+      expect(budgetUsed[turn], program).toBeLessThanOrEqual(2);
+    }
+  });
+
   it("is stopped by the memory cap even when the memory is taken in one quiet step", () => {
     // 32 MB in a single allocation costs no budget at all.
     const inSetup = drive(3, `onTick(() => { setSpeed(6); }); const big = new Float64Array(4000000);`);

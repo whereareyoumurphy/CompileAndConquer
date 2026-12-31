@@ -430,6 +430,8 @@ export function startProgram(
   // meter unit, and the turn is cut short when it has used more than its allowance.
   let used = 0;
   let allowance = rules.setupBudget;
+  /** Whether the program was stopped in the middle of its turn for going over the memory cap. */
+  let hoarded = false;
   const log = createLog(rules, lines);
   /** The tick whose turn is running; 0 during setup. */
   let now = 0;
@@ -484,12 +486,16 @@ export function startProgram(
 
   /**
    * Whether the program holds more memory than the cap. QuickJS's own limit cannot be relied
-   * on for this: in the stock build it counts allocations, not bytes, so the engine measures.
+   * on for this: in the stock build it counts allocations, not bytes, so the engine measures. It
+   * may be asked in the middle of a turn, so it runs nothing of the program's and uses no budget.
    */
   const overMemoryCap = (): boolean => {
     try {
-      const usage = runtime!.computeMemoryUsage().consume((h) => context!.dump(h)) as { memory_used_size: number };
-      return !(usage.memory_used_size <= rules.memoryCapBytes);
+      const bytes = runtime!
+        .computeMemoryUsage()
+        .consume((usage) => context!.getProp(usage, "memory_used_size"))
+        .consume((size) => context!.getNumber(size));
+      return !(bytes <= rules.memoryCapBytes);
     } catch {
       return true;
     }
@@ -531,8 +537,12 @@ export function startProgram(
     runtime = sandbox.module.newRuntime();
     runtime.setMemoryLimit(rules.memoryCapBytes);
     runtime.setMaxStackSize(rules.programStackBytes);
-    runtime.setInterruptHandler(() => ++used > allowance);
     const ctx = (context = runtime.newContext());
+    // The first measurement sets up what measuring needs, which is better done before a program is under way.
+    runtime.computeMemoryUsage().dispose();
+    // A program that takes memory without end is stopped at the first unit that finds it over the cap. Left
+    // until its turn is over, it could take a gigabyte in setup.
+    runtime.setInterruptHandler(() => ++used > allowance || (hoarded = overMemoryCap()));
 
     const numberIn = (value: QuickJSHandle) => (ctx.typeof(value) === "number" ? ctx.getNumber(value) : undefined);
     const hostAct = ctx.newFunction("act", (code, value) => {
@@ -593,7 +603,7 @@ export function startProgram(
     const setup = ctx.evalCode(source, "program.js", { type });
     const overBudget = `Setup used up its budget of ${rules.setupBudget} units.`;
     if (setup.error) {
-      const refusedMemory = ranOutOfMemory(ctx, setup.error);
+      const refusedMemory = hoarded || ranOutOfMemory(ctx, setup.error);
       const { message, line } = describeThrown(ctx, setup.error);
       setup.error.dispose();
       if (refusedMemory) noteMemoryCap();
@@ -646,7 +656,7 @@ export function startProgram(
           return "finished";
         }
         // An overrun or a thrown error only ends the turn; being refused memory ends the robot's battle.
-        const refusedMemory = ranOutOfMemory(ctx, turn.error);
+        const refusedMemory = hoarded || ranOutOfMemory(ctx, turn.error);
         const { message, line } = describeThrown(ctx, turn.error);
         turn.error.dispose();
         if (refusedMemory) return "out-of-memory";
@@ -660,8 +670,9 @@ export function startProgram(
         else log.note(now, "error", message, line);
         return "cut-short";
       });
-      // Exceeding the memory cap ends the robot's battle. Measuring is too slow to do every tick,
-      // so it is done after any turn that did real work or failed, and otherwise once a second.
+      // Exceeding the memory cap ends the robot's battle. A turn is measured at each unit it uses. Measuring is
+      // too slow to do after every turn as well, so it is done after one that did real work or failed, and
+      // otherwise once a second.
       const suspect = outcome === "cut-short" || used > 0 || readings.tick % MEMORY_CHECK_INTERVAL === 0;
       if (outcome === undefined) {
         log.note(now, "error", `The game could not run the program any further. ${IDLE}`);

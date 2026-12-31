@@ -311,8 +311,8 @@ describe("the game's notes in a robot's log", () => {
       },
     ]);
     const hoarding = logOf(`const hoard = []; onTick(() => { for (;;) hoard.push(new Array(1000).fill(1)); });`, 3);
-    // Allocating without end, it overruns first; the memory check that follows shuts it down.
-    expect(hoarding.map((entry) => "note" in entry && entry.note)).toEqual(["overrun", "memory-cap"]);
+    // Allocating without end, it is stopped at the cap, with budget to spare: that is no overrun.
+    expect(hoarding.map((entry) => "note" in entry && entry.note)).toEqual(["memory-cap"]);
   });
 
   it("do not record refused actions: a program can log the reply itself", () => {
