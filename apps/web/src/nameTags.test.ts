@@ -26,6 +26,7 @@ const sceneOf = (...robots: SceneRobot[]): Scene => ({
   robots,
   scans: [],
   projectiles: [],
+  mines: [],
   blasts: [],
   impacts: [],
   smoke: [],

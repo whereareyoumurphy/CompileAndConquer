@@ -26,8 +26,9 @@ const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
 /** What the robot being watched would read about itself at a tick: bars for its health, energy, ammo and budget, and words for the rest. */
 function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
   const readings = readingsAt(recording, robot, tick);
-  const { x, y, health, destroyed, energy, heading, turretHeading, speed, gun, missile, budget } = readings;
-  const { startHealth, startEnergy, shieldLeastEnergy, chargeCost, gunAmmo, missileAmmo } = recording.header.ruleset;
+  const { x, y, health, destroyed, energy, heading, turretHeading, speed, gun, missile, mine, budget } = readings;
+  const { startHealth, startEnergy, shieldLeastEnergy, chargeCost, gunAmmo, missileAmmo, mineAmmo } =
+    recording.header.ruleset;
   const reading = (name: string, value: string, bar?: React.ComponentProps<typeof SegmentedBar>) => (
     <div className={bar ? styles.barred : undefined}>
       <dt>{name}</dt>
@@ -54,6 +55,11 @@ function Readings({ recording, robot, tick }: { recording: Recording; robot: num
       {reading("Missiles", weaponText(missile), {
         full: missile.ammo / missileAmmo,
         segments: missileAmmo,
+        colour: INTERFACE.text,
+      })}
+      {reading("Mines", weaponText(mine), {
+        full: mine.ammo / mineAmmo,
+        segments: mineAmmo,
         colour: INTERFACE.text,
       })}
       {budget === null

@@ -1,7 +1,7 @@
 import type { Recording, WeaponStatistics } from "@compile-and-conquer/engine";
 import { TICKS_PER_SECOND } from "./playback.ts";
 
-/** How one of a robot's weapons did, or its charges, as the details behind its line in the result show it. */
+/** How one of a robot's weapons did, or its mines or charges, as the details behind its line in the result show it. */
 export interface WeaponDetails {
   name: string;
   used: number;
@@ -25,7 +25,7 @@ export interface ResultRow {
   kills: number;
   /** How long it lasted, as minutes and seconds of battle time. */
   survived: string;
-  /** For its details: each weapon in turn and its charges, what its shield stopped, and the health it lost to itself. */
+  /** For its details: each weapon in turn, its mines and its charges, what its shield stopped, and the health it lost to itself. */
   weapons: WeaponDetails[];
   shield: { hits: number; damage: string };
   damageToSelf: string;
@@ -66,6 +66,7 @@ export function resultRows(recording: Recording): ResultRow[] {
       weapons: [
         weaponDetails("Gun", statistics.gun),
         weaponDetails("Missiles", statistics.missile),
+        weaponDetails("Mines", statistics.mine),
         weaponDetails("Charges", statistics.charge),
       ],
       shield: { hits: statistics.shield.hits, damage: points(statistics.shield.damage) },

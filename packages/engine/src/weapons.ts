@@ -6,7 +6,7 @@ import type { Ruleset } from "./ruleset.ts";
 
 export type Weapon = "gun" | "missile";
 /** What can do a robot damage. */
-export type Harm = Weapon | "ramming";
+export type Harm = Weapon | "mine" | "ramming";
 
 /** A shot in flight. */
 export interface Projectile {
@@ -100,17 +100,34 @@ export function flyProjectiles(
       const x = projectile.x + dx * reach;
       const y = projectile.y + dy * reach;
       blasts.push({ projectile: projectile.id, owner: projectile.owner, x, y });
-      robots.forEach((robot, i) => {
-        if (robot.health <= 0) return;
-        const gap = Math.max(0, distance(robot.x - x, robot.y - y) - rules.robotRadius);
-        const damage = Math.round(rules.missileDamage * (1 - gap / rules.blastRadius));
-        if (damage <= 0) return;
-        const bearing = normaliseHeading(headingOf(x - robot.x, y - robot.y));
-        hits.push({ ...spent(projectile), robot: i, damage, bearing, x, y });
-      });
+      const caught = caughtInBlast({ x, y }, rules.missileDamage, rules.blastRadius, robots, rules);
+      hits.push(...caught.map((hit) => ({ ...spent(projectile), ...hit })));
     }
   }
   return { flying, hits, blasts };
+}
+
+/** How far it is from a point to a robot's edge: nothing if the point is inside it. */
+export const gapToEdge = (point: { x: number; y: number }, robot: { x: number; y: number }, rules: Ruleset) =>
+  Math.max(0, distance(robot.x - point.x, robot.y - point.y) - rules.robotRadius);
+
+/**
+ * What a blast does to every robot it reaches: `most` to one whose edge is at its centre, falling to nothing at
+ * `radius`. A robot with no health left is not there.
+ */
+export function caughtInBlast(
+  { x, y }: { x: number; y: number },
+  most: number,
+  radius: number,
+  robots: { x: number; y: number; health: number }[],
+  rules: Ruleset,
+): Pick<Hit, "robot" | "damage" | "bearing" | "x" | "y">[] {
+  return robots.flatMap((robot, i) => {
+    if (robot.health <= 0) return [];
+    const damage = Math.round(most * (1 - gapToEdge({ x, y }, robot, rules) / radius));
+    if (damage <= 0) return [];
+    return [{ robot: i, damage, bearing: normaliseHeading(headingOf(x - robot.x, y - robot.y)), x, y }];
+  });
 }
 
 const spent = ({ id, weapon, owner }: Projectile) => ({ projectile: id, weapon, owner });

@@ -13,6 +13,8 @@ const robot = {
   missileAmmo: 8,
   gunReload: 0,
   missileReload: 0,
+  mineAmmo: 3,
+  mineReload: 0,
   energy: 100,
   shieldHeading: null,
   shieldWait: 0,
@@ -28,6 +30,7 @@ const statistics = [70, 20, 5].map((damageDealt) => ({
   kills: 0,
   gun: { fired: 0, hit: 0, damage: 0 },
   missile: { fired: 0, hit: 0, damage: 0 },
+  mine: { fired: 0, hit: 0, damage: 0 },
   charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
   ticksSurvived: 0,
@@ -46,6 +49,7 @@ function recordingOf(
   const frames: Frame[] = [[], ...happened].map((events, tick) => ({
     tick,
     projectiles: [],
+    mines: [],
     happened: events,
     robots: names.map(() => robot),
   }));
@@ -88,7 +92,20 @@ const rammed = (robot: number, by: number, damage: number): Happening => ({
   y: 0,
 });
 
-const destroyed = (robot: number, by: number, weapon: "gun" | "missile" | "ramming"): Happening => ({
+/** What a mine's blast did to a robot. */
+const mined = (robot: number, by: number, damage: number): Happening => ({
+  type: "hit",
+  robot,
+  by,
+  weapon: "mine",
+  mine: 1,
+  damage,
+  bearing: 0,
+  x: 0,
+  y: 0,
+});
+
+const destroyed = (robot: number, by: number, weapon: "gun" | "missile" | "mine" | "ramming"): Happening => ({
   type: "destroyed",
   robot,
   by,
@@ -165,6 +182,23 @@ describe("the commentary on a battle", () => {
       { tick: 5, robot: 0, text: "Hunter is hurt by its own ramming (-15)" },
       { tick: 5, robot: 0, text: "Hunter destroys Dodger by ramming" },
       { tick: 5, robot: 0, text: "Hunter destroys itself by ramming" },
+    ]);
+  });
+
+  it("tells of mines that do damage, to the robot that laid them too, and of who they destroy, but not of any laid", () => {
+    const recording = recordingOf([
+      [{ type: "mineLaid", robot: 0, mine: 1 }],
+      [{ type: "mineBlast", robot: 0, mine: 1, x: 0, y: 0 }, mined(1, 0, 29), mined(0, 0, 20)],
+      [{ type: "mineBlast", robot: 0, mine: 2, x: 0, y: 0 }],
+      [mined(1, 0, 35), destroyed(1, 0, "mine"), mined(0, 0, 35), destroyed(0, 0, "mine")],
+    ]);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 2, robot: 0, text: "Hunter's mine hits Dodger (-29)" },
+      { tick: 2, robot: 0, text: "Hunter is caught by its own mine (-20)" },
+      { tick: 4, robot: 0, text: "Hunter's mine hits Dodger (-35)" },
+      { tick: 4, robot: 0, text: "Hunter is caught by its own mine (-35)" },
+      { tick: 4, robot: 0, text: "Hunter destroys Dodger with its mine" },
+      { tick: 4, robot: 0, text: "Hunter destroys itself with its own mine" },
     ]);
   });
 

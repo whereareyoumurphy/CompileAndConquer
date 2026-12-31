@@ -4,6 +4,10 @@ import { distanceToObstacle, type Frame, type Recording } from "@compile-and-con
 // worked out from what is, and scattered by numbers made from ticks, robots and shots rather than drawn at random,
 // so that a moment always has the same smoke in it.
 
+/** How far the blast of a missile or a mine reaches, by what the recording calls it. */
+export const reachOf = ({ type }: { type: "blast" | "mineBlast" }, ruleset: Recording["header"]["ruleset"]) =>
+  type === "mineBlast" ? ruleset.mineBlastRadius : ruleset.blastRadius;
+
 /** How worn a robot can look: scorched below 60% health, and with armour torn off below 30%, when it burns as well. */
 export const WEARS = ["none", "scorched", "torn"] as const;
 export type Wear = (typeof WEARS)[number];
@@ -145,10 +149,13 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
   lately(SMOKE_TICKS.blast, (frame, since) => {
     const age = since / SMOKE_TICKS.blast;
     frame.happened.forEach((happening, which) => {
-      if (happening.type !== "blast" && happening.type !== "destroyed") return;
-      const middle = happening.type === "blast" ? happening : frame.robots[happening.robot]!;
+      if (happening.type !== "blast" && happening.type !== "mineBlast" && happening.type !== "destroyed") return;
+      const [middle, reach] =
+        happening.type === "destroyed"
+          ? [frame.robots[happening.robot]!, ruleset.blastRadius]
+          : [happening, reachOf(happening, ruleset)];
       for (let i = 0; i < BLAST_PUFFS; i++) {
-        const far = ruleset.blastRadius * 0.7 * scatter(frame.tick, which, i, 0) * (0.3 + 0.7 * thrown(age));
+        const far = reach * 0.7 * scatter(frame.tick, which, i, 0) * (0.3 + 0.7 * thrown(age));
         smoke.push({ source: "blast", ...towards(middle, 360 * scatter(frame.tick, which, i, 1), far), age });
       }
     });
@@ -182,10 +189,10 @@ export function effectsAt({ header, frames }: Recording, time: number): Effects 
     for (const happening of frame.happened) {
       if ((happening.type === "hit" || happening.type === "shieldHit") && happening.weapon === "gun")
         shotStrikes(happening, happening.bearing, since, [frame.tick, happening.projectile]);
-      else if (happening.type === "blast")
-        spray(happening, { heading: 0, spread: 180, reach: 1.3 * ruleset.blastRadius, count: 12 }, age, [
+      else if (happening.type === "blast" || happening.type === "mineBlast")
+        spray(happening, { heading: 0, spread: 180, reach: 1.3 * reachOf(happening, ruleset), count: 12 }, age, [
           frame.tick,
-          happening.projectile,
+          happening.type === "blast" ? happening.projectile : -happening.mine,
         ]);
       else if (happening.type === "destroyed") {
         const { x, y } = frame.robots[happening.robot]!;

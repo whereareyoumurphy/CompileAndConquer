@@ -125,6 +125,7 @@ export function ReferencePanel() {
                 "Moving and aiming",
                 "The radar",
                 "Weapons",
+                "Mines",
                 "Energy, shield and charge",
                 "Events",
                 "Replies and refusals",
@@ -172,10 +173,10 @@ export function ReferencePanel() {
             <p>
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
               the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
-              move, slide round each other and ram, shots fired leave their turrets, shots in flight move and do their
-              damage or are stopped by a shield, energy refills or pays for a raised shield, and robots with no health
-              left are destroyed. No robot gains from its program running first. Played back at normal speed, a battle
-              shows {TICKS_PER_SECOND} ticks a second.
+              move, slide round each other and ram, new mines are laid and shots fired leave their turrets, shots in
+              flight move, shots and missile blasts do their damage unless a shield stops them, mines do theirs, energy
+              refills or pays for a raised shield, and robots with no health left are destroyed. No robot gains from its
+              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -245,9 +246,10 @@ export function ReferencePanel() {
             </p>
             <p>
               A scan reports the robots and missiles in the arc, nearest first, each with a bearing and a distance, and
-              robots with their names and whether their shields are up. It also reports the distance to the nearest wall
-              or boundary along its centre line. It does not tell a robot's heading, speed, health, energy or ammo, nor
-              which way its shield points, and it cannot see gun shots.
+              robots with their names and whether their shields are up. It reports mines too, but only within{" "}
+              {rules.mineRadarRange} units, and not whose they are or whether they are live. It also reports the
+              distance to the nearest wall or boundary along its centre line. It does not tell a robot's heading, speed,
+              health, energy or ammo, nor which way its shield points, and it cannot see gun shots.
             </p>
             <p>
               What it reports is exact at point-blank and less so with distance. At full range, distance may be out by
@@ -304,6 +306,57 @@ export function ReferencePanel() {
               others, then by health. Robots level on both share a place.
             </p>
 
+            <h2 id="reference-Mines">Mines</h2>
+            <p>
+              <code>layMine()</code> leaves a mine on the floor where the robot stands once it has moved that tick. It
+              goes live a moment later, and stays until something sets it off, even if the robot that laid it is
+              destroyed. Mines never block the way.
+            </p>
+            <table className={styles.numbers}>
+              <tbody>
+                <tr>
+                  <th>Mines carried</th>
+                  <td>{rules.mineAmmo}, never topped up</td>
+                </tr>
+                <tr>
+                  <th>Between laying two</th>
+                  <td>{rules.mineReload} ticks</td>
+                </tr>
+                <tr>
+                  <th>Live after</th>
+                  <td>{rules.mineDelay} ticks</td>
+                </tr>
+                <tr>
+                  <th>Set off by</th>
+                  <td>any robot whose edge comes within {rules.mineTrigger} units</td>
+                </tr>
+                <tr>
+                  <th>Damage</th>
+                  <td>
+                    {rules.mineDamage} to a robot right on it, falling to nothing at the edge of its blast, which
+                    reaches {rules.mineBlastRadius} units
+                  </td>
+                </tr>
+                <tr>
+                  <th>Radar finds it within</th>
+                  <td>{rules.mineRadarRange} units</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              A robot sets off its own mines and is hurt by them, so be {rules.robotRadius + rules.mineTrigger} units
+              clear of one, measured from your robot's centre, by the time it goes live.
+            </p>
+            <p>
+              The blast reaches through walls, and no shield stops it. A missile's blast that reaches a live mine sets
+              it off at once, and another mine's blast sets it off a tick later. Gun shots pass over mines. Nothing sets
+              off a mine that is not live yet.
+            </p>
+            <p>
+              What a mine does to other robots counts as damage dealt by the robot that laid it, even after that robot
+              is destroyed. What it does to that robot itself counts as dealt by nobody.
+            </p>
+
             <h2 id="reference-Energy, shield and charge">Energy, shield and charge</h2>
             <p>
               A robot starts with {rules.startEnergy} energy, the most it can hold. Only shields and charges use it:
@@ -342,20 +395,20 @@ export function ReferencePanel() {
               </tbody>
             </table>
             <p>
-              A gun shot is stopped if it strikes the half of the body that is covered, and a blast if its centre lies
-              on that side. What is stopped does no damage at all, and counts as damage dealt by nobody. The hit that
-              uses up the last of the energy is still stopped in full, as is every other from that side in the same
-              tick.
+              A gun shot is stopped if it strikes the half of the body that is covered, and a missile's blast if its
+              centre lies on that side. What is stopped does no damage at all, and counts as damage dealt by nobody. The
+              hit that uses up the last of the energy is still stopped in full, as is every other from that side in the
+              same tick.
             </p>
             <p>
-              A raised shield stops its own robot too: weapons neither fire nor reload until it is down. A robot can
-              lower its shield and fire in the same tick.
+              A raised shield stops its own robot too: until it is down, weapons neither fire nor reload, and no mine
+              can be laid or reloads. A robot can lower its shield and fire in the same tick.
             </p>
             <p>
               <code>charge()</code> is a short burst in a straight line, the way the body faces. It cannot be steered or
               stopped: a speed or a turn asked for meanwhile waits until it ends, and the robot then brakes as usual.
-              The turret still aims and weapons still fire, but the shield is lowered and cannot be raised until the
-              charge is over.
+              The turret still aims, weapons still fire and mines can be laid, but the shield is lowered and cannot be
+              raised until the charge is over.
             </p>
             <table className={styles.numbers}>
               <tbody>
@@ -398,9 +451,10 @@ export function ReferencePanel() {
             <h2 id="reference-Events">Events</h2>
             <p>
               An event tells of something that happened in the tick before: your robot was hit, its shield stopped a
-              hit, it ran into something, one of its shots or its ramming landed, or a robot was destroyed. Event
-              handlers run at the start of your program's turn, in the order things happened, before the tick handler.
-              The one exception: all that ramming did to others in a tick is told of before what it cost anyone.
+              hit, it ran into something, one of its shots or mines or its ramming landed, or a robot was destroyed.
+              Event handlers run at the start of your program's turn, in the order things happened, before the tick
+              handler. The one exception: all that ramming did to others in a tick is told of before what it cost
+              anyone.
             </p>
             <p>
               Running into something is told of once, when contact begins. A robot that goes on pushing, or slides round
@@ -424,25 +478,25 @@ export function ReferencePanel() {
                   <th>
                     <code>"reloading"</code>
                   </th>
-                  <td>The weapon is not loaded yet.</td>
+                  <td>The weapon is not loaded yet, or the next mine is not ready.</td>
                 </tr>
                 <tr>
                   <th>
                     <code>"no-ammo"</code>
                   </th>
-                  <td>The weapon has no shots left.</td>
+                  <td>The weapon has no shots left, or there are no mines left.</td>
                 </tr>
                 <tr>
                   <th>
                     <code>"shield-up"</code>
                   </th>
-                  <td>A weapon cannot fire while the shield is up.</td>
+                  <td>A weapon cannot fire, nor a mine be laid, while the shield is up.</td>
                 </tr>
                 <tr>
                   <th>
                     <code>"firing"</code>
                   </th>
-                  <td>The shield cannot be raised in a tick that has already fired.</td>
+                  <td>The shield cannot be raised in a tick that has already fired or laid a mine.</td>
                 </tr>
                 <tr>
                   <th>

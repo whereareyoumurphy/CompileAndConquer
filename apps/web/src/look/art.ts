@@ -161,6 +161,15 @@ export function missileModel(): Model {
   return missile.done();
 }
 
+/** A mine, lying on the floor: low enough for a robot to hover over. */
+export function mineModel(): Model {
+  const mine = modelKit(0.8);
+  mine.tube(COLOURS.steel, [7, 9, 3], [0, 1.5, 0]);
+  mine.tube(COLOURS.pale, [3, 4, 2], [0, 4, 0]);
+  for (const turn of [0, Math.PI / 2]) mine.box(COLOURS.barrel, [21, 2, 3], [0, 1, 0], 0, turn);
+  return mine.done();
+}
+
 /** Upright boxes standing on the floor, each given by its middle and its size: walls, or the boundary. */
 export function uprightsModel(
   uprights: readonly { x: number; z: number; width: number; height: number; depth: number; colour: string }[],

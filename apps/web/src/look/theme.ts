@@ -115,6 +115,8 @@ export const COLOURS = {
   hot: "#fff2cc",
   orange: "#ff8c26",
   missileTip: "#ff5a3c",
+  /** The light on a live mine: red, since it is a danger to every robot. */
+  mineLight: "#ff4438",
   flash: "#ffffff",
   text: "#e9f2fb",
   tag: "rgba(9, 15, 24, 0.85)",

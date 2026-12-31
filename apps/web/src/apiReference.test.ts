@@ -133,6 +133,7 @@ describe("the reference read from the real declarations", () => {
       "raiseShield",
       "lowerShield",
       "charge",
+      "layMine",
       "fire",
       "scan",
       "onTick",
@@ -172,6 +173,7 @@ describe("the reference read from the real declarations", () => {
       "health",
       "gun",
       "missile",
+      "mine",
       "energy",
       "shield",
       "chargeTicks",
@@ -183,6 +185,7 @@ describe("the reference read from the real declarations", () => {
       "wallDistance",
       "robots",
       "missiles",
+      "mines",
     ]);
   });
 

@@ -63,7 +63,15 @@ export function readRecording(text: string): RecordingRead {
     return refuse(NOT_WHOLE);
   if (
     !isObject(header.ruleset) ||
-    !areNumbers(header.ruleset, "startHealth", "startEnergy", "shieldLeastEnergy", "chargeCost") ||
+    !areNumbers(
+      header.ruleset,
+      "startHealth",
+      "startEnergy",
+      "shieldLeastEnergy",
+      "chargeCost",
+      "mineAmmo",
+      "mineBlastRadius",
+    ) ||
     !areNumbers(header, "seed", "timeLimit")
   )
     return refuse(NOT_WHOLE);
@@ -92,6 +100,8 @@ export function readRecording(text: string): RecordingRead {
           "missileAmmo",
           "gunReload",
           "missileReload",
+          "mineAmmo",
+          "mineReload",
           "energy",
           "shieldWait",
           "chargeTicks",
@@ -106,6 +116,8 @@ export function readRecording(text: string): RecordingRead {
         isRobot(shot.owner) &&
         areNumbers(shot, "id", "x", "y", "heading"),
     ) &&
+    isList(frame.mines) &&
+    frame.mines.every((mine) => isObject(mine) && isRobot(mine.owner) && areNumbers(mine, "id", "x", "y", "liveAt")) &&
     isList(frame.happened) &&
     frame.happened.every(
       (happening) =>
@@ -113,11 +125,12 @@ export function readRecording(text: string): RecordingRead {
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
         // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what; a hit
-        // also by how much, and a shield that ran out by where it pointed.
+        // also by how much, a shield that ran out by where it pointed, and a mine that exploded by where it lay.
         (!["hit", "shieldHit", "destroyed"].includes(happening.type) ||
           (isRobot(happening.by) && typeof happening.weapon === "string")) &&
         (!["hit", "shieldHit"].includes(happening.type) || areNumbers(happening, "damage")) &&
-        (happening.type !== "shieldOut" || areNumbers(happening, "heading")),
+        (happening.type !== "shieldOut" || areNumbers(happening, "heading")) &&
+        (happening.type !== "mineBlast" || areNumbers(happening, "x", "y")),
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(NOT_WHOLE);
 
@@ -134,6 +147,7 @@ export function readRecording(text: string): RecordingRead {
     areNumbers(statistics, "health", "damageDealt", "damageTaken", "damageToSelf", "kills", "ticksSurvived") &&
     isWeapon(statistics.gun) &&
     isWeapon(statistics.missile) &&
+    isWeapon(statistics.mine) &&
     isWeapon(statistics.charge) &&
     isObject(statistics.shield) &&
     areNumbers(statistics.shield, "hits", "damage");

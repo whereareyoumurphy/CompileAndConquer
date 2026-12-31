@@ -16,6 +16,7 @@ import { WEARS } from "./effects.ts";
 import {
   uprightsModel,
   HOVER,
+  mineModel,
   missileModel,
   MODEL_RADIUS,
   outlineMaterial,
@@ -175,8 +176,21 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
     root.add(shield.mesh);
     return { root, looks, material, shield };
   });
-  const missile = kept(missileModel());
-  const missiles: Group[] = [];
+  /** As many copies of a model as a picture needs, made as they are first needed. The rest are hidden. */
+  const copiesOf = (model: Model) => {
+    const copies: Group[] = [];
+    return (count: number) => {
+      while (copies.length < count) {
+        const another = place(model, solid);
+        copies.push(another);
+        world.add(another);
+      }
+      copies.forEach((copy, i) => (copy.visible = i < count));
+      return copies.slice(0, count);
+    };
+  };
+  const missiles = copiesOf(kept(missileModel()));
+  const mines = copiesOf(kept(mineModel()));
 
   const flash = new Color(COLOURS.flash);
   const [white, wreck] = [new Color("#ffffff"), new Color(COLOURS.wreck)];
@@ -219,17 +233,14 @@ export function createBattleStage(arena: Scene["arena"], robotRadius: number, ro
       });
 
       const flying = scene.projectiles.filter((shot) => shot.weapon === "missile");
-      while (missiles.length < flying.length) {
-        const another = place(missile, solid);
-        missiles.push(another);
-        world.add(another);
-      }
-      missiles.forEach((group, i) => {
-        const shot = flying[i];
-        group.visible = shot !== undefined;
-        if (!shot) return;
+      missiles(flying.length).forEach((group, i) => {
+        const shot = flying[i]!;
         group.position.set(...over(shot.x, shot.y, SHOT_HEIGHT));
         group.rotation.y = -radians(shot.heading);
+      });
+      mines(scene.mines.length).forEach((group, i) => {
+        const { x, y } = scene.mines[i]!;
+        group.position.set(...over(x, y));
       });
 
       camera.updateMatrixWorld();
@@ -317,7 +328,7 @@ function paintGrid(paint: Paint, width: number, height: number) {
   for (let y = GRID_NUMBERS; y < height; y += GRID_NUMBERS) number(y, 9, y + 9);
 }
 
-/** What lies faintly on the floor and changes: radar arcs and trails. */
+/** What lies faintly on the floor and changes: radar arcs, trails and the rings round mines. */
 function paintWashes(paint: Paint, scene: Scene) {
   for (const { robot, outline } of scene.scans) {
     const [origin, ...rim] = outline.map(({ x, y }) => over(x, y, 1));
@@ -327,6 +338,14 @@ function paintWashes(paint: Paint, scene: Scene) {
   for (const { robot, points } of scene.trails) {
     const path = points.map(({ x, y }) => over(x, y, 1.2));
     paint.line(path, 5, colourOf(robot), 0.05, 0.6);
+  }
+  for (const { owner, x, y, live } of scene.mines) {
+    // A ring in the colour of the robot that laid it: faint until the mine is live.
+    const ring = Array.from({ length: 25 }, (_, step) => {
+      const turn = radians(step * 15);
+      return over(x + Math.sin(turn) * 15, y + Math.cos(turn) * 15, 1.3);
+    });
+    paint.line(ring, 2.5, colourOf(owner), live ? 0.95 : 0.35);
   }
 }
 
@@ -398,7 +417,7 @@ function paintMarks(paint: Paint, scene: Scene, size: number) {
   });
 }
 
-/** What glows over the floor: thrusters, charges, fires, shots, blasts, impacts and sparks. */
+/** What glows over the floor: live mines, thrusters, charges, fires, shots, blasts, impacts and sparks. */
 function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing: Facing) {
   const { toCamera } = facing;
   const across = new Vector3();
@@ -419,6 +438,14 @@ function paintAir(paint: Paint, scene: Scene, size: number, time: number, facing
     along.multiplyScalar(length);
     paint.patch(over(x, y, height), across, along, "streak", colour, strength);
   };
+
+  for (const { x, y, live } of scene.mines) {
+    if (!live) continue;
+    // Its light beats, all the while it could go off.
+    const beat = 0.7 + 0.3 * Math.sin(time * 0.35);
+    glow(x, y, 6, 26 * beat, COLOURS.mineLight, 0.95);
+    glow(x, y, 6, 9, COLOURS.hot, beat);
+  }
 
   scene.robots.forEach((robot, i) => {
     if (robot.destroyed) return;

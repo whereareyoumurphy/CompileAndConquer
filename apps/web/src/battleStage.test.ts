@@ -28,6 +28,7 @@ const sceneOf = (rest: Partial<Scene> = {}): Scene => ({
   robots: [robot()],
   scans: [],
   projectiles: [],
+  mines: [],
   blasts: [],
   impacts: [],
   smoke: [],
@@ -113,6 +114,8 @@ const fight = (): Recording => ({
       missileAmmo: 8,
       gunReload: 0,
       missileReload: 0,
+      mineAmmo: 3,
+      mineReload: 0,
       energy: 100,
       shieldHeading: null,
       shieldWait: 0,
@@ -134,6 +137,7 @@ const fight = (): Recording => ({
         tick >= 20 && tick < 40
           ? [{ id: 1, weapon: "missile" as const, owner: 0, x: 320 + 8 * (tick - 20), y: 300, heading: 90 }]
           : [],
+      mines: tick >= 5 && tick < 50 ? [{ id: 1, owner: 0, x: 700, y: 700, liveAt: 29 }] : [],
       happened:
         tick === 40
           ? [
@@ -226,6 +230,19 @@ describe("a battle set out to be drawn", () => {
     expect(height(500, 600)).toBeGreaterThan(0);
     expect(height(511, 600)).toBeGreaterThan(0);
     expect(height(500, 611)).toBe(0);
+  });
+
+  it("lays each mine where it is, low on the floor, and tells one that is live from one that is not", () => {
+    const at = { x: 500, y: 600 };
+    const [live, waiting] = [true, false].map((isLive) =>
+      setOut(sceneOf({ mines: [{ owner: 0, ...at, live: isLive }] })),
+    );
+    for (const { height } of [live!, waiting!]) {
+      expect(height(500, 600)).toBeGreaterThan(0);
+      expect(height(500, 600)).toBeLessThan(WALL_HEIGHT / 2);
+      expect(height(500, 620)).toBe(0);
+    }
+    expect(live!.paint(500, 600)).toBeGreaterThan(waiting!.paint(500, 600));
   });
 
   it("takes armour off a robot that is torn, and has it back when an earlier moment is shown", () => {

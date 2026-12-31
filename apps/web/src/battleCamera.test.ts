@@ -143,6 +143,7 @@ const standing = (places: { x: number; y: number }[], destroyed = false) => {
       {
         tick: 0,
         projectiles: [],
+        mines: [],
         happened: [],
         robots: places.map((place, i) => ({
           ...place,
@@ -154,6 +155,8 @@ const standing = (places: { x: number; y: number }[], destroyed = false) => {
           missileAmmo: 8,
           gunReload: 0,
           missileReload: 0,
+          mineAmmo: 3,
+          mineReload: 0,
           energy: 100,
           shieldHeading: null,
           shieldWait: 0,

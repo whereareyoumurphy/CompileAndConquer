@@ -11,6 +11,7 @@ test("save a recording and open it again", async ({ page }, testInfo) => {
   await result.getByRole("button", { name: "Spinner", exact: true }).click();
   const details = result.getByRole("table", { name: "Spinner's details" });
   await expect(details).toContainText("Missiles");
+  await expect(details).toContainText("Mines");
   const detailsText = await details.innerText();
   const seedText = /seed \d+$/;
   const seed = (await page.getByText(seedText).innerText()).match(seedText)![0];

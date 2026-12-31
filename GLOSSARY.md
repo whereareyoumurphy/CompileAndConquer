@@ -64,7 +64,7 @@ A robot's store of power for its special abilities, which refills by itself; mov
 _Avoid_: Fuel, power, mana
 
 **Shield**:
-A half-circle of protection a robot raises along a chosen heading, which stops shots and blasts from that side.
+A half-circle of protection a robot raises along a chosen heading, which stops gun shots and missile blasts from that side, but neither mines nor ramming.
 _Avoid_: Barrier, armour
 
 **Charge**:

@@ -5,8 +5,8 @@
 
 type Weapon = "gun" | "missile";
 
-/** What can do a robot damage: a weapon, or a robot charging into another. */
-type Harm = Weapon | "ramming";
+/** What can do a robot damage: a weapon, a mine, or a robot charging into another. */
+type Harm = Weapon | "mine" | "ramming";
 
 /** Why an action was refused. Empty text when it was accepted. */
 type Refusal = "" | "bad-value" | "in-setup" | "reloading" | "no-ammo" | "already-scanned" | "no-energy" | "shield-up" | "shield-waiting" | "charging" | "firing";
@@ -17,22 +17,22 @@ interface Reply {
   readonly ok: boolean;
   /**
    * Why not, when `ok` is false: `"bad-value"` for a value that means nothing, `"in-setup"` for
-   * an action or scan made outside the handlers, `"reloading"`, `"no-ammo"`, `"already-scanned"`,
-   * `"no-energy"` for too little energy to charge or to raise the shield, `"shield-up"` for a weapon asked
-   * for while the shield is up, `"shield-waiting"` when the shield was up too recently to be raised,
-   * `"charging"` for the shield or another charge asked for during a charge, or `"firing"` for the shield
-   * asked for in a tick that has already fired.
+   * an action or scan made outside the handlers, `"reloading"`, `"no-ammo"` when no shots or no mines are
+   * left, `"already-scanned"`, `"no-energy"` for too little energy to charge or to raise the shield,
+   * `"shield-up"` for a weapon or a mine asked for while the shield is up, `"shield-waiting"` when the shield
+   * was up too recently to be raised, `"charging"` for the shield or another charge asked for during a charge,
+   * or `"firing"` for the shield asked for in a tick that has already fired or laid a mine.
    */
   readonly reason: Refusal;
   /** True if a number beyond a limit was cut down to the limit and accepted. */
   readonly clamped: boolean;
 }
 
-/** One of the robot's weapons, as it stands this tick. */
+/** One of the robot's weapons, or its mines, as it stands this tick. */
 interface WeaponReading {
-  /** Shots left. */
+  /** Shots left, or mines. */
   readonly ammo: number;
-  /** Ticks until it can fire again; 0 when it is loaded. */
+  /** Ticks until it can fire again, or another mine can be laid; 0 when it is loaded. */
   readonly reloadTicks: number;
   /** Loaded, with ammo left. */
   readonly ready: boolean;
@@ -71,6 +71,8 @@ interface ScanResult extends Reply {
   readonly robots: readonly RobotContact[];
   /** The missiles in the arc, nearest first. */
   readonly missiles: readonly Contact[];
+  /** The mines in the arc within `rules.mineRadarRange`, nearest first, this robot's own included. Not whose they are, nor whether they are live. */
+  readonly mines: readonly Contact[];
 }
 
 // ---------- Readings (fixed for the whole tick) ----------
@@ -89,6 +91,8 @@ interface RobotReadings {
   readonly health: number;
   readonly gun: WeaponReading;
   readonly missile: WeaponReading;
+  /** The mines it has left to lay. */
+  readonly mine: WeaponReading;
   /** What a raised shield and a charge use. It refills by itself while the shield is down. */
   readonly energy: number;
   readonly shield: ShieldReading;
@@ -154,6 +158,20 @@ interface RulesetNumbers {
   readonly missileAmmo: number;
   /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
   readonly blastRadius: number;
+  /** The mines every robot starts with. */
+  readonly mineAmmo: number;
+  /** Ticks from laying one mine to laying the next. */
+  readonly mineReload: number;
+  /** Ticks after it is laid until a mine is live. Nothing sets it off before then. */
+  readonly mineDelay: number;
+  /** How near a robot's edge comes to a live mine to set it off. */
+  readonly mineTrigger: number;
+  /** Damage to a robot whose edge is at the centre of a mine's blast. */
+  readonly mineDamage: number;
+  /** How far a mine's blast reaches, measured to a robot's edge; damage falls to nothing there. */
+  readonly mineBlastRadius: number;
+  /** How far away a scan finds a mine. */
+  readonly mineRadarRange: number;
   /** The energy every robot starts with, and the most it can hold. */
   readonly startEnergy: number;
   /** Energy that comes back each tick while no shield is up. */
@@ -226,6 +244,9 @@ declare function lowerShield(): Reply;
 /** Charges the way the body faces: a burst well above top speed that rams the first robot it runs into. It cannot be steered or stopped, and a wall ends it. It lowers the shield. */
 declare function charge(): Reply;
 
+/** Lays a mine where the robot stands once it has moved this tick, if one is ready and the shield is down. Once live, any robot that comes to it sets it off, this one included. */
+declare function layMine(): Reply;
+
 /** Fires a weapon along the turret's heading, if it is loaded and the shield is down. */
 declare function fire(weapon: Weapon): Reply;
 
@@ -236,13 +257,13 @@ declare function scan(heading: number, width: number): ScanResult;
 
 /** Sets the tick handler: what the game runs once every tick. */
 declare function onTick(handler: () => void): void;
-/** Sets what runs when this robot was hit in the previous tick, by a shot, a blast or ramming, its own included. `bearing` is where it came from. */
+/** Sets what runs when this robot was hit in the previous tick, by a shot, a missile's blast, a mine or ramming, its own included. `bearing` is where it came from. */
 declare function onHit(handler: (hit: { readonly weapon: Harm; readonly damage: number; readonly bearing: number }) => void): void;
-/** Sets what runs when this robot's shield stopped a shot or a blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
+/** Sets what runs when this robot's shield stopped a gun shot or a missile's blast in the previous tick. `damage` is what it stopped, and `bearing` is where the shot came from. */
 declare function onShieldHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
 /** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
-/** Sets what runs when one of this robot's shots, or its ramming, damaged another robot in the previous tick. */
+/** Sets what runs when one of this robot's shots or mines, or its ramming, damaged another robot in the previous tick. */
 declare function onShotLanded(handler: (shot: { readonly weapon: Harm; readonly target: string; readonly damage: number }) => void): void;
 /** Sets what runs when a robot was destroyed in the previous tick. */
 declare function onRobotDestroyed(handler: (gone: { readonly name: string }) => void): void;

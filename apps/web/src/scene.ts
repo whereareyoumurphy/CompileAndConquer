@@ -7,7 +7,7 @@ import {
   type Wall,
   type Weapon,
 } from "@compile-and-conquer/engine";
-import { effectsAt, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
+import { effectsAt, reachOf, shotEnd, towards, wearOf, type Effects, type Wear } from "./effects.ts";
 import type { RadarChoice } from "./radar.ts";
 
 /** A shield as it should be drawn: half a dome round its robot. */
@@ -71,7 +71,17 @@ export interface SceneProjectile {
   heading: number;
 }
 
-/** A missile's blast, spreading and fading. */
+/** A mine lying on the floor. */
+export interface SceneMine {
+  /** The robot that laid it, which may have been destroyed since. */
+  owner: number;
+  x: number;
+  y: number;
+  /** Whether it can be set off yet. */
+  live: boolean;
+}
+
+/** A missile's or a mine's blast, spreading and fading. */
 export interface SceneBlast {
   x: number;
   y: number;
@@ -105,6 +115,7 @@ export interface Scene extends Effects {
   robots: SceneRobot[];
   scans: SceneScan[];
   projectiles: SceneProjectile[];
+  mines: SceneMine[];
   blasts: SceneBlast[];
   /** The latest first. */
   damages: SceneDamage[];
@@ -173,9 +184,10 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   const blasts: SceneBlast[] = [];
   for (const frame of recent(BLAST_TICKS)) {
     for (const happening of frame.happened) {
-      if (happening.type !== "blast") continue;
+      if (happening.type !== "blast" && happening.type !== "mineBlast") continue;
       const progress = (t - frame.tick) / BLAST_TICKS;
-      blasts.push({ x: happening.x, y: happening.y, radius: ruleset.blastRadius * progress, strength: 1 - progress });
+      const { x, y } = happening;
+      blasts.push({ x, y, radius: reachOf(happening, ruleset) * progress, strength: 1 - progress });
     }
   }
   const damages: SceneDamage[] = [];
@@ -280,6 +292,8 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
         return { robot, x, y, heading, width, outline };
       }),
     projectiles,
+    // Part way through the tick one is laid in, its robot is still on the way to where it will lie.
+    mines: from.mines.map(({ owner, x, y, liveAt }) => ({ owner, x, y, live: from.tick >= liveAt })),
     blasts,
     ...effectsAt(recording, t),
     damages,

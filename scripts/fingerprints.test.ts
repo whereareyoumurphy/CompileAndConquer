@@ -54,6 +54,16 @@ describe("the fingerprinted battles", () => {
     expect([...new Set(ends)]).toEqual(expect.arrayContaining(["ramming", "its course", "a wall"]));
   });
 
+  it("have, between them, a mine set off by the robot that laid it, one by another robot, and one still lying at the end", () => {
+    const frames = recordings.flatMap(([, recording]) => recording.frames);
+    const mined = frames.flatMap(({ happened }) =>
+      happened.flatMap((event) => (event.type === "hit" && event.weapon === "mine" ? [event] : [])),
+    );
+    expect(mined.some(({ robot, by }) => robot === by)).toBe(true);
+    expect(mined.some(({ robot, by }) => robot !== by)).toBe(true);
+    expect(recordings.some(([, recording]) => recording.frames.at(-1)!.mines.length > 0)).toBe(true);
+  });
+
   it("are the only ones with a fingerprint kept", () => {
     expect(Object.keys(fingerprints).toSorted()).toEqual(fingerprintedBattles.map(({ name }) => name).toSorted());
   });
