@@ -600,6 +600,13 @@ describe("a program with a long list", () => {
     expect(converted("i < n").javascript).toBe(converted("i + n").javascript.replace("i + n", "i < n"));
   });
 
+  it("is refused for an async function in its types, not for a mistake it does not have", () => {
+    // Sucrase tries the inner `async <` in two ways. Only as part of a type is `>>` read as two.
+    const types = "(a = async <T, async < 1>(x = async >> 2) => 1) => number";
+    const program = `const async = <T,>(x: number) => x;\nlog(\`\${async<${types}>((1))}\`);`;
+    expect(check(program).refusal).toEqual({ line: 2, message: expect.stringContaining("cannot use `async`") });
+  });
+
   it("can have deep types in a default value, which Sucrase reads as two things", () => {
     const deep = within("C<", "D", ">")(201);
     const program = `const f = <T,>(x: number) => x;\nlog(f<(a = (b: ${deep}) => 1) => void>(5));`;

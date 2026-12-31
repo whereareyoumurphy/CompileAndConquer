@@ -1,5 +1,5 @@
 diff --git a/dist/parser/plugins/typescript.js b/dist/parser/plugins/typescript.js
-index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca1343c409 100644
+index d1ec6d3ab644ac852adb394a1e0debb929be07e9..3ab3e84ff1212fd1bd43b970aa6b42b46a96fcb7 100644
 --- a/dist/parser/plugins/typescript.js
 +++ b/dist/parser/plugins/typescript.js
 @@ -223,7 +223,9 @@ function tsParseTypeParameter() {
@@ -7,9 +7,9 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
  } exports.tsTryParseTypeParameters = tsTryParseTypeParameters;
  
 -function tsParseTypeParameters() {
-+// Patched: adds the places in the list to `functionPlaces`, if the list begins a function's type, or
-+// what else `functionKind` says. Returns whether it skipped to the end of that.
-+function tsParseTypeParameters(functionPlaces = null, functionKind = _base.TypeList.FUNCTION) {
++// Patched: if the list begins something larger, such as a function's type, adds the places in it to
++// `wholePlaces`. `wholeKind` says what that is. Returns whether it skipped to the end of that.
++function tsParseTypeParameters(wholePlaces = null, wholeKind = _base.TypeList.FUNCTION) {
    const oldIsType = _index.pushTypeContext.call(void 0, 0);
    if (_index.match.call(void 0, _types.TokenType.lessThan) || _index.match.call(void 0, _types.TokenType.typeParameterStart)) {
      _index.next.call(void 0, );
@@ -21,20 +21,20 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
 +  const places = [];
    while (!_index.eat.call(void 0, _types.TokenType.greaterThan) && !_base.state.error) {
 +    const place = _base.typeListPlace.call(void 0, _base.TypeList.PARAMETERS);
-+    const functionPlace = _base.typeListPlace.call(void 0, functionKind);
++    const wholePlace = _base.typeListPlace.call(void 0, wholeKind);
 +    const known =
 +      _base.knownUnreadable.call(void 0, place) ||
-+      (functionPlaces && _base.knownUnreadable.call(void 0, functionPlace));
++      (wholePlaces && _base.knownUnreadable.call(void 0, wholePlace));
 +    if (known) {
 +      _util.unexpectedAgain.call(void 0, known);
 +      break;
 +    }
-+    if (functionPlaces && onlyTrying && _base.skipToEnd.call(void 0, functionPlace)) {
++    if (wholePlaces && onlyTrying && _base.skipToEnd.call(void 0, wholePlace)) {
 +      _index.popTypeContext.call(void 0, oldIsType);
 +      return true;
 +    }
 +    places.push(place);
-+    if (functionPlaces) functionPlaces.push(functionPlace);
++    if (wholePlaces) wholePlaces.push(wholePlace);
      tsParseTypeParameter();
      _index.eat.call(void 0, _types.TokenType.comma);
    }
@@ -70,13 +70,14 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
    _base.state.inDisallowConditionalTypesContext = oldInDisallowConditionalTypesContext;
  }
  
-@@ -1120,12 +1148,19 @@ function tsCheckLineTerminator(isBeforeToken) {
+@@ -1120,12 +1148,20 @@ function tsCheckLineTerminator(isBeforeToken) {
  function tsTryParseGenericAsyncArrowFunction() {
    const snapshot = _base.state.snapshot();
  
 -  tsParseTypeParameters();
 +  // Patched: after a variable called `async`, the types can seem to go on to the end of a long list,
 +  // only for no parameters to follow. So that is kept for each place in them. See `knownUnreadable`.
++  // Where it ends is not kept when it can be read, so this never skips to the end.
 +  const places = [];
 +  tsParseTypeParameters(
 +    places,
@@ -91,7 +92,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
      _base.state.restoreFromSnapshot(snapshot);
      return false;
    }
-@@ -1151,13 +1186,110 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
+@@ -1151,13 +1187,110 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
    tsParseTypeArguments();
  }
  
@@ -205,7 +206,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
    if (!oldIsType) {
      // If the type arguments are present in an expression context, e.g.
      // f<number>(), then the > sign should be tokenized as a non-type token.
-@@ -1249,7 +1381,7 @@ function tsParseTypeArguments() {
+@@ -1249,7 +1382,7 @@ function tsParseTypeArguments() {
          return;
        }
      }
@@ -214,7 +215,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..0714e087cced738e3d3a8890201738ca
      if (!noCalls && _index.eat.call(void 0, _types.TokenType.parenL)) {
        // With f<T>(), the subscriptStartIndex marker is on the ( token.
        _base.state.tokens[_base.state.tokens.length - 1].subscriptStartIndex = startTokenIndex;
-@@ -1257,17 +1389,7 @@ function tsParseTypeArguments() {
+@@ -1257,17 +1390,7 @@ function tsParseTypeArguments() {
      } else if (_index.match.call(void 0, _types.TokenType.backQuote)) {
        // Tagged template with a type argument.
        _expression.parseTemplate.call(void 0, );
