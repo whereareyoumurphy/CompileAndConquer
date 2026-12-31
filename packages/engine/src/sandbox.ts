@@ -233,7 +233,7 @@ export function findSyntaxError(sandbox: Sandbox, source: string): { message: st
 
 const IDLE = "The robot sits idle for the rest of the battle.";
 
-/** A quiet program's memory is measured every this many ticks: one second of battle time. */
+/** A quiet program's memory is measured every this many ticks: a little over a second of battle time. */
 const MEMORY_CHECK_INTERVAL = 30;
 
 const ACTIONS: ActionName[] = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy"];

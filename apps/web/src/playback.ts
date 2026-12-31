@@ -1,5 +1,5 @@
 /** Playback at normal speed shows this many ticks per second. */
-export const TICKS_PER_SECOND = 30;
+export const TICKS_PER_SECOND = 24;
 
 /** The speeds a recording can be watched at, as multiples of normal speed. */
 export const SPEEDS = [0.5, 1, 2, 4, 8];

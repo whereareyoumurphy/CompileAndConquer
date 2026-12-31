@@ -64,7 +64,7 @@ interface RobotReadings {
   readonly y: number;
   /** The compass heading the body faces: 0 is up, increasing clockwise. */
   readonly heading: number;
-  /** Units per tick; negative when reversing. */
+  /** How fast it is really moving in the direction it faces, in units per tick; negative when reversing. */
   readonly speed: number;
   /** The compass heading the turret points along, whichever way the body faces. */
   readonly turretHeading: number;
@@ -181,7 +181,7 @@ declare function scan(heading: number, width: number): ScanResult;
 declare function onTick(handler: () => void): void;
 /** Sets what runs when this robot was hit in the previous tick. `bearing` is where the shot came from. */
 declare function onHit(handler: (hit: { readonly weapon: Weapon; readonly damage: number; readonly bearing: number }) => void): void;
-/** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick. */
+/** Sets what runs when this robot ran into a wall, the boundary or another robot in the previous tick: once as contact begins, and again only after separating. */
 declare function onCollide(handler: (bump: { readonly with: "wall" | "boundary" | "robot"; readonly bearing: number }) => void): void;
 /** Sets what runs when one of this robot's shots damaged a robot in the previous tick. */
 declare function onShotLanded(handler: (shot: { readonly weapon: Weapon; readonly target: string; readonly damage: number }) => void): void;

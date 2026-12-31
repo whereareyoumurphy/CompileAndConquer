@@ -8,14 +8,14 @@ export interface Standing {
 }
 
 /**
- * Each robot's place, 1 being the winner. Survivors come first, by health and then by damage
- * dealt; destroyed robots follow, later deaths above earlier ones. Robots that cannot be
+ * Each robot's place, 1 being the winner. Survivors come first, by damage dealt and then by
+ * health; destroyed robots follow, later deaths above earlier ones. Robots that cannot be
  * separated share a place, and the places after them are skipped: 1, 1, 3.
  */
 export function rankRobots(standings: Standing[]): number[] {
   /** Negative if `a` ranks above `b`, zero if they share a place. */
   const compare = (a: Standing, b: Standing): number => {
-    if (a.destroyedAt === null && b.destroyedAt === null) return b.health - a.health || b.damageDealt - a.damageDealt;
+    if (a.destroyedAt === null && b.destroyedAt === null) return b.damageDealt - a.damageDealt || b.health - a.health;
     if (a.destroyedAt === null) return -1;
     if (b.destroyedAt === null) return 1;
     return b.destroyedAt - a.destroyedAt;

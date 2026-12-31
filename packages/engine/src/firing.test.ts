@@ -17,8 +17,8 @@ describe("a robot's weapons", () => {
 
   it("are described by the ruleset's numbers", () => {
     expect(
-      inTick(`rules.startHealth === 100 && rules.gunSpeed === 20 && rules.gunDamage === 5 && rules.gunReload === 10 && rules.gunAmmo === 100 &&
-        rules.missileSpeed === 8 && rules.missileDamage === 25 && rules.missileReload === 60 && rules.missileAmmo === 8 && rules.blastRadius === 40`),
+      inTick(`rules.startHealth === 100 && rules.gunSpeed === 20 && rules.gunDamage === 5 && rules.gunReload === 20 && rules.gunAmmo === 100 &&
+        rules.missileSpeed === 8 && rules.missileDamage === 25 && rules.missileReload === 120 && rules.missileAmmo === 8 && rules.blastRadius === 40`),
     ).toBe(true);
   });
 });
@@ -71,23 +71,23 @@ describe("firing", () => {
     expect(gun!.id).not.toBe(missile!.id);
   });
 
-  it("takes 10 ticks to reload the gun and 60 the missile, counted down in the readings", () => {
+  it("takes 20 ticks to reload the gun and 120 the missile, counted down in the readings", () => {
     // Fires whenever it can; notes each reload reading by never doing anything else.
-    const always = battle([`onTick(() => { fire("gun"); fire("missile"); });`], 125).frames;
+    const always = battle([`onTick(() => { fire("gun"); fire("missile"); });`], 245).frames;
     const firedOn = (weapon: string) =>
       always.filter((f) => f.happened.some((h) => h.type === "shot" && h.weapon === weapon)).map((f) => f.tick);
-    expect(firedOn("gun")).toEqual([1, 11, 21, 31, 41, 51, 61, 71, 81, 91, 101, 111, 121]);
-    expect(firedOn("missile")).toEqual([1, 61, 121]);
-    // The tick after firing the reading is 9, and it reaches 0 on the tick the gun can fire again.
+    expect(firedOn("gun")).toEqual([1, 21, 41, 61, 81, 101, 121, 141, 161, 181, 201, 221, 241]);
+    expect(firedOn("missile")).toEqual([1, 121, 241]);
+    // The tick after firing the reading is 19, and it reaches 0 on the tick the gun can fire again.
     const program = (expression: string) =>
       `onTick(() => { if (battle.tick === 1) fire("gun"); if (battle.tick > 1 && (${expression})) aimBy(5); });`;
     const saysOn = (tick: number, expression: string) => {
       const frames = battle([program(`battle.tick === ${tick} && ${expression}`)], tick).frames;
       return frames[tick]!.robots[0]!.turretHeading !== frames[tick - 1]!.robots[0]!.turretHeading;
     };
-    expect(saysOn(2, `robot.gun.reloadTicks === 9 && robot.gun.ready === false && robot.gun.ammo === 99`)).toBe(true);
-    expect(saysOn(10, `robot.gun.reloadTicks === 1 && !robot.gun.ready`)).toBe(true);
-    expect(saysOn(11, `robot.gun.reloadTicks === 0 && robot.gun.ready`)).toBe(true);
+    expect(saysOn(2, `robot.gun.reloadTicks === 19 && robot.gun.ready === false && robot.gun.ammo === 99`)).toBe(true);
+    expect(saysOn(20, `robot.gun.reloadTicks === 1 && !robot.gun.ready`)).toBe(true);
+    expect(saysOn(21, `robot.gun.reloadTicks === 0 && robot.gun.ready`)).toBe(true);
   });
 
   it("is refused with reloading while the weapon reloads, and for a second shot in the same tick", () => {
@@ -107,22 +107,22 @@ describe("firing", () => {
   });
 
   it("is refused with no-ammo once the rounds are gone", () => {
-    // Eight missiles take 421 ticks to fire. From then on the answer is no-ammo, loaded or not.
+    // Eight missiles take 841 ticks to fire. From then on the answer is no-ammo, loaded or not.
     const { frames } = battle(
       [
         `onTick(() => { const r = fire("missile"); if (!r.ok && r.reason === "no-ammo" && robot.missile.ammo === 0 && !robot.missile.ready) aimBy(5); });`,
       ],
-      500,
+      900,
     );
     expect(frames.filter((f) => f.happened.some((h) => h.type === "shot")).map((f) => f.tick)).toEqual([
-      1, 61, 121, 181, 241, 301, 361, 421,
+      1, 121, 241, 361, 481, 601, 721, 841,
     ]);
-    expect(frames[421]!.robots[0]!.missileAmmo).toBe(0);
+    expect(frames[841]!.robots[0]!.missileAmmo).toBe(0);
     const swung = (tick: number) =>
       frames[tick]!.robots[0]!.turretHeading !== frames[tick - 1]!.robots[0]!.turretHeading;
-    expect(swung(421)).toBe(false);
-    expect(swung(422)).toBe(true);
-    expect(swung(500)).toBe(true);
+    expect(swung(841)).toBe(false);
+    expect(swung(842)).toBe(true);
+    expect(swung(900)).toBe(true);
   });
 
   it("is refused with bad-value for anything but the two weapons", () => {

@@ -23,18 +23,18 @@ describe("the ranking of a battle", () => {
     expect(rankRobots([destroyed(120), destroyed(120), destroyed(7)])).toEqual([1, 1, 3]);
   });
 
-  it("ranks survivors at the time limit by remaining health", () => {
-    expect(rankRobots([survivor(40), survivor(95), survivor(41)])).toEqual([3, 1, 2]);
-    // Health comes before damage dealt.
-    expect(rankRobots([survivor(40, 300), survivor(41, 0)])).toEqual([2, 1]);
+  it("ranks survivors at the time limit by the damage they dealt to others", () => {
+    expect(rankRobots([survivor(100, 40), survivor(100, 95), survivor(100, 41)])).toEqual([3, 1, 2]);
+    // Damage dealt comes before health.
+    expect(rankRobots([survivor(100, 0), survivor(5, 10)])).toEqual([2, 1]);
   });
 
-  it("separates survivors of equal health by damage dealt to others", () => {
-    expect(rankRobots([survivor(70, 30), survivor(70, 55), survivor(70, 0)])).toEqual([2, 1, 3]);
+  it("separates survivors who dealt the same damage by their health", () => {
+    expect(rankRobots([survivor(30, 70), survivor(55, 70), survivor(1, 70)])).toEqual([2, 1, 3]);
   });
 
   it("gives survivors equal on both a shared place", () => {
     expect(rankRobots([survivor(100), survivor(100), survivor(100)])).toEqual([1, 1, 1]);
-    expect(rankRobots([survivor(70, 30), survivor(90, 5), survivor(70, 30), destroyed(4)])).toEqual([2, 1, 2, 4]);
+    expect(rankRobots([survivor(70, 5), survivor(70, 30), survivor(70, 5), destroyed(4)])).toEqual([2, 1, 2, 4]);
   });
 });

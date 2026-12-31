@@ -1,4 +1,5 @@
 import { runBattle, type BattleSetup, type Recording, type Sandbox } from "@compile-and-conquer/engine";
+import { TICKS_PER_SECOND } from "./playback.ts";
 
 /** What the page asks of the battle worker. */
 export type BattleRequest = { type: "run"; setup: BattleSetup };
@@ -10,7 +11,7 @@ export type BattleReply =
   | { type: "failed"; message: string };
 
 /** Progress is posted every this many ticks: two seconds of battle time. */
-const PROGRESS_INTERVAL = 60;
+const PROGRESS_INTERVAL = 2 * TICKS_PER_SECOND;
 
 /**
  * The battle worker's whole job, kept apart from the Worker plumbing so it can run anywhere:

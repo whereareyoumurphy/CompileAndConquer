@@ -8,13 +8,13 @@ describe("playback", () => {
     expect(playback.time).toBe(0);
   });
 
-  it("shows 30 ticks for every second that passes while playing", () => {
+  it("shows 24 ticks for every second that passes while playing", () => {
     const playback = createPlayback(300);
     playback.play();
     playback.advance(1000);
-    expect(playback.time).toBe(30);
-    playback.advance(50);
-    expect(playback.time).toBe(31.5);
+    expect(playback.time).toBe(24);
+    playback.advance(125);
+    expect(playback.time).toBe(27);
   });
 
   it("stands still while paused, and carries on from the same moment", () => {
@@ -23,10 +23,10 @@ describe("playback", () => {
     playback.advance(2000);
     playback.pause();
     playback.advance(5000);
-    expect(playback.time).toBe(60);
+    expect(playback.time).toBe(48);
     playback.play();
     playback.advance(1000);
-    expect(playback.time).toBe(90);
+    expect(playback.time).toBe(72);
   });
 
   it("stops at the last tick and pauses itself", () => {
@@ -59,7 +59,7 @@ describe("playback", () => {
     // Playing carries on from there.
     playback.play();
     playback.advance(1000);
-    expect(playback.time).toBe(150);
+    expect(playback.time).toBe(144);
   });
 
   it("jumps no further than the ends of the recording", () => {
@@ -77,17 +77,17 @@ describe("playback", () => {
     playback.play();
     playback.setSpeed(8);
     playback.advance(1000);
-    expect(playback.time).toBe(240);
+    expect(playback.time).toBe(192);
     playback.setSpeed(0.5);
     playback.advance(1000);
-    expect(playback.time).toBe(255);
+    expect(playback.time).toBe(204);
     expect(playback.speed).toBe(0.5);
   });
 
   it("steps one tick on or back to a whole tick, and holds there paused", () => {
     const playback = createPlayback(300);
     playback.play();
-    playback.advance(350);
+    playback.advance(437.5);
     expect(playback.time).toBe(10.5);
     playback.step(1);
     expect(playback.time).toBe(11);
@@ -98,7 +98,7 @@ describe("playback", () => {
     expect(playback.time).toBe(11);
     // From part-way through a tick, a step back goes to the tick before the one under way.
     playback.play();
-    playback.advance(50);
+    playback.advance(62.5);
     expect(playback.time).toBe(12.5);
     playback.step(-1);
     expect(playback.time).toBe(11);

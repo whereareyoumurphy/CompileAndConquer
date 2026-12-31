@@ -39,8 +39,9 @@ describe("the battle service a worker runs", () => {
   it("posts progress every two seconds of battle time, and at the end", async () => {
     const replies = await ask(createBattleService(loadSandbox), { type: "run", setup });
     expect(replies.slice(0, -1)).toEqual([
-      { type: "progress", tick: 60, timeLimit: 150 },
-      { type: "progress", tick: 120, timeLimit: 150 },
+      { type: "progress", tick: 48, timeLimit: 150 },
+      { type: "progress", tick: 96, timeLimit: 150 },
+      { type: "progress", tick: 144, timeLimit: 150 },
       { type: "progress", tick: 150, timeLimit: 150 },
     ]);
   });

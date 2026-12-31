@@ -68,6 +68,16 @@ export function resultRows(recording: Recording): ResultRow[] {
   });
 }
 
+/**
+ * What a battle that time ended was won on: damage dealt, or health when the best of the others
+ * still standing had dealt as much.
+ */
+export function wonOn({ ranking, statistics }: Recording["result"]): string {
+  const [winner, second] = ranking.map(({ robot }) => statistics[robot]!);
+  const level = second !== undefined && second.health > 0 && second.damageDealt === winner!.damageDealt;
+  return level ? "health" : "damage dealt";
+}
+
 /** How and when a battle ended, in a line. */
 export function resultHeadline(recording: Recording): string {
   const { ended, ticks, ranking } = recording.result;
@@ -78,5 +88,5 @@ export function resultHeadline(recording: Recording): string {
       ? `${first[0]} is the last robot standing ${after}`
       : `No robot was left standing ${after}`;
   const shared = `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
-  return `Time ran out ${after}: ${first.length === 1 ? `${first[0]} wins` : shared}`;
+  return `Time ran out ${after}: ${first.length === 1 ? `${first[0]} wins on ${wonOn(recording.result)}` : shared}`;
 }

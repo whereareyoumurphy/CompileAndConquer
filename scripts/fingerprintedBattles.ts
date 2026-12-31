@@ -8,9 +8,9 @@ export interface FingerprintedBattle {
 }
 
 /** Chosen because every battle below then has hits with both weapons, a collision and a robot destroyed: see the tests. */
-const SEED = 42;
+const SEED = 59;
 /** Three minutes, as a battle has unless the player changes it. */
-const TIME_LIMIT = 5400;
+const TIME_LIMIT = 4320;
 
 // Not the sample robots: tuning one of those is no change of rule, and should not look like one.
 // Lookout first: the order robots are entered in is part of a battle.

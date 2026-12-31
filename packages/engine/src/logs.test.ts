@@ -457,7 +457,7 @@ describe("the budget a program used", () => {
     expect(used(`while (true) {} onTick(() => { for (let i = 0; i < 8000; i++) {} });`, 3).slice(1)).toEqual([0, 0, 0]);
     // A robot that blows itself up against the boundary: its program is busy every tick until then.
     const kamikaze = `onTick(() => { for (let i = 0; i < 8000; i++) {} turnTo(0); aimTo(0); setSpeed(6); if (robot.y > battle.arenaHeight - 21) fire("missile"); });`;
-    const recording = battle([kamikaze, ""], 400, 2);
+    const recording = battle([kamikaze, ""], 600, 2);
     const fell = recording.frames.find((f) => f.happened.some((h) => h.type === "destroyed"))!.tick;
     const figures = recording.private[0]!.budgetUsed;
     expect(figures).toHaveLength(recording.frames.length);

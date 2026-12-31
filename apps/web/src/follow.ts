@@ -13,7 +13,7 @@ export const ROBOT_SIZE = 430;
 /** The least floor in view round a fight, and how much there is beyond the two robots in it. */
 const FIGHT_SIZE = 340;
 const FIGHT_ROOM = 160;
-/** How many ticks after the latest hit a wreck is still looked at: about a second. */
+/** How many ticks after the latest hit a wreck is still looked at: a little over a second. */
 const WRECK_TICKS = 30;
 /** How many ticks either way are averaged, to smooth a robot's path. */
 const ROBOT_TICKS = 10;

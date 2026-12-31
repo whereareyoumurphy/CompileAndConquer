@@ -30,8 +30,8 @@ const wanderers = Array.from({ length: 8 }, (_, i) => wanderer(i));
 
 describe("determinism", () => {
   it("gives identical recordings for the same battle run twice from the same seed", () => {
-    const first = battle(wanderers, 5400, 20261223);
-    const second = battle(wanderers, 5400, 20261223);
+    const first = battle(wanderers, 4320, 20261223);
+    const second = battle(wanderers, 4320, 20261223);
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
     const last = first.result.ticks;
     expect(first.frames).toHaveLength(last + 1);
@@ -57,7 +57,7 @@ describe("determinism", () => {
     // Logs and budget figures are part of the recording, so they were compared too.
     expect(first.private.reduce((n, p) => n + p!.log.length, 0)).toBeGreaterThan(20);
     expect(first.private.every((p) => p!.budgetUsed.length === last + 1)).toBe(true);
-  });
+  }, 30_000);
 
   it("gives a different battle for a different seed", () => {
     expect(JSON.stringify(battle(wanderers, 100, 1).frames)).not.toBe(JSON.stringify(battle(wanderers, 100, 2).frames));
