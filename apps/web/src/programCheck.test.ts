@@ -95,6 +95,34 @@ describe("a program that cannot fight", () => {
     expect(check(program).refusal!.line).toBe(line);
   });
 
+  it.each([
+    ["an object", "(x: number): {\n  a: number;\n}"],
+    ["one of several", "(x: number): 'a' |\n  'b'"],
+    ["a function in brackets", "(x: number): ((\n  a: number,\n) => void)"],
+    ["a function", "(x: number): (\n  a: number,\n) => () => void"],
+    ["what it says of a parameter", "(x: any): x is {\n  a: number;\n}"],
+    ["an object, after a type of its own", "<T,>(x: T): {\n  a: T;\n}"],
+    ["an object, after a type of its own that extends another", "<T extends object>(x: T): {\n  a: T;\n}"],
+    ["an object, after a type of its own with a default", "<T = object>(x: T): {\n  a: T;\n}"],
+  ])("is told the mistake in a function whose result's type is over several lines: %s", (_, head) => {
+    const { line, message } = check(`const f = ${head} => {\n  let b = );\n};`).refusal!;
+    expect({ line, message }).toEqual({ line: head.split("\n").length + 1, message: "SyntaxError: Unexpected token" });
+  });
+
+  // There Sucrase takes the type for something else at first, and blames a place inside it.
+  it.each([
+    ["an object, in a conditional", "true ? (x: number): {\n  a: number;\n} => {", "} : 1"],
+    ["one of several, in a conditional", "true ? (x: number): 'a' |\n  'b' => {", "} : 1"],
+    ["a list of functions, in a conditional", "true ? (x: number): (() => void)[] => {", "} : 1"],
+    ["what it says of a parameter, in a call", "log((x: any): x is {\n  a: number;\n} => {", "})"],
+  ])("is told the mistake in a function whose result's type is itself blamed: %s", (_, before, after) => {
+    const { line, message } = check(`const f = ${before}\n  let b = );\n${after};`).refusal!;
+    expect({ line, message }).toEqual({
+      line: before.split("\n").length + 1,
+      message: "SyntaxError: Unexpected token",
+    });
+  });
+
   it("is told the line once, not again in the message by the converter's own count", () => {
     expect(check("setSpeed(3;").refusal!.message).toBe('SyntaxError: Unexpected token, expected ","');
   });

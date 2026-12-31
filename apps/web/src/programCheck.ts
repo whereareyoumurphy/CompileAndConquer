@@ -157,6 +157,9 @@ function parseError(program: string): (Error & { pos?: number }) | null {
   }
 }
 
+/** Where Sucrase blames an arrow function with types of its own: after the first name in the list of them. */
+const AFTER_FIRST_TYPE = /[,>=]|extends\b/y;
+
 /**
  * Why Sucrase could not convert a program. When a mistake is inside an arrow function with
  * its parameters in brackets, Sucrase gives up on the function as a whole and blames its
@@ -165,21 +168,40 @@ function parseError(program: string): (Error & { pos?: number }) | null {
  */
 function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refusal {
   let mayRead = MOST_READ_FOR_LINE;
-  /** The mistake inside the function that is blamed, if there is one: its body follows one of the arrows on that line. */
+  /**
+   * The arrow that ends the types of a function, or null if none does. With these words before
+   * them, Sucrase can read the types, over any number of lines, and the arrow is the first thing it cannot.
+   */
+  const arrowAfter = (words: string, types: number): number | null => {
+    const stop = parseError(words + program.slice(types))?.pos;
+    if (stop === undefined) return null;
+    const arrow = types + stop - words.length;
+    mayRead -= arrow - types;
+    return program.startsWith("=>", arrow) ? arrow : null;
+  };
+  /** The arrow of the function that is blamed at this place, or null if it is not one that is blamed. */
+  const arrowOf = (blamed: number): number | null => {
+    // The place can be the `:` before the function's result, or be inside the result's type.
+    const colon = program[blamed] === ":" ? blamed : program.lastIndexOf("):", blamed) + 1;
+    const afterResult = colon > 0 ? arrowAfter("let f: () =>", colon + 1) : null;
+    if (afterResult !== null && afterResult > blamed) return afterResult;
+    if (program.startsWith("=>", blamed)) return blamed;
+    AFTER_FIRST_TYPE.lastIndex = blamed;
+    return AFTER_FIRST_TYPE.test(program) ? arrowAfter("function f<T", blamed) : null;
+  };
+  /** The mistake inside the function that is blamed, if there is one. */
   const furtherIn = (from: number) => {
-    const line = /^(?:=>|[:,>]).*/.exec(program.slice(from))?.[0] ?? "";
-    for (const arrow of line.matchAll(/=>/g)) {
-      const body = from + arrow.index + 2;
-      // There can be many arrows on a line, each with the rest of the program to read.
-      mayRead -= program.length - body;
-      if (mayRead < 0) return null;
-      // Everything before the body becomes spaces, so that places in it stay what they were.
-      const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
-      const inner = readTo();
-      // If all that comes before the mistake can be read, the body ended there and is sound.
-      if (inner?.pos !== undefined && readTo(inner.pos)) return inner;
-    }
-    return null;
+    const arrow = arrowOf(from);
+    if (arrow === null) return null;
+    const body = arrow + 2;
+    // There can be many functions inside each other, each with the rest of the program to read.
+    mayRead -= program.length - body;
+    if (mayRead < 0) return null;
+    // Everything before the body becomes spaces, so that places in it stay what they were.
+    const readTo = (end?: number) => parseError(" ".repeat(body) + program.slice(body, end));
+    const inner = readTo();
+    // If all that comes before the mistake can be read, the body ended there and is sound.
+    return inner?.pos !== undefined && readTo(inner.pos) ? inner : null;
   };
   let error = thrown;
   for (let inner: typeof error | null = error; inner?.pos !== undefined; inner = furtherIn(inner.pos)) error = inner;
