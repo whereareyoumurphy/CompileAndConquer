@@ -444,6 +444,14 @@
   overflow-wrap: anywhere;
 }
 
+/* By the clock while every robot is losing health. It keeps its place while it is empty. */
+.drain {
+  min-width: 48px;
+  color: var(--danger);
+  font-weight: 700;
+  text-align: right;
+}
+
 .clock {
   min-width: 170px;
   font-size: 14px;

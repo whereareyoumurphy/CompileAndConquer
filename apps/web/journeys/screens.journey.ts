@@ -147,3 +147,22 @@ test("a battle that cannot be computed says so beside the code", async ({ page }
   await expect(editor(page)).toBeVisible();
   await expect(backToTheBattle(page)).toBeDisabled();
 });
+
+test("a battle nobody fights in says when the drain is on, and that it ended the battle", async ({ page }) => {
+  await openGame(page);
+  await writeProgram(page, program);
+  // That leaves a Sitting Duck, which does nothing either.
+  await page.getByRole("button", { name: "One fewer Spinner" }).click();
+  const result = await runToResult(page);
+  await expect(result.getByRole("heading")).toHaveText(/^The drain ends the battle after 1:04: /);
+  await result.getByRole("button", { name: "Close" }).click();
+  const drain = page.getByRole("status").filter({ hasText: /^Drain$/ });
+  await expect(drain).toBeVisible();
+  await expect(page.getByText("The drain starts: every robot loses health until they fight")).toBeVisible();
+
+  const moment = page.getByLabel("Moment of the battle");
+  await moment.fill("359");
+  await expect(drain).toBeHidden();
+  await moment.fill("360");
+  await expect(drain).toBeVisible();
+});

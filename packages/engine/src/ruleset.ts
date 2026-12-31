@@ -57,7 +57,7 @@ export interface Ruleset {
   mineBlastRadius: number;
   /** How far away a scan finds a mine. */
   mineRadarRange: number;
-  /** Ticks until the first replenishment appears, and from one being taken until the next appears. */
+  /** Ticks until the first replenishment appears, and from one being taken, or the drain stopping, until the next appears. */
   replenishmentDelay: number;
   /** Health a repair restores, up to what a robot starts with. */
   repairHealth: number;
@@ -93,6 +93,14 @@ export interface Ruleset {
   rammingDamage: number;
   /** The same to the robot that charged into it. */
   rammingDamageToSelf: number;
+  /** The drain is on when robots have done too little damage to each other over this many ticks, the opening included. */
+  drainWindow: number;
+  /** The damage in that time, by all robots together to each other, that keeps it off. */
+  drainLeastDamage: number;
+  /** Ticks from the drain starting until it takes health, and from each time to the next. */
+  drainInterval: number;
+  /** Health it takes from every robot each time. It never takes the last point. */
+  drainHealth: number;
   /** Least distance between two robots' starting positions. */
   startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */
@@ -165,6 +173,10 @@ export const defaultRuleset: Ruleset = {
   chargeAcceleration: 1,
   rammingDamage: 2,
   rammingDamageToSelf: 1.25,
+  drainWindow: 360,
+  drainLeastDamage: 10,
+  drainInterval: 12,
+  drainHealth: 1,
   startSeparation: 200,
   startClearance: 50,
   tickBudget: 5,

@@ -119,6 +119,8 @@ interface BattleReadings {
   readonly tick: number;
   readonly arenaWidth: number;
   readonly arenaHeight: number;
+  /** Whether the drain is on: every robot is losing health, and no replenishment comes, until robots do each other enough damage again. */
+  readonly draining: boolean;
 }
 
 /** The battle this robot is in. */
@@ -182,7 +184,7 @@ interface RulesetNumbers {
   readonly mineBlastRadius: number;
   /** How far away a scan finds a mine. */
   readonly mineRadarRange: number;
-  /** Ticks until the first replenishment appears, and from one being taken until the next appears. */
+  /** Ticks until the first replenishment appears, and from one being taken, or the drain stopping, until the next appears. */
   readonly replenishmentDelay: number;
   /** Health a repair restores, up to what a robot starts with. */
   readonly repairHealth: number;
@@ -218,6 +220,14 @@ interface RulesetNumbers {
   readonly rammingDamage: number;
   /** Damage ramming does to the robot that charged, for each unit per tick at which the two were closing. */
   readonly rammingDamageToSelf: number;
+  /** The drain is on when robots have done too little damage to each other over this many ticks, the opening included. */
+  readonly drainWindow: number;
+  /** The damage in that time, by all robots together to each other, that keeps the drain off. */
+  readonly drainLeastDamage: number;
+  /** Ticks from the drain starting until it takes health, and from each time to the next. */
+  readonly drainInterval: number;
+  /** Health the drain takes from every robot each time. It never takes the last point. */
+  readonly drainHealth: number;
   /** Least distance between two robots' starting positions. */
   readonly startSeparation: number;
   /** Least distance from a starting position to the boundary and to any wall. */

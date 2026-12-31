@@ -4,6 +4,9 @@ import { REPLENISHMENT_KINDS } from "./replenishments.ts";
 /** The format version this game writes and reads. */
 export const RECORDING_FORMAT_VERSION = 2;
 
+/** The ways a battle ends. */
+const ENDINGS: Recording["result"]["ended"][] = ["last-robot-standing", "drain", "time-limit"];
+
 /** What came of reading a recording file: the recording, or why the file was refused. */
 export type RecordingRead = { ok: true; recording: Recording } | { ok: false; problem: string };
 
@@ -126,6 +129,7 @@ export function readRecording(text: string): RecordingRead {
       (isObject(frame.replenishment) &&
         isKind(frame.replenishment.kind) &&
         areNumbers(frame.replenishment, "x", "y"))) &&
+    typeof frame.draining === "boolean" &&
     isList(frame.happened) &&
     frame.happened.every(
       (happening) =>
@@ -147,7 +151,7 @@ export function readRecording(text: string): RecordingRead {
     );
   if (!isList(frames) || frames.length === 0 || !frames.every(isFrame)) return refuse(NOT_WHOLE);
 
-  if (!isObject(result) || typeof result.ended !== "string" || result.ticks !== frames.length - 1)
+  if (!isObject(result) || !ENDINGS.some((ending) => ending === result.ended) || result.ticks !== frames.length - 1)
     return refuse(NOT_WHOLE);
   if (!isList(result.ranking) || result.ranking.length !== robots.length) return refuse(NOT_WHOLE);
   if (!result.ranking.every((entry) => isObject(entry) && isRobot(entry.robot) && Number.isInteger(entry.place)))
@@ -157,7 +161,16 @@ export function readRecording(text: string): RecordingRead {
   const isWeapon = (weapon: unknown) => isObject(weapon) && areNumbers(weapon, "fired", "hit", "damage");
   const isStatistics = (statistics: unknown) =>
     isObject(statistics) &&
-    areNumbers(statistics, "health", "damageDealt", "damageTaken", "damageToSelf", "kills", "ticksSurvived") &&
+    areNumbers(
+      statistics,
+      "health",
+      "damageDealt",
+      "damageTaken",
+      "damageToSelf",
+      "lostToDrain",
+      "kills",
+      "ticksSurvived",
+    ) &&
     isWeapon(statistics.gun) &&
     isWeapon(statistics.missile) &&
     isWeapon(statistics.mine) &&

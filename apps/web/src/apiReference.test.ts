@@ -179,6 +179,12 @@ describe("the reference read from the real declarations", () => {
       "shield",
       "chargeTicks",
     ]);
+    expect(named("BattleReadings").members.map((member) => member.name)).toEqual([
+      "tick",
+      "arenaWidth",
+      "arenaHeight",
+      "draining",
+    ]);
     expect(named("ShieldReading").members.map((member) => member.name)).toEqual(["up", "heading", "waitTicks"]);
     expect(named("RobotContact").members.map((member) => member.name)).toEqual(["name", "shieldUp"]);
     expect(named("ScanResult").members.map((member) => member.name)).toEqual([

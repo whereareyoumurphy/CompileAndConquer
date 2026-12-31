@@ -54,10 +54,21 @@ const seedFor = (robots: number, kind: ReplenishmentKind, { x, y }: Point, arena
   throw new Error("No such seed");
 };
 const MIDDLE = { x: 500, y: 500 };
+/**
+ * Two robots that hit each other just often enough to keep the drain away, for a robot listed before them to have
+ * replenishments to take.
+ */
+const sparring = (seed: number) => {
+  const [, ...pair] = battle(["", "", ""], 0, seed).header.robots;
+  const at = [pair[1]!, pair[0]!];
+  return at.map(
+    ({ x, y }) => `onTick(() => { aimTo(headingTo(${x}, ${y})); if (battle.tick % 340 === 60) fire("gun"); });`,
+  );
+};
 
 describe("a replenishment", () => {
   it("appears after 240 ticks at one of the arena's spots, and lies there until it is taken", () => {
-    const { frames } = battle([""], 700);
+    const { frames } = battle([""], 359);
     expect(frames.slice(0, 240).every(({ replenishment }) => replenishment === null)).toBe(true);
     const { kind, ...spot } = frames[240]!.replenishment!;
     expect(["repair", "ammunition"]).toContain(kind);
@@ -74,9 +85,9 @@ describe("a replenishment", () => {
   });
 
   it("is taken by the first touch of a robot's edge, and the next one comes 240 ticks later", () => {
-    const seed = seedFor(1, "ammunition", MIDDLE);
+    const seed = seedFor(3, "ammunition", MIDDLE);
     const recording = battle(
-      [`${GO} ${onTicks({ 1: `fire("gun");` }, `if (battle.tick > 250) go(${place(MIDDLE)});`)}`],
+      [`${GO} ${onTicks({ 1: `fire("gun");` }, `if (battle.tick > 250) go(${place(MIDDLE)});`)}`, ...sparring(seed)],
       900,
       seed,
     );
@@ -91,16 +102,16 @@ describe("a replenishment", () => {
 
   it("is left lying by a robot that could use none of it, until it can", () => {
     const seed = seedFor(1, "ammunition", MIDDLE);
-    const recording = battle([`${GO} ${onTicks({ 400: `fire("gun");` }, `go(${place(MIDDLE)});`)}`], 400, seed);
+    const recording = battle([`${GO} ${onTicks({ 350: `fire("gun");` }, `go(${place(MIDDLE)});`)}`], 350, seed);
     expect(recording.frames[300]!.robots[0]).toMatchObject(MIDDLE);
     // It has a use for it from the moment its shot leaves, which is before replenishments are taken.
-    expect(taken(recording)).toMatchObject([{ tick: 400, robot: 0, kind: "ammunition" }]);
-    expect(recording.frames[400]!.robots[0]!.gunAmmo).toBe(100);
+    expect(taken(recording)).toMatchObject([{ tick: 350, robot: 0, kind: "ammunition" }]);
+    expect(recording.frames[350]!.robots[0]!.gunAmmo).toBe(100);
   });
 });
 
 describe("ammunition", () => {
-  const seed = seedFor(1, "ammunition", MIDDLE);
+  const seed = seedFor(3, "ammunition", MIDDLE);
 
   it("restores 25 gun rounds, 2 missiles and 1 mine", () => {
     // Uses 26 rounds, 3 missiles and 2 mines, leaving each mine well behind it, and only then drives to the middle.
@@ -111,7 +122,7 @@ describe("ammunition", () => {
        aimTo(headingTo(500, 500));
        if (battle.tick > 1) go(battle.tick <= 200 ? { x: 60, y: 60 } : battle.tick < 600 ? { x: 200, y: 60 } : ${place(MIDDLE)});`,
     )}`;
-    const recording = battle([program], 800, seed);
+    const recording = battle([program, ...sparring(seed)], 800, seed);
     const [first] = taken(recording);
     expect(first).toMatchObject({
       robot: 0,
@@ -126,7 +137,7 @@ describe("ammunition", () => {
 
   it("never takes a robot above what it started with, and says only what was really gained", () => {
     const program = `${GO} ${onTicks({ 1: `fire("gun");`, 21: `fire("gun");` }, `go(${place(MIDDLE)});`)}`;
-    const recording = battle([program], 300, seed);
+    const recording = battle([program, ...sparring(seed)], 300, seed);
     expect(taken(recording)).toEqual([
       // The tick after it appeared, with the robot waiting for it.
       {
@@ -146,7 +157,7 @@ describe("ammunition", () => {
       `aimTo(headingTo(500, 500)); const { ok } = fire("missile"); if (ok) log(robot.missile.ammo);
        if (battle.tick > 900) go(${place(MIDDLE)});`,
     )}`;
-    const recording = battle([program], 1300, seed);
+    const recording = battle([program, ...sparring(seed)], 1300, seed);
     const { tick } = taken(recording)[0]!;
     expect(recording.frames[tick - 1]!.robots[0]!.missileAmmo).toBe(0);
     expect(logged(recording)).toContainEqual([tick + 1, 2]);
@@ -163,7 +174,7 @@ describe("a repair", () => {
          go(spots[next]);
          if (distanceTo(spots[next].x, spots[next].y) < 1) next = (next + 1) % 5; }`,
       )}`;
-    const recording = battle([program], 6000);
+    const recording = battle([program, ...sparring(3)], 6000, 3);
     const repairs = taken(recording).filter(({ kind }) => kind === "repair");
     expect(repairs.map(({ gained }) => gained)).toEqual([
       { health: 25, gunAmmo: 0, missileAmmo: 0, mineAmmo: 0 },
@@ -256,7 +267,7 @@ describe("what a program knows of replenishments", () => {
       log(Object.keys(battle));`;
     expect(logged(battle([program], 1))).toEqual([
       [0, 240, 25, 25, 2, 1],
-      [0, ["tick", "arenaWidth", "arenaHeight"]],
+      [0, ["tick", "arenaWidth", "arenaHeight", "draining"]],
     ]);
   });
 

@@ -27,6 +27,8 @@ let patrol = { x: battle.arenaWidth / 2, y: battle.arenaHeight / 2, since: 0 };
 let side = 1;
 let wasHit = false;
 let bumped = false;
+/** The bearing of the last thing it ran into. */
+let against = 0;
 /** The name of a robot that was destroyed, until the tick handler has dealt with it. */
 let gone = "";
 
@@ -34,9 +36,10 @@ onHit(() => {
   wasHit = true;
 });
 
-onCollide(() => {
+onCollide((bump) => {
   // A turn asked for here would be overwritten by the tick handler, so it is only remembered.
   bumped = true;
+  against = bump.bearing;
 });
 
 onRobotDestroyed((destroyed) => {
@@ -50,6 +53,12 @@ function patrolElsewhere() {
     y: EDGE + random() * (battle.arenaHeight - 2 * EDGE),
     since: battle.tick,
   };
+}
+
+/** Sets off straight away from what it is up against: most other ways lead back into it. */
+function backAway() {
+  const away = ((against + 180) * Math.PI) / 180;
+  patrol = { x: robot.x + Math.sin(away) * 100, y: robot.y + Math.cos(away) * 100, since: battle.tick };
 }
 
 /** The compass heading to aim along so that a shot at this speed meets the target where it is going. */
@@ -84,12 +93,13 @@ onTick(() => {
   const middle = headingTo(battle.arenaWidth / 2, battle.arenaHeight / 2);
   if (!target) {
     // Search on the move, starting with the middle of the arena: the radar does not reach everywhere
-    // from any one place, and walls hide what is behind them. Somewhere it cannot get to, because
-    // it is taking too long or something in the way still holds it when it has had time to turn, is
-    // given up for somewhere else.
+    // from any one place, and walls hide what is behind them. Somewhere that takes too long to get to
+    // is given up for somewhere else, and so is one with something in the way that still holds it when
+    // it has had time to turn.
     const tried = battle.tick - patrol.since;
     const stuck = robot.speed === 0 && tried > TURN_ROUND;
-    if (stuck || tried > 300 || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
+    if (stuck) backAway();
+    else if (tried > 300 || distanceTo(patrol.x, patrol.y) < 50) patrolElsewhere();
     bumped = false;
     turnTo(headingTo(patrol.x, patrol.y));
     setSpeed(rules.topSpeedForward);

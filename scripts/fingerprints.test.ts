@@ -71,6 +71,14 @@ describe("the fingerprinted battles", () => {
     expect([...new Set(kinds)].toSorted()).toEqual(["ammunition", "repair"]);
   });
 
+  it("have, between them, a drain that fighting stops, and one that ends the battle", () => {
+    const stops = recordings.some(([, { frames }]) =>
+      frames.some(({ draining }, tick) => !draining && frames[tick - 1]?.draining),
+    );
+    expect(stops).toBe(true);
+    expect(recordings.map(([, { result }]) => result.ended)).toContain("drain");
+  });
+
   it("are the only ones with a fingerprint kept", () => {
     expect(Object.keys(fingerprints).toSorted()).toEqual(fingerprintedBattles.map(({ name }) => name).toSorted());
   });

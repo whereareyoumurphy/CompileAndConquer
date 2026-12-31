@@ -25,11 +25,12 @@ export interface ResultRow {
   kills: number;
   /** How long it lasted, as minutes and seconds of battle time. */
   survived: string;
-  /** For its details: each weapon in turn, its mines and its charges, what its shield stopped, the replenishments it took, and the health it lost to itself. */
+  /** For its details: each weapon in turn, its mines and its charges, what its shield stopped, the replenishments it took, and the health it lost to itself and to the drain. */
   weapons: WeaponDetails[];
   shield: { hits: number; damage: string };
   replenishments: { repairs: number; ammunition: number };
   damageToSelf: string;
+  lostToDrain: string;
 }
 
 /** A length of battle time in ticks, as minutes and seconds. */
@@ -73,18 +74,26 @@ export function resultRows(recording: Recording): ResultRow[] {
       shield: { hits: statistics.shield.hits, damage: points(statistics.shield.damage) },
       replenishments: statistics.replenishments,
       damageToSelf: points(statistics.damageToSelf),
+      lostToDrain: points(statistics.lostToDrain),
     };
   });
 }
 
 /**
- * What a battle that time ended was won on: damage dealt, or health when the best of the others
- * still standing had dealt as much.
+ * What a battle that left several robots standing was won on: damage dealt, or health when the best of the
+ * others still standing had dealt as much.
  */
-export function wonOn({ ranking, statistics }: Recording["result"]): string {
+function wonOn({ ranking, statistics }: Recording["result"]): string {
   const [winner, second] = ranking.map(({ robot }) => statistics[robot]!);
   const level = second !== undefined && second.health > 0 && second.damageDealt === winner!.damageDealt;
   return level ? "health" : "damage dealt";
+}
+
+/** Who won a battle that time or the drain ended, and on what, or who share first place. */
+export function survivorsOutcome({ header, result }: Recording): string {
+  const first = result.ranking.filter(({ place }) => place === 1).map(({ robot }) => header.robots[robot]!.name);
+  if (first.length === 1) return `${first[0]} wins on ${wonOn(result)}`;
+  return `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
 }
 
 /** How and when a battle ended, in a line. */
@@ -96,6 +105,5 @@ export function resultHeadline(recording: Recording): string {
     return first.length === 1
       ? `${first[0]} is the last robot standing ${after}`
       : `No robot was left standing ${after}`;
-  const shared = `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
-  return `Time ran out ${after}: ${first.length === 1 ? `${first[0]} wins on ${wonOn(recording.result)}` : shared}`;
+  return `${ended === "drain" ? "The drain ends the battle" : "Time ran out"} ${after}: ${survivorsOutcome(recording)}`;
 }

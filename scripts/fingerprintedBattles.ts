@@ -9,9 +9,9 @@ export interface FingerprintedBattle {
 
 /**
  * Chosen because every battle below then has hits with both weapons, a collision and a robot destroyed, and between
- * them they have the rest that the tests ask for, such as both kinds of replenishment taken.
+ * them they have the rest that the tests ask for, such as both kinds of replenishment taken and an ending by the drain.
  */
-const SEED = 279;
+const SEED = 448;
 /** Three minutes, as a battle has unless the player changes it. */
 const TIME_LIMIT = 4320;
 
