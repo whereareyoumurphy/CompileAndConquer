@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { page as tester } from "vitest/browser";
 import page from "../index.html?raw";
 
 /** What version one of the game left in the browser: a robot, and the setup of the last battle. */
@@ -69,6 +70,8 @@ it("the app mounts: a player of version one starts as a new player, with their r
   document.body.innerHTML = new DOMParser().parseFromString(page, "text/html").body.innerHTML;
   expect(document.getElementById("root")).not.toBeNull();
 
+  // As large as on a computer: in a smaller window the game is laid out for a phone.
+  await tester.viewport(1440, 900);
   await import("./main.tsx");
 
   const named = (element: string, name: string) => document.querySelector(`#root ${element}[aria-label="${name}"]`);

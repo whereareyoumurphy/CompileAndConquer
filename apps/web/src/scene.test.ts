@@ -93,6 +93,7 @@ describe("the scene at a moment of a recording", () => {
     expect(sceneAt(recording, 2)).toEqual({
       arena: { width: 1000, height: 1000, walls: [], replenishmentSpots: openField.replenishmentSpots },
       robotRadius: 20,
+      robotScale: 1.25,
       robots: [
         {
           name: "Alpha",

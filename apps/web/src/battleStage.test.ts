@@ -3,7 +3,7 @@ import { Mesh, MeshToonMaterial, Raycaster, ShaderMaterial, Vector3, type Buffer
 import { describe, expect, it } from "vitest";
 import { battleCamera } from "./battleCamera.ts";
 import { createBattleStage, type BattleStage } from "./battleStage.ts";
-import { ROBOT_HEIGHT, WALL_HEIGHT } from "./look/theme.ts";
+import { PHONE_ROBOT_SCALE, ROBOT_HEIGHT, ROBOT_SCALE, WALL_HEIGHT } from "./look/theme.ts";
 import { sceneAt, type Scene, type SceneRobot } from "./scene.ts";
 
 const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
@@ -25,6 +25,7 @@ const robot = (rest: Partial<SceneRobot> = {}): SceneRobot => ({
 const sceneOf = (rest: Partial<Scene> = {}): Scene => ({
   arena: pillars,
   robotRadius: 20,
+  robotScale: ROBOT_SCALE,
   robots: [robot()],
   scans: [],
   projectiles: [],
@@ -62,7 +63,7 @@ function shownOn({ world }: BattleStage) {
 
 /** Sets out a scene and feels down onto it from above: what is met over a place on the floor, solid or painted. */
 function setOut(scene: Scene, grid = false) {
-  const stage = createBattleStage(scene.arena, scene.robotRadius, scene.robots.length);
+  const stage = createBattleStage(scene.arena, scene.robots.length);
   stage.set(scene, 0, grid, battleCamera(scene.arena, { width: 1000, height: 800 }).camera);
   stage.world.updateMatrixWorld();
   const shown: Mesh[] = [];
@@ -188,6 +189,12 @@ describe("a battle set out to be drawn", () => {
     expect(height(900, 100)).toBe(0);
   });
 
+  it("draws robots as large as the scene says", () => {
+    const { height } = setOut(sceneOf({ robots: [robot()], robotScale: PHONE_ROBOT_SCALE }));
+    const usual = setOut(sceneOf({ robots: [robot()] })).height(500, 200);
+    expect(height(500, 200) / usual).toBeCloseTo(1.5 / 1.25, 1);
+  });
+
   it("points a robot's guns along its turret's heading, whatever its own", () => {
     for (const turretHeading of [0, 60, 90, 200, 315]) {
       const { height } = setOut(sceneOf({ robots: [robot({ heading: 130, turretHeading })] }));
@@ -287,7 +294,7 @@ describe("a battle set out to be drawn", () => {
   });
 
   it("takes armour off a robot that is torn, and has it back when an earlier moment is shown", () => {
-    const stage = createBattleStage(pillars, 20, 1);
+    const stage = createBattleStage(pillars, 1);
     const { camera } = battleCamera(pillars, { width: 1000, height: 800 });
     const show = (rest: Partial<SceneRobot>) => {
       stage.set(sceneOf({ robots: [robot(rest)] }), 0, false, camera);
@@ -340,7 +347,7 @@ describe("a battle set out to be drawn", () => {
   });
 
   it("dims a shield's dome as it fades", () => {
-    const stage = createBattleStage(pillars, 20, 1);
+    const stage = createBattleStage(pillars, 1);
     const { camera } = battleCamera(pillars, { width: 1000, height: 800 });
     const show = (strength: number) => {
       stage.set(sceneOf({ robots: [robot({ shield: { heading: 0, strength } })] }), 0, false, camera);
@@ -393,7 +400,7 @@ describe("a battle set out to be drawn", () => {
   it("shows the same picture whether a moment is played to or jumped to", () => {
     const damaged = fight();
     const { camera } = battleCamera(openField, { width: 1000, height: 800 });
-    const [played, jumped] = [createBattleStage(openField, 20, 2), createBattleStage(openField, 20, 2)];
+    const [played, jumped] = [createBattleStage(openField, 2), createBattleStage(openField, 2)];
     for (let time = 0; time < 60; time += 0.7) played.set(sceneAt(damaged, time), time, false, camera);
     for (const time of [44.3, 12.5, 58]) {
       played.set(sceneAt(damaged, time), time, false, camera);

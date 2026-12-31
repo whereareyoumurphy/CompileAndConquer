@@ -20,16 +20,22 @@ export interface SmallMap extends PictureRectangle {
 /** The map's longer side: this many pixels, or this share of the view's shorter side if that is less. */
 const LONGEST = 170;
 const SHARE = 0.36;
+/** Where the map goes, if not to the view's lower right corner, and how long its longer side may be. */
+export interface MapPlace {
+  /** How far below the top of the view it is, along the right edge. */
+  top: number;
+  longest: number;
+}
 /** The space between the map and the view's edges. */
 const MARGIN = 10;
 /** How near its mark a click picks out a robot. */
 const PICK_WITHIN = 12;
 
-export function smallMap(scene: Scene, camera: BattleCamera, view: ViewSize): SmallMap {
+export function smallMap(scene: Scene, camera: BattleCamera, view: ViewSize, put?: MapPlace): SmallMap {
   const { width, height, walls } = arenaThumbnail(scene.arena);
-  const scale = Math.min(LONGEST, SHARE * Math.min(view.width, view.height)) / Math.max(width, height);
+  const scale = Math.min(put?.longest ?? LONGEST, SHARE * Math.min(view.width, view.height)) / Math.max(width, height);
   const left = view.width - MARGIN - width * scale;
-  const top = view.height - MARGIN - height * scale;
+  const top = put?.top ?? view.height - MARGIN - height * scale;
   /** Where a place in the arena is on the map. The arena measures up from its near side, and the view down from its top. */
   const at = (place: Place) => ({ x: left + place.x * scale, y: top + (height - place.y) * scale });
   return {

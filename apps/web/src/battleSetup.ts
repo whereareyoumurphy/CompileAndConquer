@@ -152,10 +152,35 @@ export interface Entrant {
   source: { robot: string; version: string } | null;
 }
 
+/** A robot entered, with what tells it from another version of the same robot. */
+export type Entered = Entrant & { versionNumber?: number };
+
+/** A sample robot, entered. */
+export const enterSample = ({ name, program, converted }: SampleEntry): Entered => ({
+  name,
+  program,
+  converted,
+  source: null,
+});
+
+/** One of the player's robots, entered at the version chosen, or none if it has been deleted. */
+export function enterOwn(choice: OwnChoice, robots: readonly Robot[]): Entered[] {
+  const robot = robots.find((candidate) => candidate.id === choice.robot);
+  if (!robot) return [];
+  const version = robot.versions.find((candidate) => candidate.id === choice.version) ?? latestVersion(robot);
+  return [
+    {
+      name: robot.name,
+      program: version.program,
+      source: { robot: robot.id, version: version.id },
+      versionNumber: version.number,
+    },
+  ];
+}
+
 /**
  * The robots that enter a battle, in order: the robot in the editor, the sample robots in
- * ladder order, then the player's other robots as chosen. A robot is named with its version
- * whenever more than one version of it is present, and robots left sharing a name are numbered.
+ * ladder order, then the player's other robots as chosen.
  */
 export function lineUp(
   setup: Setup,
@@ -163,35 +188,18 @@ export function lineUp(
   robots: readonly Robot[],
   samples: readonly SampleEntry[],
 ): Entrant[] {
-  /** A robot entered, with what tells it from another version of the same robot. */
-  type Entered = Entrant & { versionNumber?: number };
-  const own = (choice: OwnChoice): Entered[] => {
-    const robot = robots.find((candidate) => candidate.id === choice.robot);
-    if (!robot) return [];
-    const version =
-      robot.versions.find((candidate) => candidate.id === choice.version) ?? robot.versions[robot.versions.length - 1]!;
-    return [
-      {
-        name: robot.name,
-        program: version.program,
-        source: { robot: robot.id, version: version.id },
-        versionNumber: version.number,
-      },
-    ];
-  };
-  const entered: Entered[] = [
-    ...(edited ? own(edited) : []),
-    ...samples.flatMap((sample) =>
-      Array.from({ length: setup.samples[sample.name] ?? 0 }, (): Entered => ({
-        name: sample.name,
-        program: sample.program,
-        converted: sample.converted,
-        source: null,
-      })),
-    ),
-    ...setup.own.flatMap(own),
-  ];
+  return named([
+    ...(edited ? enterOwn(edited, robots) : []),
+    ...samples.flatMap((sample) => Array.from({ length: setup.samples[sample.name] ?? 0 }, () => enterSample(sample))),
+    ...setup.own.flatMap((choice) => enterOwn(choice, robots)),
+  ]);
+}
 
+/**
+ * Gives the robots entered the names they are shown under. A robot is named with its version
+ * whenever more than one version of it is present, and robots left sharing a name are numbered.
+ */
+export function named(entered: readonly Entered[]): Entrant[] {
   const versionsOf = (robot: string) =>
     new Set(entered.filter(({ source }) => source?.robot === robot).map(({ source }) => source!.version)).size;
   const labels = entered.map(({ name, source, versionNumber }) =>

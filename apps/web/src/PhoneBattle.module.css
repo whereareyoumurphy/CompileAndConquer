@@ -1,0 +1,308 @@
+/* A battle on a phone: the arena is the screen, and all the rest floats over it. The sizes the camera keeps clear of are in phoneBattle.ts. */
+.battle {
+  container-type: size;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.arena {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.undrawable {
+  margin: 0;
+  padding: calc(var(--top-bar) + 14px) 14px;
+}
+
+.top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--top-bar);
+  padding: 0 6px;
+  background: linear-gradient(var(--page), transparent);
+  pointer-events: none;
+}
+
+.bottom {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  pointer-events: none;
+}
+
+/* A tap between the controls is a tap on the arena behind them. */
+.top > *,
+.bottom > * {
+  pointer-events: auto;
+}
+
+.top[hidden],
+.bottom[hidden],
+.robots[hidden],
+.transport[hidden] {
+  display: none;
+}
+
+.button {
+  composes: button from "./look/shapes.module.css";
+}
+
+.square {
+  composes: button from "./look/shapes.module.css";
+  width: 44px;
+  padding: 0;
+}
+
+.main {
+  composes: main from "./look/shapes.module.css";
+  height: 48px;
+}
+
+/* The clock, with the drain under it so that both fit on the narrowest phone. */
+.top .now {
+  flex: 1;
+  display: grid;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.clock {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.drain {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.choices {
+  display: flex;
+}
+
+/* Side by side as one, so they keep their corners. */
+.choice {
+  height: 44px;
+  margin-left: -1px;
+  padding: 0 clamp(6px, 2.4vw, 12px);
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--highlight);
+  color: var(--ink);
+}
+
+.choice[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -4px;
+}
+
+/* The latest line, and no taller than two. */
+.comment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 0;
+  padding: 4px 10px;
+  border-left: 4px solid var(--robot, var(--edge));
+  background: color-mix(in srgb, var(--page) 85%, transparent);
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.when {
+  color: var(--dim);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.robots {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
+.robot {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--robot);
+  background: color-mix(in srgb, var(--page) 85%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.robot[aria-pressed="true"] {
+  border-color: var(--text);
+  border-top-color: var(--robot);
+  background: var(--chosen);
+}
+
+.fallen {
+  border-top-color: var(--edge);
+  color: var(--dim);
+}
+
+.bars {
+  --bar-height: 6px;
+  width: 100%;
+}
+
+.energy {
+  --bar-height: 3px;
+  display: block;
+  margin-top: 2px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scrub {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+
+.scrub input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+}
+
+/* Where a robot was destroyed, in its colour. */
+.mark {
+  position: absolute;
+  top: 3px;
+  width: 4px;
+  height: 9px;
+  margin-left: -2px;
+  background: var(--robot);
+  pointer-events: none;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
+
+.options {
+  position: absolute;
+  top: calc(var(--top-bar) + 4px);
+  right: 6px;
+  max-height: calc(100% - var(--top-bar) - 10px);
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+.result {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  user-select: text;
+}
+
+.resultHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.resultHead h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+
+.table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 12px;
+}
+
+.again {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.again > * {
+  flex: 1 1 auto;
+}
+
+.again .main {
+  flex-basis: 220px;
+}
+
+/* Held sideways: the robots in two columns on the left, and the commentary beside the time slider. */
+@media (orientation: landscape) {
+  .bottom {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: end;
+  }
+
+  .robots {
+    position: absolute;
+    bottom: 62px;
+    left: 6px;
+    width: 104px;
+    height: calc(100cqh - var(--top-bar) - 66px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    grid-auto-rows: minmax(44px, 1fr);
+    grid-auto-flow: row;
+  }
+
+  .robot {
+    min-height: 44px;
+  }
+}

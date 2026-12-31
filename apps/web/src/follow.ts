@@ -1,5 +1,6 @@
 import type { Frame, Recording } from "@compile-and-conquer/engine";
 import type { Place } from "./battleCamera.ts";
+import { TICKS_PER_SECOND } from "./playback.ts";
 
 /** What the closer view looks at: a square of the floor, by its middle and the length of its sides, in arena units. */
 export interface Focus {
@@ -19,6 +20,9 @@ const WRECK_TICKS = 30;
 const ROBOT_TICKS = 10;
 /** The same for the action, which leaps from one fight to another: averaging twice also makes it start and stop gently. */
 const FIGHT_TICKS = [36, 24];
+/** How long after a robot is destroyed its wreck is left for the action, where that is wanted, and how long the way there takes. */
+const LEAVE_TICKS = 2 * TICKS_PER_SECOND;
+const LEAVING_TICKS = 18;
 
 const combine = (a: Focus, b: Focus, sum: (a: number, b: number) => number): Focus => ({
   x: sum(a.x, b.x),
@@ -106,11 +110,20 @@ function nearestRival({ robots }: Frame, robot: number): number | undefined {
  * What to look at, at any moment of a recording, to follow a robot, or the action when `robot` is null.
  * It is worked out from the whole recording and not from what was last looked at, so jumping to a
  * moment gives the same picture as playing to it. Each path is worked out once, when first asked for.
+ * With `leaveWrecks`, a robot is followed until two seconds after it is destroyed, and then the action is.
  */
-export function followIn(recording: Recording): (time: number, robot: number | null) => Focus {
+export function followIn(
+  recording: Recording,
+  { leaveWrecks = false } = {},
+): (time: number, robot: number | null) => Focus {
+  /** When each robot is destroyed: Infinity if it never is, or if its wreck is not to be left. */
+  const destroyed = recording.header.robots.map((_, robot) => {
+    const tick = leaveWrecks ? recording.frames.findIndex(({ robots }) => robots[robot]!.health === 0) : -1;
+    return tick === -1 ? Infinity : tick;
+  });
   const paths = new Map<number | null, Focus[]>();
   const last = recording.frames.length - 1;
-  return (time, robot) => {
+  const along = (time: number, robot: number | null): Focus => {
     let path = paths.get(robot);
     if (!path) {
       path = robot === null ? actionPath(recording) : robotPath(recording, robot);
@@ -121,5 +134,14 @@ export function followIn(recording: Recording): (time: number, robot: number | n
     const part = at - tick;
     const [from, to] = [path[tick]!, path[Math.min(last, tick + 1)]!];
     return combine(from, to, (a, b) => a + (b - a) * part);
+  };
+  return (time, robot) => {
+    const wrecked = robot === null ? Infinity : destroyed[robot]!;
+    const gone = Math.min(1, Math.max(0, (time - wrecked - LEAVE_TICKS) / LEAVING_TICKS));
+    if (gone === 0) return along(time, robot);
+    if (gone === 1) return along(time, null);
+    // Starting and stopping gently.
+    const part = gone * gone * (3 - 2 * gone);
+    return combine(along(time, robot), along(time, null), (a, b) => a + (b - a) * part);
   };
 }

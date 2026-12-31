@@ -45,6 +45,10 @@ export interface RobotStorage {
   readSetup(): Promise<unknown>;
   /** Remembers a battle setup in place of the one before it. */
   writeSetup(setup: unknown): Promise<void>;
+  /** The setup last handed to `writePhoneSetup`, as it was handed over, or null if none ever was. A phone's is apart from a computer's. */
+  readPhoneSetup(): Promise<unknown>;
+  /** Remembers a phone's setup in place of the one before it. */
+  writePhoneSetup(setup: unknown): Promise<void>;
   /** The choice of radar last handed to `writeRadar`, as it was handed over, or null if none ever was. */
   readRadar(): Promise<unknown>;
   /** Remembers a choice of radar in place of the one before it. */
@@ -55,6 +59,7 @@ export interface RobotStorage {
 export interface MemoryStore {
   robots: Map<string, Robot>;
   setup: unknown;
+  phoneSetup: unknown;
   radar: unknown;
 }
 
@@ -62,7 +67,9 @@ export interface MemoryStore {
  * Storage that lasts only as long as the page: for tests, and for a browser that offers none.
  * Storages made over the same `kept` share what they keep, as two tabs share a browser's storage.
  */
-export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), setup: null, radar: null }): RobotStorage {
+export function createMemoryStorage(
+  kept: MemoryStore = { robots: new Map(), setup: null, phoneSetup: null, radar: null },
+): RobotStorage {
   // What is kept is copied on the way in and out, as real storage copies it.
   const read = () => [...kept.robots.values()].map((robot) => structuredClone(robot));
   return {
@@ -76,6 +83,10 @@ export function createMemoryStorage(kept: MemoryStore = { robots: new Map(), set
     readSetup: async () => structuredClone(kept.setup),
     async writeSetup(setup) {
       kept.setup = structuredClone(setup);
+    },
+    readPhoneSetup: async () => structuredClone(kept.phoneSetup),
+    async writePhoneSetup(setup) {
+      kept.phoneSetup = structuredClone(setup);
     },
     readRadar: async () => structuredClone(kept.radar),
     async writeRadar(radar) {

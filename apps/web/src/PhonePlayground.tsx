@@ -1,0 +1,113 @@
+import { systemArenas } from "@compile-and-conquer/engine";
+import { useEffect, useState } from "react";
+import type { Armoury } from "./armoury.ts";
+import { battleEntries, checkVersions } from "./battleEntries.ts";
+import { ComputingPanel } from "./ComputingPanel.tsx";
+import { Messages } from "./Messages.tsx";
+import { PhoneBattle, type PhoneViewChoices } from "./PhoneBattle.tsx";
+import styles from "./PhonePlayground.module.css";
+import { phoneLineUp, phoneRefusal, tidyPhoneSetup, type PhoneSetup } from "./phoneSetup.ts";
+import { PhoneSetupScreen } from "./PhoneSetupScreen.tsx";
+import type { Robot, RobotStorage } from "./robotStorage.ts";
+import { sampleRobots } from "./sampleRobots.ts";
+import { newSeed, type Battle } from "./useBattle.ts";
+import type { Refusals } from "./versionChecks.ts";
+
+interface Props {
+  battle: Battle;
+  armoury: Armoury;
+  /** Where the setup is remembered from one visit to the next. */
+  remembered: Pick<RobotStorage, "readPhoneSetup" | "writePhoneSetup">;
+}
+
+const known = (robots: readonly Robot[]) => ({
+  arenas: systemArenas.map((arena) => arena.name),
+  samples: sampleRobots.map((sample) => sample.name),
+  robots,
+});
+
+/**
+ * The Playground on a phone: a screen to set up a battle on, and the battle, which fills the other. There is no
+ * editor, and nothing here changes the player's robots or makes them one.
+ */
+export function PhonePlayground({ battle, armoury, remembered }: Props) {
+  const { phase, screen } = battle;
+  /** The setup as the player last left it; null until what was remembered has been read. */
+  const [setup, setSetup] = useState<PhoneSetup | null>(null);
+  const [robots, setRobots] = useState<Robot[]>([]);
+  /** Which versions of the robots cannot fight. */
+  const [refusals, setRefusals] = useState<Refusals>(new Map());
+  /** What the player chose to see of a battle, kept from one battle to the next. */
+  const [view, setView] = useState<PhoneViewChoices>({ radar: "chosen", nameTags: true });
+
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      const kept = await remembered.readPhoneSetup().catch(() => null);
+      const read = await armoury.robots().catch(() => []);
+      if (!current) return;
+      setRobots(read);
+      setSetup(tidyPhoneSetup(kept, known(read)));
+      // If they cannot be checked now, Run says what is wrong.
+      const found = await checkVersions(read).catch(() => null);
+      if (current && found) setRefusals(found);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [armoury, remembered]);
+
+  const change = (next: PhoneSetup) => {
+    setSetup(next);
+    void remembered.writePhoneSetup(next).catch(() => {});
+  };
+
+  /** Computes a battle from the setup and plays it. */
+  const run = (seed: number) =>
+    battle.run(seed, async () => {
+      const all = await armoury.robots();
+      const chosen = tidyPhoneSetup(setup, known(all));
+      const refused = phoneRefusal(chosen);
+      if (refused) return { refused };
+      const entrants = phoneLineUp(chosen, all, sampleRobots);
+      const made = await battleEntries(entrants);
+      if ("refused" in made) return made;
+      return { arena: chosen.arena, minutes: chosen.minutes, entrants, entries: made.entries };
+    });
+
+  return (
+    <main className={styles.screen}>
+      <Messages messages={battle.messages} onDismiss={battle.dismiss} />
+      {screen === "setup" &&
+        (setup ? (
+          <PhoneSetupScreen
+            setup={setup}
+            onChange={change}
+            arenas={systemArenas}
+            samples={sampleRobots}
+            robots={robots}
+            refusals={refusals}
+            onRun={() => void run(newSeed())}
+          />
+        ) : (
+          <p className={styles.reading}>Reading your setup…</p>
+        ))}
+      {screen === "battle" && phase.is === "computing" && (
+        <ComputingPanel tick={phase.tick} timeLimit={phase.timeLimit} onCancel={battle.abandon} />
+      )}
+      {screen === "battle" && phase.is === "watching" && (
+        <PhoneBattle
+          recording={phase.recording}
+          playback={phase.playback}
+          sources={phase.sources}
+          view={view}
+          onView={(changed) => setView({ ...view, ...changed })}
+          onLeave={battle.leave}
+          onRunAgain={() => void run(newSeed())}
+          // The same start is the battle on screen's seed with the setup as it stands: a recording from a file was no battle of this setup's.
+          onSameStart={phase.fromFile === undefined ? () => void run(phase.recording.header.seed) : undefined}
+        />
+      )}
+    </main>
+  );
+}

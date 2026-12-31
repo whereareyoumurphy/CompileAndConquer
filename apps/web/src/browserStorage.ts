@@ -9,11 +9,12 @@ const ROBOTS = "robots";
 /** Where what is remembered besides the robots is kept, each thing under a name of its own. */
 const REMEMBERED = "remembered";
 const SETUP = "battle-setup";
+const PHONE_SETUP = "phone-battle-setup";
 const RADAR = "radar";
 
 /**
  * Robot storage in the browser's IndexedDB: one record per robot, with its versions inside
- * it, and beside them the battle setup and the choice of radar last used. Every tab that opens the same database shares its robots.
+ * it, and beside them the battle setups and the choice of radar last used. Every tab that opens the same database shares its robots.
  */
 export function openBrowserStorage(name: string = DATABASE): RobotStorage {
   let opening: Promise<IDBDatabase> | undefined;
@@ -113,6 +114,8 @@ export function openBrowserStorage(name: string = DATABASE): RobotStorage {
 
     readSetup: () => recall(SETUP),
     writeSetup: (setup) => remember(SETUP, setup),
+    readPhoneSetup: () => recall(PHONE_SETUP),
+    writePhoneSetup: (setup) => remember(PHONE_SETUP, setup),
     readRadar: () => recall(RADAR),
     writeRadar: (radar) => remember(RADAR, radar),
   };

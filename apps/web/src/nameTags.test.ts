@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { battleCamera, closeCamera } from "./battleCamera.ts";
-import { ROBOT_HEIGHT } from "./look/theme.ts";
+import { ROBOT_HEIGHT, ROBOT_SCALE, robotHeight } from "./look/theme.ts";
 import { nameTags, type NameTag } from "./nameTags.ts";
 import type { Scene, SceneRobot } from "./scene.ts";
 
@@ -23,6 +23,7 @@ const robot = (name: string, x: number, y: number, rest: Partial<SceneRobot> = {
 const sceneOf = (...robots: SceneRobot[]): Scene => ({
   arena: { width: 1000, height: 1000, walls: [], replenishmentSpots: [] },
   robotRadius: 20,
+  robotScale: ROBOT_SCALE,
   robots,
   scans: [],
   projectiles: [],
@@ -64,6 +65,30 @@ describe("the name tags over a battle", () => {
     expect(tag!.y + tag!.height).toBeLessThanOrEqual(head.y);
     expect(tag!.y + tag!.height).toBeGreaterThan(head.y - 12);
     expect(tag!.width).toBeGreaterThan(widthOf("A robot with a long name") + widthOf("1"));
+  });
+
+  it("name only the chosen robot where there is little room, and number the rest", () => {
+    const tags = nameTags(
+      sceneOf(robot("Hunter", 200, 200), robot("Spinner", 700, 600, { selected: true })),
+      { startHealth: 100, startEnergy: 100 },
+      camera,
+      view,
+      widthOf,
+      true,
+    ).sort((a, b) => a.robot - b.robot);
+    expect(tags).toMatchObject([
+      { number: "1", name: "" },
+      { number: "2", name: "Spinner" },
+    ]);
+    expect(tags[0]!.width).toBeGreaterThan(widthOf("1"));
+    expect(tags[0]!.width).toBeLessThan(tags[1]!.width / 1.5);
+    const head = camera.project({ x: 200, y: 200 }, ROBOT_HEIGHT);
+    expect(tags[0]!.x + tags[0]!.width / 2).toBeCloseTo(head.x, 6);
+  });
+
+  it("stand clear of the heads of robots drawn larger", () => {
+    const [tag] = tagsOf({ ...sceneOf(robot("Hunter", 400, 500)), robotScale: 1.5 });
+    expect(tag!.y + tag!.height).toBeLessThanOrEqual(camera.project({ x: 400, y: 500 }, robotHeight(1.5)).y);
   });
 
   it("are not there for a destroyed robot", () => {

@@ -297,3 +297,29 @@ test("all text can be read against its background", async ({ page }) => {
   await page.getByRole("tab", { name: "Log" }).click();
   expect(await faintText(page), "a log not reached yet").toEqual([]);
 });
+
+test("on a phone, all text can be read and everything can be reached by keyboard", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 412, height: 780 });
+  await page.goto("/");
+  const keyboard = browserName !== "webkit";
+  const check = async (where: string) => {
+    expect(await faintText(page), where).toEqual([]);
+    if (keyboard) expect(await missedByKeyboard(page), where).toEqual({ missed: [], unmarked: [] });
+  };
+  const run = page.getByRole("button", { name: "Run", exact: true });
+  await expect(run).toBeVisible();
+  await check("the setup");
+  await page.getByRole("button", { name: "Place 1: Sitting Duck" }).click();
+  expect(await faintText(page), "the robots to choose from").toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await run.click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.getByLabel("Moment of the battle").fill("5");
+  await check("a battle");
+  await page.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("button", { name: "Skip to result" }).click();
+  await expect(page.getByRole("region", { name: "Result" })).toBeVisible();
+  expect(await faintText(page), "the result").toEqual([]);
+});

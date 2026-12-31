@@ -1,0 +1,212 @@
+/* A phone's setup: its parts scroll between the name of the game and Run, which stay. */
+.top,
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 10px;
+}
+
+.top {
+  border-bottom: 1px solid var(--line);
+}
+
+.top h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.foot {
+  flex-direction: column;
+  align-items: stretch;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.setup {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 12px 10px;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+}
+
+.place,
+.emptyPlace {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-height: 84px;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+
+.place {
+  border-top: 4px solid var(--robot);
+}
+
+.emptyPlace {
+  border-style: dashed;
+  border-color: var(--edge);
+  color: var(--dim);
+  font-size: 22px;
+}
+
+.badge {
+  composes: badge from "./look/shapes.module.css";
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+}
+
+/* Two lines of a long name, and no more. */
+.placeName {
+  max-width: 100%;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.rest {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeName {
+  flex: 1;
+}
+
+.time output {
+  width: 56px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.note {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.button {
+  composes: button from "./look/shapes.module.css";
+}
+
+.step {
+  composes: button from "./look/shapes.module.css";
+  width: 44px;
+  padding: 0;
+}
+
+.run {
+  composes: main from "./look/shapes.module.css";
+  height: 52px;
+  font-size: 19px;
+}
+
+/* The robots to choose from, over the whole screen. */
+.picker {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--page);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.robots {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0 0 12px;
+  list-style: none;
+}
+
+.robot {
+  display: grid;
+  width: 100%;
+  min-height: 56px;
+  align-content: center;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.robot:active:not(:disabled) {
+  background: var(--raised);
+}
+
+.robot:disabled {
+  opacity: 0.5;
+}
+
+/* Held sideways, the places are beside the rest. */
+@media (orientation: landscape) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+  }
+
+  .top {
+    min-height: 44px;
+  }
+
+  .foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .run {
+    min-width: 220px;
+    height: 46px;
+  }
+}

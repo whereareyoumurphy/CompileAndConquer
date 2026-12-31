@@ -1,0 +1,79 @@
+/* What gives way where the card has too little room, so that the choices under it stay in sight. */
+.results {
+  min-height: 0;
+  overflow: auto;
+}
+
+.results table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.results th,
+.results td {
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.results th {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.results tbody tr {
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.results tbody tr:hover {
+  background: var(--raised);
+}
+
+.results .selected {
+  background: var(--chosen);
+}
+
+/* The robot's name is a button for the keyboard's sake, and looks like the text beside it but for the arrow. */
+.name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.name::after {
+  content: "▸" / "";
+  margin-left: 6px;
+  color: var(--dim);
+}
+
+.name[aria-expanded="true"]::after {
+  content: "▾" / "";
+}
+
+.results .details,
+.results .details tr {
+  background: transparent;
+  cursor: default;
+}
+
+/* Only as wide as it needs to be, so that it is all in sight where the table above it has to scroll. */
+.results .details table {
+  width: auto;
+}
+
+.details p {
+  margin: 8px 0 4px;
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  background: var(--robot);
+}

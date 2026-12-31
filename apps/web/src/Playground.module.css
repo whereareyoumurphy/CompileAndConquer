@@ -231,86 +231,6 @@
   font-weight: 700;
 }
 
-/* What gives way where the card has too little room, so that the choices under it stay in sight. */
-.resultTable {
-  min-height: 0;
-  overflow: auto;
-}
-
-.result table {
-  width: 100%;
-  border-collapse: collapse;
-  white-space: nowrap;
-}
-
-.result th,
-.result td {
-  padding: 5px 12px 5px 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-
-.result th {
-  color: var(--dim);
-  font-weight: 500;
-}
-
-.result tbody tr {
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-
-.result tbody tr:hover {
-  background: var(--raised);
-}
-
-.result .resultSelected {
-  background: var(--chosen);
-}
-
-/* The robot's name is a button for the keyboard's sake, and looks like the text beside it but for the arrow. */
-.resultName {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.resultName::after {
-  content: "▸" / "";
-  margin-left: 6px;
-  color: var(--dim);
-}
-
-.resultName[aria-expanded="true"]::after {
-  content: "▾" / "";
-}
-
-.result .resultDetails,
-.result .resultDetails tr {
-  background: transparent;
-  cursor: default;
-}
-
-/* Only as wide as it needs to be, so that it is all in sight where the table above it has to scroll. */
-.result .resultDetails table {
-  width: auto;
-}
-
-.resultDetails p {
-  margin: 8px 0 4px;
-}
-
-.dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 6px;
-  background: var(--robot);
-}
-
 .result .choices {
   flex: none;
   flex-wrap: wrap;
@@ -721,7 +641,7 @@
 .smallButton {
   composes: button from "./look/shapes.module.css";
   --cut: 5px;
-  height: 24px;
+  height: var(--button-height, 24px);
   padding: 0 8px;
 }
 
@@ -759,32 +679,5 @@
 
   .readings {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* In a narrower one still each screen is stacked. The code screen scrolls; the battle fits the window. */
-@media (max-width: 900px) {
-  .code {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 70vh max-content;
-    overflow-y: auto;
-  }
-
-  .side {
-    grid-column: 1;
-  }
-
-  .beside {
-    flex: none;
-    height: 60vh;
-  }
-
-  .field {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-
-  .readings {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

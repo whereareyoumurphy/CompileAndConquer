@@ -192,3 +192,36 @@ it("holds still past either end of the recording", () => {
     expect(follow(25, robot)).toEqual(follow(20, robot));
   }
 });
+
+describe("leaving a wreck", () => {
+  // The robot followed is destroyed at tick 100, far from the fight that goes on.
+  const recording = battle(
+    400,
+    [still(100, 100), still(600, 800), still(800, 800)],
+    [
+      [50, 1, 2],
+      [100, 1, 0],
+      [101, 1, 2],
+    ],
+    { 0: 100 },
+  );
+
+  it("goes from a robot to the action two seconds after it is destroyed", () => {
+    const follow = followIn(recording, { leaveWrecks: true });
+    for (const time of [0, 100, 147]) expect(follow(time, 0), `at ${time}`).toMatchObject({ x: 100, y: 100 });
+    expect(follow(200, 0)).toEqual(follow(200, null));
+    expect(follow(200, 0).x).toBeCloseTo(700, 6);
+  });
+
+  it("moves there without a jump, and is back with the robot at a moment before", () => {
+    const follow = followIn(recording, { leaveWrecks: true });
+    for (let time = 140; time < 200; time += 0.5)
+      expect(Math.abs(follow(time + 0.5, 0).x - follow(time, 0).x), `at ${time}`).toBeLessThan(60);
+    expect(follow(60, 0)).toMatchObject({ x: 100, y: 100 });
+  });
+
+  it("stays with a robot that is never destroyed, and with a wreck unless asked not to", () => {
+    expect(followIn(recording, { leaveWrecks: true })(300, 1)).toMatchObject({ x: 600, y: 800 });
+    expect(followIn(recording)(300, 0)).toMatchObject({ x: 100, y: 100 });
+  });
+});
