@@ -212,7 +212,10 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       // One that ran out of energy says where it pointed: it may have been raised in that same tick.
       const out = frame.happened.find((h) => h.type === "shieldOut" && h.robot === robot);
       const heading = out?.type === "shieldOut" ? out.heading : frames[frame.tick - 1]?.robots[robot]!.shieldHeading;
-      if (heading != null) return { heading, strength: 1 - (t - frame.tick) / SHIELD_FADE_TICKS };
+      if (heading == null) continue;
+      // As with any effect, one that drops in the very last tick leaves nothing: it would never fade.
+      if (frame.tick === frames.length - 1) return null;
+      return { heading, strength: 1 - (t - frame.tick) / SHIELD_FADE_TICKS };
     }
     return null;
   };

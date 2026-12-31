@@ -778,6 +778,19 @@ describe("a shield in the scene", () => {
     expect(shieldAt(12, fallen)).toBeNull();
   });
 
+  it("leaves nothing when it drops in the very last tick, with no time left to fade", () => {
+    const destroyedAtTheEnd = shielded((frames) => {
+      frames.length = 5;
+      frames[4]!.robots[0]!.health = 0;
+    });
+    expect(shieldAt(3.9, destroyedAtTheEnd)).toEqual({ heading: 14, strength: 1 });
+    expect(shieldAt(4, destroyedAtTheEnd)).toBeNull();
+    const loweredAtTheEnd = shielded((frames) => {
+      frames.length = 5;
+    });
+    expect(shieldAt(4, loweredAtTheEnd)).toBeNull();
+  });
+
   it("comes with its robot's energy", () => {
     expect(sceneAt(shielded(), 5.5).robots[0]!.energy).toBe(95);
   });
