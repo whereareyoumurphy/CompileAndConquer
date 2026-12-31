@@ -160,8 +160,11 @@ function parseError(program: string): (Error & { pos?: number }) | null {
 /** What Sucrase can blame in an arrow function's list of types of its own, once it has read the first name there. */
 const IN_OWN_TYPES = /[,>=]|extends\b/y;
 
-/** What comes before a function's result, up to its colon. There can be spaces and comments in between. */
-const BEFORE_RESULT = /\)(?:\s|\/\*[^]*?\*\/|\/\/.*)*:/g;
+/**
+ * What comes before a function's result, up to its colon. There can be spaces and comments in between.
+ * Each comment can be matched in only one way, and there are limits on them, or some would take forever.
+ */
+const BEFORE_RESULT = /\)\s*(?:(?:\/\*(?:[^*]|\*(?!\/)){0,1000}\*\/|\/\/.{0,1000}$)\s*){0,10}:/gm;
 
 /** How many functions before a blamed place are tried, to find one whose result's type the place is in. */
 const MOST_RESULTS_TRIED = 10;
@@ -194,7 +197,8 @@ function whyUnreadable(program: string, thrown: Error & { pos?: number }): Refus
     // That type can have methods, with results of their own that end before the place or cannot be read.
     const before = results.filter((typesStart) => typesStart <= blamed + 1).slice(-MOST_RESULTS_TRIED);
     for (const typesStart of before.reverse()) {
-      const arrow = arrowAfter("let f: () =>", typesStart);
+      // In a list of types nothing else is read, should this be no function but a conditional.
+      const arrow = arrowAfter("let f: A<() =>", typesStart);
       if (arrow !== null && arrow > blamed) return arrow;
     }
     if (program.startsWith("=>", blamed)) return blamed;

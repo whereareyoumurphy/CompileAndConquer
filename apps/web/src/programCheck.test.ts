@@ -131,6 +131,24 @@ describe("a program that cannot fight", () => {
     });
   });
 
+  // More of these would hang the test if the check slowed down with each one, so there are just enough to tell.
+  it.each([
+    ["a banner", "/".repeat(42)],
+    ["comments with slashes in them", "// // turn\n".repeat(17)],
+    ["comments beside each other", "/* a */".repeat(32)],
+  ])("is told of a mistake in under half a second after a bracket and %s", (_, comments) => {
+    const start = performance.now();
+    const program = `log(1)\n${comments}\nlet b = );`;
+    expect(check(program).refusal!.line).toBe(program.split("\n").length);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("is told the line of a mistake in handlers inside each other with many conditionals", () => {
+    const conditionals = "  x = c ? f(x) : 0;\n".repeat(10);
+    const program = `${`onTick(() => {\n${conditionals}`.repeat(70)}let b = );\n${"});\n".repeat(70)}`;
+    expect(check(program).refusal!.line).toBe(771);
+  });
+
   it("is told the line once, not again in the message by the converter's own count", () => {
     expect(check("setSpeed(3;").refusal!.message).toBe('SyntaxError: Unexpected token, expected ","');
   });
