@@ -11,7 +11,8 @@
     "playwright.config.ts",
     "vite.config.ts",
     "vitest.browser.config.ts",
-    "programPlugin.ts"
+    "programPlugin.ts",
+    "servePhone.ts"
   ],
   "exclude": ["src/robotApi.d.ts", "src/samples"]
 }

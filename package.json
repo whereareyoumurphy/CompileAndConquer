@@ -14,6 +14,7 @@
     "report:size": "pnpm build && node scripts/reportSize.ts",
     "report:coverage": "node scripts/reportCoverage.ts",
     "dev": "pnpm --filter @compile-and-conquer/web dev",
+    "serve:phone": "pnpm --filter @compile-and-conquer/web serve:phone",
     "build": "pnpm --filter @compile-and-conquer/web build"
   },
   "devDependencies": {

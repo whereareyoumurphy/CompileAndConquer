@@ -6,6 +6,9 @@ import { defineConfig } from "@playwright/test";
 // Not the dev server's port, so that a dev server left running is never what is tested.
 const port = 4180;
 
+/** Where the game is served as it is to a phone, but to this computer only, and on a port of its own. */
+export const phoneServer = "https://127.0.0.1:4181";
+
 export default defineConfig({
   testDir: "journeys",
   testMatch: "*.journey.ts",
@@ -20,10 +23,18 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: `vite preview --port ${port} --strictPort`,
-    url: `http://localhost:${port}`,
-    // Whatever else is on the port may not be this build.
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: `vite preview --port ${port} --strictPort`,
+      url: `http://localhost:${port}`,
+      // Whatever else is on the port may not be this build.
+      reuseExistingServer: false,
+    },
+    {
+      command: "node servePhone.ts 127.0.0.1 4181",
+      url: phoneServer,
+      ignoreHTTPSErrors: true,
+      reuseExistingServer: false,
+    },
+  ],
 });
