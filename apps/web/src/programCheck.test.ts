@@ -1,4 +1,4 @@
-import { loadSandbox, openField, runBattle } from "@compile-and-conquer/engine";
+import { loadSandbox, openField, runBattle, type ConvertedProgram } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { checkProgram } from "./programCheck.ts";
 
@@ -283,14 +283,21 @@ describe("a program that can fight", () => {
   });
 });
 
+/** The log of a program's first tick, with its setup. */
+function logOf(program: string, converted: ConvertedProgram) {
+  const robots = [{ name: "Typed", program, converted }];
+  return runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, sandbox).private[0]!.log;
+}
+
 /** What a program logs while it is set up, or the note on why that failed. */
 function logged(program: string) {
   const { converted, refusal } = check(program);
   if (refusal) return refusal;
-  const robots = [{ name: "Typed", program, converted }];
-  const { log } = runBattle({ arena: openField, robots, seed: 1, timeLimit: 1 }, sandbox).private[0]!;
-  return log.map((entry) => ("note" in entry ? entry.message : [entry.line, ...entry.values]));
+  return logOf(program, converted).map((entry) => ("note" in entry ? entry.message : [entry.line, ...entry.values]));
 }
+
+/** The line that the game's first note in a program's log is given. */
+const notedLine = (program: string) => logOf(program, check(program).converted!).find((entry) => "note" in entry)?.line;
 
 describe("a program whose lines end without semicolons", () => {
   // Without the types, JavaScript would end a statement too early, or run two into one.
@@ -374,6 +381,32 @@ describe("a program whose lines end without semicolons", () => {
     ["a result's type on a line of its own", `const f = (x: number):\n  number => x\nlog(f(5))`, [[3, 5]]],
   ])("still runs on where it is meant to: %s", (_, program, expected) => {
     expect(logged(program)).toEqual(expected);
+  });
+});
+
+describe("a program with a line break inside the text of a type", () => {
+  it.each([
+    [
+      "a template, in a call's own types",
+      "type B = 1;\nconst f = <A, B>(x: number) => x;\nlet i = 1, n = 2;\nconst x = [i < n, f<`\n`, B>(1)];",
+    ],
+    ["a string, in a variable's type", "let a: '\\\n' = 1;"],
+    ["a string, at the very start", "type A = '\\\n';"],
+    ["several, in one type", "let a: '\\\n' | `\n\n` |\n '\\\n' = 1;"],
+    ["a string, in a function's result", "const f = (x: any): '\\\n' => x;"],
+    ["a string, in a cast after return", "function f() { return <'\\\n'>5 }"],
+    ["a string, in an assertion before a list", "let a = 1 as '\\\n'\n[2].forEach((x) => x);"],
+    ["a string, in a type that a type is looked up in", "let a: '\\\n'['length'] = 1;"],
+    [
+      "strings, all over a class",
+      "class A<T> { a: '\\\n' = 1; b?: '\\\n'; constructor(private c: '\\\n') {} d(e: '\\\n'): '\\\n' { return e; } }",
+    ],
+    ["a string, in a function's result of several lines", "const f = (x: any): '\\\n' |\n 'b' => x;"],
+  ])("has its logs and errors point at the lines the player wrote: %s", (_, text) => {
+    const line = text.split("\n").length + 1;
+    expect(logged(`${text}\nlog("after");`)).toEqual([[line, "after"]]);
+    expect(notedLine(`${text}\nlet none: any;\nnone.x;`)).toBe(line + 1);
+    expect(check(`${text}\nlet twice = 1;\nlet twice = 2;`).refusal!.line).toBe(line + 1);
   });
 });
 
