@@ -19,7 +19,10 @@ export function startingCamera(upright: boolean, own: number | null): CameraChoi
   return own === null ? "action" : "robot";
 }
 
-/** What floats over the arena, in CSS pixels: the whole arena is kept clear of it. The styles are given the same sizes. */
+/**
+ * What floats over the arena, in CSS pixels: the whole arena is kept clear of it. The styles are given the top bar's
+ * height. The rest is what their controls come to, so a change of their sizes in PhoneBattle.module.css belongs here too.
+ */
 export const TOP_BAR = 56;
 const UPRIGHT_COVER: Covered = { top: TOP_BAR, right: 0, bottom: 162, left: 0 };
 const SIDEWAYS_COVER: Covered = { top: TOP_BAR, right: 0, bottom: 56, left: 116 };

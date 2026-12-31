@@ -15,8 +15,13 @@ export type Phase =
       recording: Recording;
       playback: Playback;
       sources: Entrant["source"][];
+      /** Which layout's setup it was run from; null for a recording from a file. */
+      setUpOn: Layout | null;
       fromFile?: string;
     };
+
+/** What the game is laid out for. Each has a setup of its own. */
+export type Layout = "computer" | "phone";
 
 /** Everything a battle is computed from but its seed. */
 export interface Prepared {
@@ -53,12 +58,13 @@ export function useBattle() {
   useEffect(() => () => computation.current?.cancel(), []);
 
   /** Puts a recording on the battle screen in place of whatever was there. */
-  const watch = (recording: Recording, sources: Entrant["source"][], fromFile?: string) =>
+  const watch = (recording: Recording, sources: Entrant["source"][], setUpOn: Layout | null, fromFile?: string) =>
     setPhase({
       is: "watching",
       recording,
       playback: createPlayback(recording.frames.length - 1),
       sources,
+      setUpOn,
       ...(fromFile !== undefined && { fromFile }),
     });
 
@@ -71,7 +77,7 @@ export function useBattle() {
   };
 
   /** Computes a battle and plays it. `prepare` says what it is computed from, or why there can be none, in words for the player. */
-  const run = async (seed: number, prepare: () => Promise<Prepared | { refused: string }>) => {
+  const run = async (seed: number, setUpOn: Layout, prepare: () => Promise<Prepared | { refused: string }>) => {
     if (starting.current) return;
     starting.current = true;
     try {
@@ -90,7 +96,7 @@ export function useBattle() {
       const sources = prepared.entrants.map((entrant) => entrant.source);
       battle.recording.then(
         // Straight into playback.
-        (recording) => computation.current === battle && watch(recording, sources),
+        (recording) => computation.current === battle && watch(recording, sources, setUpOn),
         (error: Error) => {
           if (computation.current !== battle) return;
           tell(`The battle could not be computed: ${error.message}`);
@@ -124,7 +130,7 @@ export function useBattle() {
     if (!read.ok) return tell(`${file.name}: ${read.problem}`);
     computation.current?.cancel();
     computation.current = null;
-    watch(read.recording, [], file.name);
+    watch(read.recording, [], null, file.name);
     setScreen("battle");
   };
 

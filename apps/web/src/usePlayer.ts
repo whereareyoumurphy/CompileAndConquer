@@ -8,6 +8,12 @@ import { saidBy, type Said } from "./winnerMoment.ts";
 const isPlainKey = ({ key, ctrlKey, altKey, metaKey }: KeyboardEvent) =>
   !ctrlKey && !altKey && !metaKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|F\d+)$/.test(key);
 
+/**
+ * What each battle begun was left like, beside what its playback knows: whether the result was open. The layout for a
+ * computer and the one for a phone each have a player, and either goes on from where the other left off.
+ */
+const leftWith = new WeakMap<Playback, { resultShown: boolean }>();
+
 interface Watching {
   recording: Recording;
   playback: Playback;
@@ -34,7 +40,7 @@ export function usePlayer({ recording, playback, inSight, shown, arena, skipOnly
   // drawn, and `onFrame` called, on every animation frame.
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(playback.speed);
   /** How much the winner moment has said, if it is on. */
   const [said, setSaid] = useState<Said>("nothing");
   // The result is shown once the winner moment is over, or when asked for, until it is closed or the end is no longer what is showing.
@@ -67,23 +73,24 @@ export function usePlayer({ recording, playback, inSight, shown, arena, skipOnly
     };
   }, [arena]);
 
-  const begun = useRef<Playback | null>(null);
   useEffect(() => {
     // Only the first time it is seen: after that it waits wherever it was left, the very beginning included.
-    if (!inSight || begun.current === playback) return;
-    begun.current = playback;
+    if (!inSight || leftWith.has(playback)) return;
+    leftWith.set(playback, { resultShown: false });
     // A log entry beside the code may have taken it somewhere already.
     if (playback.time === 0) playback.play();
   }, [playback, inSight]);
 
   useEffect(() => {
     playback.setSpeed(speed);
-    // Put away before the new recording is painted, not a frame later when the loop first runs.
+    // As it was left, and for a new recording put away before that is painted, not a frame later when the loop first runs.
     // oxlint-disable-next-line react/set-state-in-effect
-    setResultShown(false);
+    setResultShown(leftWith.get(playback)?.resultShown ?? false);
     setSaid("nothing");
     let previous = performance.now();
     let request = requestAnimationFrame(function loop(now) {
+      // Already off the page, a moment before this is told to stop.
+      if (!arena.current) return;
       // A tab left in the background must not leap ahead when it comes back. And the first
       // frame's time can be a moment before the clock read above: time never runs backwards.
       const over = playback.advance(Math.max(0, Math.min(100, now - previous)));
@@ -102,6 +109,10 @@ export function usePlayer({ recording, playback, inSight, shown, arena, skipOnly
     // The speed is passed on when it is chosen; here it only carries over to a new recording.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [recording, playback, lastTick]);
+  useEffect(() => {
+    const left = leftWith.get(playback);
+    if (left) left.resultShown = resultShown;
+  }, [playback, resultShown]);
 
   // Any click, tap or key skips the winner moment, before anything else on the page hears of it.
   useEffect(() => {

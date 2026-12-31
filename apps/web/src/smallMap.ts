@@ -31,11 +31,12 @@ const MARGIN = 10;
 /** How near its mark a click picks out a robot. */
 const PICK_WITHIN = 12;
 
-export function smallMap(scene: Scene, camera: BattleCamera, view: ViewSize, put?: MapPlace): SmallMap {
+export function smallMap(scene: Scene, camera: BattleCamera, view: ViewSize, corner?: MapPlace): SmallMap {
   const { width, height, walls } = arenaThumbnail(scene.arena);
-  const scale = Math.min(put?.longest ?? LONGEST, SHARE * Math.min(view.width, view.height)) / Math.max(width, height);
+  const scale =
+    Math.min(corner?.longest ?? LONGEST, SHARE * Math.min(view.width, view.height)) / Math.max(width, height);
   const left = view.width - MARGIN - width * scale;
-  const top = put?.top ?? view.height - MARGIN - height * scale;
+  const top = corner?.top ?? view.height - MARGIN - height * scale;
   /** Where a place in the arena is on the map. The arena measures up from its near side, and the view down from its top. */
   const at = (place: Place) => ({ x: left + place.x * scale, y: top + (height - place.y) * scale });
   return {

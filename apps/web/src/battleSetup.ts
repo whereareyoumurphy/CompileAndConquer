@@ -163,11 +163,15 @@ export const enterSample = ({ name, program, converted }: SampleEntry): Entered 
   source: null,
 });
 
+/** The version of a robot that a choice of version is: null, or one that is gone, is its latest. */
+export const versionChosen = (robot: Robot, version: string | null) =>
+  robot.versions.find(({ id }) => id === version) ?? latestVersion(robot);
+
 /** One of the player's robots, entered at the version chosen, or none if it has been deleted. */
 export function enterOwn(choice: OwnChoice, robots: readonly Robot[]): Entered[] {
   const robot = robots.find((candidate) => candidate.id === choice.robot);
   if (!robot) return [];
-  const version = robot.versions.find((candidate) => candidate.id === choice.version) ?? latestVersion(robot);
+  const version = versionChosen(robot, choice.version);
   return [
     {
       name: robot.name,

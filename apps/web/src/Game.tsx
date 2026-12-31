@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { PhonePlayground } from "./PhonePlayground.tsx";
 import { Playground } from "./Playground.tsx";
@@ -17,10 +18,20 @@ interface Props {
  */
 const PHONE = "not all and (min-width: 900px) and (min-height: 500px)";
 
-/** The game, laid out for a computer or for a phone. The battle on show outlasts a change from one to the other. */
+/**
+ * The game, laid out for a computer or for a phone. The battle on show outlasts a change from one to the other.
+ * On a phone the Playground for a computer is never opened, and so neither is the editor. Once it has been, in a
+ * window that is then made smaller, it waits out of sight: the editor may hold the only copy of a program.
+ */
 export function Game({ armoury, remembered }: Props) {
   const phone = useMedia(PHONE);
   const battle = useBattle();
-  const Layout = phone ? PhonePlayground : Playground;
-  return <Layout battle={battle} armoury={armoury} remembered={remembered} />;
+  const [opened, setOpened] = useState(!phone);
+  if (!phone && !opened) setOpened(true);
+  return (
+    <>
+      {opened && <Playground battle={battle} armoury={armoury} remembered={remembered} inSight={!phone} />}
+      {phone && <PhonePlayground battle={battle} armoury={armoury} remembered={remembered} />}
+    </>
+  );
 }

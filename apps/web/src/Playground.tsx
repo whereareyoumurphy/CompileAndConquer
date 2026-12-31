@@ -24,6 +24,8 @@ import { ViewBar, type ViewChoices } from "./ViewBar.tsx";
 
 interface Props {
   battle: Battle;
+  /** False while the window is laid out for a phone instead. */
+  inSight: boolean;
   armoury: Armoury;
   /** Where the battle setup and the choice of radar are remembered from one visit to the next. */
   remembered: Pick<RobotStorage, "readSetup" | "writeSetup" | "readRadar" | "writeRadar">;
@@ -44,7 +46,7 @@ const CHECK_DELAY = 250;
  * next battle, and the last battle's log or the reference. The battle screen has the battle. Both are always
  * on the page and one is out of sight, so nothing is lost in going from one to the other.
  */
-export function Playground({ battle, armoury, remembered }: Props) {
+export function Playground({ battle, inSight, armoury, remembered }: Props) {
   const { phase, screen, tell } = battle;
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -145,7 +147,7 @@ export function Playground({ battle, armoury, remembered }: Props) {
 
   /** Computes a battle from the setup and the programs as they stand, and plays it. */
   const run = (seed: number) =>
-    battle.run(seed, async () => {
+    battle.run(seed, "computer", async () => {
       const all = await armoury.robots();
       const { robot, version } = shown(all, selection);
       const inEditor = robot && version ? { robot: robot.id, version: version.id } : null;
@@ -209,7 +211,7 @@ export function Playground({ battle, armoury, remembered }: Props) {
     );
 
   return (
-    <main className={styles.screen}>
+    <main className={styles.screen} hidden={!inSight}>
       {screen === "setup" ? (
         <header className={styles.top}>
           <h1 className={styles.title}>Compile &amp; Conquer</h1>
@@ -335,7 +337,8 @@ export function Playground({ battle, armoury, remembered }: Props) {
       </div>
 
       <section className={styles.battle} aria-label="Battle" hidden={screen !== "battle"}>
-        {phase.is === "watching" && (
+        {/* Only one player may move the battle on. */}
+        {inSight && phase.is === "watching" && (
           <BattlePlayer
             recording={phase.recording}
             playback={phase.playback}
@@ -350,7 +353,7 @@ export function Playground({ battle, armoury, remembered }: Props) {
                   ▶ Run again, new start
                 </button>
                 {/* The same start is the battle on screen's seed with the setup as it stands: a recording from a file was no battle of this setup's. */}
-                {!phase.fromFile && (
+                {phase.setUpOn === "computer" && (
                   <button type="button" className={styles.button} onClick={() => void run(phase.recording.header.seed)}>
                     ▶ Run again, same start
                   </button>

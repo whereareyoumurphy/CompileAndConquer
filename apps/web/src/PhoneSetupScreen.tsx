@@ -1,8 +1,7 @@
 import type { Arena } from "@compile-and-conquer/engine";
 import { useEffect, useRef, useState } from "react";
-import { latestVersion } from "./armoury.ts";
 import { ArenaPicker } from "./ArenaPicker.tsx";
-import { MOST_ROBOTS, TIME_LIMITS, versionToAdd } from "./battleSetup.ts";
+import { MOST_ROBOTS, TIME_LIMITS, versionChosen, versionToAdd } from "./battleSetup.ts";
 import { robotColour } from "./look/robotColour.ts";
 import { phoneRefusal, withoutPlace, withPlace, type PhoneSetup, type PlaceChoice } from "./phoneSetup.ts";
 import styles from "./PhoneSetupScreen.module.css";
@@ -31,7 +30,7 @@ export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, ref
     if ("sample" in choice) return choice.sample;
     const robot = robots.find(({ id }) => id === choice.robot);
     if (!robot) return "A deleted robot";
-    return `${robot.name} v${(robot.versions.find(({ id }) => id === choice.version) ?? latestVersion(robot)).number}`;
+    return `${robot.name} v${versionChosen(robot, choice.version).number}`;
   };
   const minutes = (step: 1 | -1) => {
     const next = TIME_LIMITS[TIME_LIMITS.indexOf(setup.minutes) + step];
@@ -160,7 +159,7 @@ function RobotPicker({ place, filled, samples, robots, refusals, onClose, onChoo
       <ul className={styles.robots}>
         {robots.map((robot) => {
           const choice = versionToAdd(robot, null, refusals);
-          const entering = robot.versions.find(({ id }) => id === choice?.version) ?? latestVersion(robot);
+          const entering = versionChosen(robot, choice?.version ?? null);
           return row(
             robot.id,
             robot.name,

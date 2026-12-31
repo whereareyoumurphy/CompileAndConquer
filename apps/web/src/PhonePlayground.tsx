@@ -64,7 +64,7 @@ export function PhonePlayground({ battle, armoury, remembered }: Props) {
 
   /** Computes a battle from the setup and plays it. */
   const run = (seed: number) =>
-    battle.run(seed, async () => {
+    battle.run(seed, "phone", async () => {
       const all = await armoury.robots();
       const chosen = tidyPhoneSetup(setup, known(all));
       const refused = phoneRefusal(chosen);
@@ -104,8 +104,8 @@ export function PhonePlayground({ battle, armoury, remembered }: Props) {
           onView={(changed) => setView({ ...view, ...changed })}
           onLeave={battle.leave}
           onRunAgain={() => void run(newSeed())}
-          // The same start is the battle on screen's seed with the setup as it stands: a recording from a file was no battle of this setup's.
-          onSameStart={phase.fromFile === undefined ? () => void run(phase.recording.header.seed) : undefined}
+          // The same start is the battle on screen's seed with the setup as it stands: a recording from a file, or a battle set up on the computer's layout, was no battle of this setup's.
+          onSameStart={phase.setUpOn === "phone" ? () => void run(phase.recording.header.seed) : undefined}
         />
       )}
     </main>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editor, openGame, skipToResult } from "./playground.ts";
+import { editor, openGame, skipToResult, writeProgram } from "./playground.ts";
 
 // The game on a phone's screen, by touch.
 const UPRIGHT = { width: 412, height: 780 };
@@ -252,4 +252,66 @@ test("a window made small and large again keeps the robots, and the battle on sh
   await page.setViewportSize(UPRIGHT);
   await expect(moment(page)).toHaveValue(at);
   expect(await stored(page)).toEqual(before);
+});
+
+test("a window made small and large again keeps the robot in the editor, even what could not be saved", async ({
+  page,
+}) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  await page.getByRole("button", { name: "New robot" }).click();
+  await expect(page.getByLabel("Robot name")).toHaveValue("Robot 2");
+  // From here on nothing can be written, so the editor has the only copy.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new Error("full");
+    };
+  });
+  await writeProgram(page, "// the only copy");
+  await page.setViewportSize(UPRIGHT);
+  await expect(places(page)).toHaveCount(8);
+  await expect(editor(page)).toBeHidden();
+  await page.setViewportSize(COMPUTER);
+  await expect(page.getByLabel("Robot name")).toHaveValue("Robot 2");
+  await expect(editor(page).getByText("// the only copy")).toBeVisible();
+});
+
+test("a window made small and large again leaves the battle on show as it was", async ({ page }) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  await page.getByRole("button", { name: "Run" }).click();
+  await page.getByRole("button", { name: "4×" }).click();
+  await moment(page).fill("0");
+
+  await page.setViewportSize(UPRIGHT);
+  await expect(clock(page)).toBeVisible();
+  // Paused at the very beginning, it does not start by itself.
+  await page.waitForTimeout(500);
+  await expect(moment(page)).toHaveValue("0");
+  await page.getByRole("button", { name: "View options" }).tap();
+  await expect(page.getByRole("button", { name: "4×", pressed: true })).toBeVisible();
+  const result = await skipToResult(page);
+  // The battle was set up on the computer: the phone's own setup would not give the same one.
+  await expect(result.getByRole("button", { name: "Run again, new start" })).toBeVisible();
+  await expect(result.getByRole("button", { name: "Same start" })).toHaveCount(0);
+
+  await page.setViewportSize(COMPUTER);
+  await expect(page.getByRole("region", { name: "Result" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "4×", pressed: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again, same start" })).toBeVisible();
+});
+
+test("on a very low screen the robots' buttons scroll, and never cover the commentary", async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 280 });
+  await openPhone(page);
+  await watch(page);
+  const line = (await commentary(page).boundingBox())!;
+  // The commentary lets taps through, so what is under its near end is what a tap there would be on.
+  const under = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.ariaLabel ?? null,
+    [line.x + 20, line.y + 5],
+  );
+  expect(under, "the button over the commentary").toBeNull();
+  await robots(page).getByRole("button", { name: "Hunter" }).tap();
+  await expect(robots(page).getByRole("button", { name: "Hunter", pressed: true })).toBeInViewport({ ratio: 1 });
 });
