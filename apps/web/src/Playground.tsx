@@ -29,6 +29,8 @@ interface Props {
   armoury: Armoury;
   /** Where the battle setup and the choice of radar are remembered from one visit to the next. */
   remembered: Pick<RobotStorage, "readSetup" | "writeSetup" | "readRadar" | "writeRadar">;
+  /** Told the player's robots whenever they are read or changed here. */
+  onRobots: (robots: Robot[]) => void;
 }
 
 const known = (robots: readonly Robot[], edited: boolean): Known => ({
@@ -46,7 +48,7 @@ const CHECK_DELAY = 250;
  * next battle, and the last battle's log or the reference. The battle screen has the battle. Both are always
  * on the page and one is out of sight, so nothing is lost in going from one to the other.
  */
-export function Playground({ battle, inSight, armoury, remembered }: Props) {
+export function Playground({ battle, inSight, armoury, remembered, onRobots }: Props) {
   const { phase, screen, tell } = battle;
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -272,7 +274,10 @@ export function Playground({ battle, inSight, armoury, remembered }: Props) {
               setHighlight(null);
             }}
             onMessage={tell}
-            onRobots={setRobots}
+            onRobots={(read) => {
+              setRobots(read);
+              onRobots(read);
+            }}
             onRefusal={setEditorRefusal}
             program={program}
             highlight={highlight}

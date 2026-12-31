@@ -104,6 +104,28 @@ test("import a robot that is already there: skip it, keep both, or replace it", 
   await expect(mine(page).getByRole("listitem")).toHaveCount(3);
 });
 
+test("a robot brought in by an answer given in a window made small can be given a place there", async ({ page }) => {
+  const file = robotFile("friend", "Stalker", "// As it was sent.\nonTick(() => {});\n");
+  await openGame(page);
+  await choose(page, "Import", file);
+  await expect(editor(page).getByText("// As it was sent.")).toBeVisible();
+  await writeProgram(page, "// Changed here.\n");
+  await expect(editor(page).getByText("// Changed here.")).toBeVisible();
+  await choose(page, "Import", file);
+  const keepBoth = page.getByRole("button", { name: "Keep both" });
+  await expect(keepBoth).toBeVisible();
+
+  await page.setViewportSize({ width: 412, height: 780 });
+  const places = page.getByRole("group", { name: "Places" }).getByRole("button");
+  await expect(places).toHaveCount(8);
+  await keepBoth.click();
+  await expect(keepBoth).toBeHidden();
+  await places.first().click();
+  const picker = page.getByRole("dialog", { name: "Place 1" });
+  await picker.getByRole("button", { name: "Stalker 2" }).click();
+  await expect(places.first()).toContainText("Stalker 2");
+});
+
 test("a robot file opened as a recording is pointed to Import", async ({ page }) => {
   await openGame(page);
   await choose(page, "Load recording", robotFile("friend", "Stalker", ""));

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { PhonePlayground } from "./PhonePlayground.tsx";
 import { Playground } from "./Playground.tsx";
-import type { RobotStorage } from "./robotStorage.ts";
+import type { Robot, RobotStorage } from "./robotStorage.ts";
 import { useBattle } from "./useBattle.ts";
 import { useMedia } from "./useMedia.ts";
 
@@ -28,10 +28,14 @@ export function Game({ armoury, remembered }: Props) {
   const battle = useBattle();
   const [opened, setOpened] = useState(!phone);
   if (!phone && !opened) setOpened(true);
+  /** The player's robots as the Playground for a computer last had them: out of sight, it may still finish an import. */
+  const [robots, setRobots] = useState<Robot[] | null>(null);
   return (
     <>
-      {opened && <Playground battle={battle} armoury={armoury} remembered={remembered} inSight={!phone} />}
-      {phone && <PhonePlayground battle={battle} armoury={armoury} remembered={remembered} />}
+      {opened && (
+        <Playground battle={battle} armoury={armoury} remembered={remembered} inSight={!phone} onRobots={setRobots} />
+      )}
+      {phone && <PhonePlayground battle={battle} armoury={armoury} remembered={remembered} latest={robots} />}
     </>
   );
 }

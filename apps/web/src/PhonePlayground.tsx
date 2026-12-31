@@ -18,6 +18,8 @@ interface Props {
   armoury: Armoury;
   /** Where the setup is remembered from one visit to the next. */
   remembered: Pick<RobotStorage, "readPhoneSetup" | "writePhoneSetup">;
+  /** The player's robots as they last changed elsewhere on the page, or null if they are still to be read. */
+  latest: Robot[] | null;
 }
 
 const known = (robots: readonly Robot[]) => ({
@@ -30,7 +32,7 @@ const known = (robots: readonly Robot[]) => ({
  * The Playground on a phone: a screen to set up a battle on, and the battle, which fills the other. There is no
  * editor, and nothing here changes the player's robots or makes them one.
  */
-export function PhonePlayground({ battle, armoury, remembered }: Props) {
+export function PhonePlayground({ battle, armoury, remembered, latest }: Props) {
   const { phase, screen } = battle;
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<PhoneSetup | null>(null);
@@ -44,10 +46,11 @@ export function PhonePlayground({ battle, armoury, remembered }: Props) {
     let current = true;
     void (async () => {
       const kept = await remembered.readPhoneSetup().catch(() => null);
-      const read = await armoury.robots().catch(() => []);
+      const read = latest ?? (await armoury.robots().catch(() => []));
       if (!current) return;
       setRobots(read);
-      setSetup(tidyPhoneSetup(kept, known(read)));
+      // What has been chosen here since stands.
+      setSetup((had) => tidyPhoneSetup(had ?? kept, known(read)));
       // If they cannot be checked now, Run says what is wrong.
       const found = await checkVersions(read).catch(() => null);
       if (current && found) setRefusals(found);
@@ -55,7 +58,7 @@ export function PhonePlayground({ battle, armoury, remembered }: Props) {
     return () => {
       current = false;
     };
-  }, [armoury, remembered]);
+  }, [armoury, remembered, latest]);
 
   const change = (next: PhoneSetup) => {
     setSetup(next);

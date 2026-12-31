@@ -44,7 +44,7 @@ export function usePlayer({ recording, playback, inSight, shown, arena, skipOnly
   /** How much the winner moment has said, if it is on. */
   const [said, setSaid] = useState<Said>("nothing");
   // The result is shown once the winner moment is over, or when asked for, until it is closed or the end is no longer what is showing.
-  const [resultShown, setResultShown] = useState(false);
+  const [resultShown, setResultShown] = useState(() => leftWith.get(playback)?.resultShown ?? false);
   const viewRef = useRef<BattleView | null>(null);
   // Without 3D there is no picture, but the battle can still be followed by everything round it.
   const [undrawable, setUndrawable] = useState(false);
