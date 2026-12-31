@@ -145,6 +145,7 @@ const standing = (places: { x: number; y: number }[], destroyed = false) => {
         projectiles: [],
         mines: [],
         replenishment: null,
+        draining: false,
         happened: [],
         robots: places.map((place, i) => ({
           ...place,

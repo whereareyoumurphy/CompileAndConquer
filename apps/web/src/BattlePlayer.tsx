@@ -165,7 +165,9 @@ function ResultTable({ recording, selected, onSelect }: ResultTableProps) {
                       <p>
                         Repairs taken: {row.replenishments.repairs}. Ammunition taken: {row.replenishments.ammunition}.
                       </p>
-                      <p>Health lost to itself: {row.damageToSelf}</p>
+                      <p>
+                        Health lost to itself: {row.damageToSelf}. Health lost to the drain: {row.lostToDrain}.
+                      </p>
                     </td>
                   </tr>
                 )}
@@ -420,6 +422,10 @@ export function BattlePlayer({
                   defaultValue={0}
                   onInput={(event) => playback.seek(Number(event.currentTarget.value))}
                 />
+              </span>
+              {/* Always there, so that a screen reader tells of it and nothing moves when it comes. */}
+              <span role="status" className={styles.drain}>
+                {recording.frames[tick]!.draining && "Drain"}
               </span>
               <span ref={clockRef} className={styles.clock} />
               <button

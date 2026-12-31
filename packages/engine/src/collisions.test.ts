@@ -122,7 +122,8 @@ describe("a robot that runs into a wall", () => {
     expect(last.y).toBeLessThan(399);
     expect(last.x).toBeCloseTo(last.y, 1);
     expect(last.speed).toBe(0);
-    expect(states.at(-50)).toEqual(last);
+    const { x, y, heading, speed } = last;
+    expect(states.at(-50)).toMatchObject({ x, y, heading, speed });
   });
 
   it("cannot cut through the tip of a corner", () => {
@@ -173,9 +174,9 @@ describe("a robot that runs into another robot", () => {
   it("stops both when they meet exactly head-on until one turns, neither gaining from running first", () => {
     for (const seed of [1, 2, 3]) {
       const [a, b] = starts(seed);
-      const { frames } = battle([fullSpeedOn(headingFrom(a!, b!)), fullSpeedOn(headingFrom(b!, a!))], 4000, seed);
+      const { frames } = battle([fullSpeedOn(headingFrom(a!, b!)), fullSpeedOn(headingFrom(b!, a!))], 1500, seed);
       for (const f of frames) expect(apart(f.robots[0]!, f.robots[1]!)).toBeGreaterThanOrEqual(2 * RADIUS - HAIR);
-      const [endA, endB] = frames[4000]!.robots;
+      const [endA, endB] = frames[1500]!.robots;
       expect(apart(endA!, endB!)).toBeCloseTo(2 * RADIUS, 5);
       expect(endA!.speed).toBe(0);
       expect(endB!.speed).toBe(0);

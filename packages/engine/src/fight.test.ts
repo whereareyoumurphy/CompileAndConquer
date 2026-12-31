@@ -110,18 +110,21 @@ describe("a robot caught in its own blast", () => {
     const [first] = ticksOf(recording, "hit");
     expect(of(recording.frames[first!]!, "hit")).toMatchObject([{ robot: 0, by: 0, weapon: "missile", damage: 25 }]);
     expect(healths(recording, 0, [first! - 1, first!])).toEqual([100, 75]);
-    // Four missiles, a reload apart, are the end of it. The other robot wins without firing.
+    // Four missiles, a reload apart, are the end of it, with the little the drain took by then. The other robot wins
+    // without firing.
     expect(recording.result.ended).toBe("last-robot-standing");
     expect(recording.result.ticks).toBe(first! + 360);
     expect(recording.result.ranking).toEqual([
       { robot: 1, place: 1 },
       { robot: 0, place: 2 },
     ]);
+    const lost = recording.result.statistics[0]!.lostToDrain;
+    expect(lost).toBeLessThan(25);
     expect(recording.result.statistics[0]).toMatchObject({
       damageDealt: 0,
-      damageTaken: 100,
+      damageTaken: 100 - lost,
       kills: 0,
-      damageToSelf: 100,
+      damageToSelf: 100 - lost,
       missile: { fired: 4, hit: 0, damage: 0 },
     });
     expect(recording.result.statistics[1]).toMatchObject({ damageDealt: 0, damageTaken: 0, kills: 0 });
@@ -260,6 +263,7 @@ describe("the end of a battle", () => {
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        lostToDrain: 0,
         replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: ticks,
       },
@@ -274,6 +278,7 @@ describe("the end of a battle", () => {
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        lostToDrain: 0,
         replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: ticks,
       },

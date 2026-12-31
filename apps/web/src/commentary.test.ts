@@ -33,6 +33,7 @@ const statistics = [70, 20, 5].map((damageDealt) => ({
   mine: { fired: 0, hit: 0, damage: 0 },
   charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
+  lostToDrain: 0,
   replenishments: { repairs: 0, ammunition: 0 },
   ticksSurvived: 0,
 }));
@@ -52,6 +53,7 @@ function recordingOf(
     projectiles: [],
     mines: [],
     replenishment: null,
+    draining: false,
     happened: events,
     robots: names.map(() => robot),
   }));
@@ -276,6 +278,17 @@ describe("the commentary on a battle", () => {
     ]);
   });
 
+  it("tells of the drain starting and stopping, each time, after all else in the tick", () => {
+    const recording = recordingOf([[], [destroyed(2, 0, "gun")], [], [hit(1, 0, "gun", 5)], [], []]);
+    for (const tick of [2, 3, 6]) recording.frames[tick]!.draining = true;
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 2, robot: 0, text: "Hunter destroys Spinner with its gun" },
+      { tick: 2, robot: null, text: "The drain starts: every robot loses health until they fight" },
+      { tick: 4, robot: null, text: "The drain stops" },
+      { tick: 6, robot: null, text: "The drain starts: every robot loses health until they fight" },
+    ]);
+  });
+
   it("passes over what would only be noise: scans, collisions, charges, shots fired, gun hits, and blasts that did no damage", () => {
     const recording = recordingOf([
       [
@@ -315,6 +328,13 @@ describe("the commentary on a battle", () => {
       tick: 2,
       robot: null,
       text: "Time is up: Hunter and Spinner share first place",
+    });
+
+    const drained = recordingOf([[], []], "drain");
+    expect(commentary(drained).at(-1)).toEqual({
+      tick: 2,
+      robot: 0,
+      text: "The drain ends the battle: Hunter wins on damage dealt",
     });
 
     const noneLeft = recordingOf(

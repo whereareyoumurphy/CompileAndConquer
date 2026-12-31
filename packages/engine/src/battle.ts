@@ -1,6 +1,7 @@
 import { angleBetween, normaliseHeading } from "./angles.ts";
 import type { Arena } from "./arena.ts";
 import { validateArena } from "./arenaRules.ts";
+import { startDrain } from "./drain.ts";
 import { scan } from "./radar.ts";
 import { seededRandom, type Random } from "./random.ts";
 import type { LogEntry } from "./log.ts";
@@ -240,6 +241,8 @@ export interface Frame {
   mines: Mine[];
   /** The replenishment lying in the arena at the end of the tick, or null when none is. */
   replenishment: Replenishment | null;
+  /** Whether the drain is on at the end of the tick. */
+  draining: boolean;
   /** What happened during the tick, in the order it happened. */
   happened: Happening[];
 }
@@ -290,6 +293,8 @@ export interface RobotStatistics {
   /** Its charges, and the ramming they did. */
   charge: WeaponStatistics;
   shield: ShieldStatistics;
+  /** Health it lost to the drain, which is damage dealt or taken by nobody. */
+  lostToDrain: number;
   /** The replenishments it took, of each kind. */
   replenishments: { repairs: number; ammunition: number };
   /** The tick it was destroyed in, or the length of the battle. */
@@ -297,8 +302,11 @@ export interface RobotStatistics {
 }
 
 export interface BattleResult {
-  /** How the battle ended: a destruction left at most one robot standing, or time ran out. */
-  ended: "last-robot-standing" | "time-limit";
+  /**
+   * How the battle ended: a destruction left at most one robot standing, the drain brought every robot
+   * still standing down to its last point of health, or time ran out.
+   */
+  ended: "last-robot-standing" | "drain" | "time-limit";
   /** The battle's length in ticks. */
   ticks: number;
   /** Every robot with its place, best first. Robots that could not be separated share a place. */
@@ -448,6 +456,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
+        lostToDrain: 0,
         replenishments: { repairs: 0, ammunition: 0 },
         ticksSurvived: 0,
       },
@@ -472,9 +481,13 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   let replenishment: Replenishment | null = null;
   /** The tick at whose end the next replenishment appears, once none is lying out. */
   let nextReplenishmentAt = rules.replenishmentDelay;
+  const followDrain = startDrain(rules);
+  let draining = false;
+  /** The damage robots have done to each other so far in the tick being computed. */
+  let dealt = 0;
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
-  const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings });
+  const readingsOf = (robot: Robot, tick: number) => ({ tick, draining, ...robot.readings });
   /** Asks for a robot's weapon to be fired, or a mine laid, later in the tick. */
   const askFor = (robot: Robot, name: (typeof ARMS)[number]): Reply => {
     // A shield raised earlier in this same tick counts, and one lowered in it does not.
@@ -511,6 +524,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       return;
     }
     owner.statistics.damageDealt += damage;
+    dealt += damage;
     if (target.state.health === 0) owner.statistics.kills++;
     if (hit.weapon === "ramming") {
       owner.statistics.charge.damage += damage;
@@ -619,6 +633,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       projectiles: projectiles.map((p) => ({ ...p })),
       mines: mines.map((mine) => ({ ...mine })),
       replenishment: replenishment && { ...replenishment },
+      draining,
       happened,
     });
 
@@ -628,6 +643,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     for (let tick = 1; tick <= setup.timeLimit; tick++) {
       happened = [];
       landed = new Set();
+      dealt = 0;
       // 1. Every program runs against the same snapshot: the state at the end of the previous tick.
       for (const robot of robots) {
         robot.readings = { ...robot.state };
@@ -820,8 +836,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         happened.push({ type: "destroyed", robot: i, by: owner, weapon });
       }
 
-      // 9. A replenishment is taken by a robot still standing. The next one appears once its time has come, at the end of
-      // the tick, so that each lies out for a tick at least, for all to see, before it can be taken.
+      // 9. A replenishment is taken by a robot still standing.
       const takers = replenishment ? takersOf(replenishment, states, rules) : [];
       for (const { robot: i, gained } of takers) {
         const { kind } = replenishment!;
@@ -838,9 +853,25 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       if (takers.length > 0) {
         replenishment = null;
         nextReplenishmentAt = tick + rules.replenishmentDelay;
-      } else if (!replenishment && tick >= nextReplenishmentAt) {
-        replenishment = nextReplenishment(arena.replenishmentSpots, replenishmentRandom);
       }
+
+      // 10. The drain takes its health, if it is on, but never the last point.
+      const drain = followDrain(dealt);
+      if (draining && !drain.on) nextReplenishmentAt = tick + rules.replenishmentDelay;
+      draining = drain.on;
+      if (drain.takes) {
+        for (const { state, statistics } of standing()) {
+          const lost = Math.min(rules.drainHealth, state.health - 1);
+          state.health -= lost;
+          statistics.lostToDrain += lost;
+        }
+      }
+      // A replenishment lying out vanishes when the drain starts, and none comes while it is on. Otherwise the next
+      // appears once its time has come, at the end of the tick, so that each lies out for a tick at least, for all to
+      // see, before it can be taken.
+      if (draining) replenishment = null;
+      else if (!replenishment && tick >= nextReplenishmentAt)
+        replenishment = nextReplenishment(arena.replenishmentSpots, replenishmentRandom);
 
       // The robots still standing are told next tick what happened to them and because of them, in order.
       const tell = (robot: number, event: ProgramEvent) => {
@@ -876,9 +907,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       frames.push(snapshot(tick));
       options.onProgress?.(tick);
 
-      // 10. The battle ends when a destruction leaves no more than one robot standing.
+      // 11. The battle ends when a destruction leaves no more than one robot standing, or when the drain has nothing
+      // left to take.
       if (fallen.length > 0 && standing().length <= 1) {
         ended = "last-robot-standing";
+        break;
+      }
+      if (draining && standing().every(({ state }) => state.health <= 1)) {
+        ended = "drain";
         break;
       }
     }

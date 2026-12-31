@@ -101,6 +101,8 @@ export interface Readings {
   shieldWait: number;
   /** Ticks left of the charge under way; 0 when there is none. */
   chargeTicks: number;
+  /** Whether the drain is on. This is the battle's, not the robot's. */
+  draining: boolean;
 }
 
 /** Something that happened to or because of a robot in the previous tick, as its program is told of it. */
@@ -375,7 +377,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, mineAmmo, mineReload, energy, shieldHeading, waitTicks, chargeTicks) {
+    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, mineAmmo, mineReload, energy, shieldHeading, waitTicks, chargeTicks, draining) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
         name, x, y, heading, speed, turretHeading, health,
@@ -388,7 +390,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
         chargeTicks,
       });
       define("robot", self);
-      define("battle", freeze({ tick, arenaWidth, arenaHeight }));
+      define("battle", freeze({ tick, arenaWidth, arenaHeight, draining: draining === 1 }));
     },
     // The previous tick's events arrive as text, in the order they happened; then the tick handler runs.
     tick(events) {
@@ -447,6 +449,7 @@ export function startProgram(
       r.shieldHeading ?? -1,
       r.shieldWait,
       r.chargeTicks,
+      r.draining ? 1 : 0,
     ].map((n) => ctx.newNumber(n));
     try {
       ctx.unwrapResult(ctx.callFunction(read!, ctx.undefined, ...args)).dispose();

@@ -140,6 +140,7 @@ const fight = (): Recording => ({
           : [],
       mines: tick >= 5 && tick < 50 ? [{ id: 1, owner: 0, x: 700, y: 700, liveAt: 29 }] : [],
       replenishment: tick >= 15 && tick < 45 ? { kind: "repair" as const, x: 750, y: 250 } : null,
+      draining: false,
       happened:
         tick === 40
           ? [

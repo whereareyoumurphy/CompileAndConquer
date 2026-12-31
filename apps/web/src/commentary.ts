@@ -1,5 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
-import { wonOn } from "./battleResult.ts";
+import { survivorsOutcome } from "./battleResult.ts";
 import { wearOf, WEARS, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
@@ -13,15 +13,11 @@ export interface Comment {
 /** An amount of health or damage as it is shown: to one decimal place at most. */
 const points = (damage: number) => String(Math.round(damage * 10) / 10);
 
-/** A list of names as it is said: "A", "A and B", "A, B and C". */
-const listed = (names: string[]) =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
  * recording. It tells only the turning points: missiles that did damage or were stopped by a
  * shield, mines and ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots
- * destroyed, replenishments taken, and how it ended.
+ * destroyed, replenishments taken, the drain starting and stopping, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
@@ -30,8 +26,9 @@ export function commentary(recording: Recording): Comment[] {
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
   // Within a tick: what ramming, missiles and mines did and the shields that ran out, then who that left damaged, then who was
-  // destroyed and who took a replenishment.
-  for (const { tick, robots, happened } of recording.frames) {
+  // destroyed and who took a replenishment, then the drain.
+  let drained = false;
+  for (const { tick, robots, happened, draining } of recording.frames) {
     for (const happening of happened) {
       if (happening.type === "shieldOut") {
         const { robot } = happening;
@@ -81,6 +78,11 @@ export function commentary(recording: Recording): Comment[] {
       const how = weapon === "ramming" ? "by ramming" : `with its ${by === robot ? "own " : ""}${weapon}`;
       comments.push({ tick, robot: by, text: `${name(by)} destroys ${whom} ${how}` });
     }
+    if (draining !== drained) {
+      const text = draining ? "The drain starts: every robot loses health until they fight" : "The drain stops";
+      comments.push({ tick, robot: null, text });
+      drained = draining;
+    }
   }
 
   const { ended, ticks, ranking } = recording.result;
@@ -96,7 +98,7 @@ export function commentary(recording: Recording): Comment[] {
     comments.push({
       tick: ticks,
       robot: sole,
-      text: `Time is up: ${sole === null ? `${listed(first.map(name))} share first place` : `${name(sole)} wins on ${wonOn(recording.result)}`}`,
+      text: `${ended === "drain" ? "The drain ends the battle" : "Time is up"}: ${survivorsOutcome(recording)}`,
     });
   }
   return comments;

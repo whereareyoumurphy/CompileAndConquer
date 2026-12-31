@@ -13,6 +13,7 @@ const statistics = (ticksSurvived: number, rest: Partial<RobotStatistics> = {}):
   mine: { fired: 0, hit: 0, damage: 0 },
   charge: { fired: 0, hit: 0, damage: 0 },
   shield: { hits: 0, damage: 0 },
+  lostToDrain: 0,
   replenishments: { repairs: 0, ammunition: 0 },
   ticksSurvived,
   ...rest,
@@ -51,6 +52,7 @@ describe("the result of a battle", () => {
         damageDealt: 145.25,
         damageTaken: 100,
         damageToSelf: 12.25,
+        lostToDrain: 14,
         kills: 1,
         gun: { fired: 60, hit: 21, damage: 105 },
         missile: { fired: 4, hit: 2, damage: 40.25 },
@@ -90,6 +92,7 @@ describe("the result of a battle", () => {
         shield: { hits: 7, damage: "52.8" },
         replenishments: { repairs: 2, ammunition: 1 },
         damageToSelf: "0",
+        lostToDrain: "0",
         survived: "2:41",
       },
       {
@@ -109,6 +112,7 @@ describe("the result of a battle", () => {
         shield: { hits: 0, damage: "0" },
         replenishments: { repairs: 0, ammunition: 0 },
         damageToSelf: "12.3",
+        lostToDrain: "14",
         survived: "2:41",
       },
       {
@@ -128,6 +132,7 @@ describe("the result of a battle", () => {
         shield: { hits: 0, damage: "0" },
         replenishments: { repairs: 0, ammunition: 0 },
         damageToSelf: "0",
+        lostToDrain: "0",
         survived: "0:39",
       },
     ]);
@@ -183,6 +188,23 @@ describe("the result of a battle", () => {
       ["Stalker", "Dodger"],
     );
     expect(resultHeadline(none)).toBe("No robot was left standing after 0:20");
+  });
+
+  it("says when it was the drain that ended the battle, and who won on damage dealt or shared it", () => {
+    const drained = (damageDealt: number[], places: number[]) =>
+      resultHeadline(
+        recordingOf(
+          {
+            ended: "drain",
+            ticks: 1548,
+            ranking: places.map((place, robot) => ({ robot, place })),
+            statistics: damageDealt.map((dealt) => statistics(1548, { health: 1, damageDealt: dealt })),
+          },
+          ["Stalker", "Dodger"],
+        ),
+      );
+    expect(drained([5, 0], [1, 2])).toBe("The drain ends the battle after 1:04: Stalker wins on damage dealt");
+    expect(drained([0, 0], [1, 1])).toBe("The drain ends the battle after 1:04: Stalker and Dodger share first place");
   });
 
   it("says a win was on health when the runner-up had dealt as much damage", () => {

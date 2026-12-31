@@ -128,6 +128,7 @@ export function ReferencePanel() {
                 "Mines",
                 "Replenishments",
                 "Energy, shield and charge",
+                "How a battle ends",
                 "Events",
                 "Replies and refusals",
                 "The budget, errors and the log",
@@ -176,9 +177,9 @@ export function ReferencePanel() {
               the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
               move, slide round each other and ram, new mines are laid and shots fired leave their turrets, shots in
               flight move, shots and missile blasts do their damage unless a shield stops them, mines do theirs, energy
-              refills or pays for a raised shield, robots with no health left are destroyed, and a robot still standing
-              takes a replenishment it touches. No robot gains from its program running first. Played back at normal
-              speed, a battle shows {TICKS_PER_SECOND} ticks a second.
+              refills or pays for a raised shield, robots with no health left are destroyed, a robot still standing
+              takes a replenishment it touches, and the drain takes its health if it is on. No robot gains from its
+              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -304,10 +305,6 @@ export function ReferencePanel() {
               missile explodes on whatever it hits, and its blast reaches through walls and can catch several robots,
               the one that fired it included. Only a replenishment brings ammo back.
             </p>
-            <p>
-              The last robot standing wins. If time runs out, the robots left are ranked by the damage they did to
-              others, then by health. Robots level on both share a place.
-            </p>
 
             <h2 id="reference-Mines">Mines</h2>
             <p>
@@ -387,7 +384,7 @@ export function ReferencePanel() {
                 </tr>
                 <tr>
                   <th>The next appears</th>
-                  <td>{rules.replenishmentDelay} ticks after one is taken</td>
+                  <td>{rules.replenishmentDelay} ticks after one is taken, or after the drain stops</td>
                 </tr>
               </tbody>
             </table>
@@ -486,6 +483,44 @@ export function ReferencePanel() {
             <p>
               A wall or the boundary ends a charge as well, and the energy is lost. A charging robot that another runs
               into, without running into it itself, carries on. It is harmed only if the other was charging too.
+            </p>
+
+            <h2 id="reference-How a battle ends">How a battle ends</h2>
+            <p>
+              The last robot standing wins. If time runs out, or the drain ends the battle, the robots left are ranked
+              by the damage they did to others, then by health. Robots level on both share a place.
+            </p>
+            <p>
+              The <strong>drain</strong> stops a battle nobody is fighting from dragging on. While it is on, every robot
+              steadily loses health, and <code>battle.draining</code> is true.
+            </p>
+            <table className={styles.numbers}>
+              <tbody>
+                <tr>
+                  <th>The drain is on when</th>
+                  <td>
+                    all robots together have done less than {rules.drainLeastDamage} damage to each other in the last{" "}
+                    {rules.drainWindow} ticks
+                  </td>
+                </tr>
+                <tr>
+                  <th>It takes</th>
+                  <td>
+                    {rules.drainHealth} health from every robot every {rules.drainInterval} ticks, but never the last
+                    point
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              The opening counts, so the drain can start {rules.drainWindow} ticks into a battle. Damage that a shield
+              stopped does not hold it off, and neither does damage a robot does to itself. It stops as soon as there
+              has been enough fighting again.
+            </p>
+            <p>
+              When the drain starts, a replenishment lying out vanishes, and no other comes until{" "}
+              {rules.replenishmentDelay} ticks after it stops. Health lost to it is damage dealt by nobody, and there is
+              no event for it. Once every robot left is down to its last point of health, the battle is over.
             </p>
 
             <h2 id="reference-Events">Events</h2>
