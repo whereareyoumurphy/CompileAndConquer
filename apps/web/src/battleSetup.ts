@@ -1,5 +1,6 @@
 import type { ConvertedProgram } from "@compile-and-conquer/engine";
 import type { Robot } from "./robotStorage.ts";
+import type { Refusals } from "./versionChecks.ts";
 
 /** One of the player's robots chosen for a battle, at one of its versions: null is its latest. */
 export interface OwnChoice {
@@ -55,6 +56,19 @@ export function withOwn(setup: Setup, choice: OwnChoice, edited: boolean): Setup
 /** The setup without one of the player's other robots, by its place among them. */
 export function withoutOwn(setup: Setup, index: number): Setup {
   return { ...setup, own: setup.own.filter((_, i) => i !== index) };
+}
+
+/**
+ * What adding a robot at the version asked for enters: null asks for its latest. In place of a
+ * version that cannot fight it is the latest, or the newest that can; null if none can.
+ */
+export function versionToAdd(robot: Robot, asked: string | null, refusals: Refusals): OwnChoice | null {
+  const sound = robot.versions.filter(({ id }) => !refusals.has(id));
+  const newest = sound[sound.length - 1];
+  if (!newest) return null;
+  const chosen = sound.find(({ id }) => id === asked) ?? newest;
+  const isLatest = chosen === robot.versions[robot.versions.length - 1];
+  return { robot: robot.id, version: isLatest ? null : chosen.id };
 }
 
 /** A setup collapsed to one line. */

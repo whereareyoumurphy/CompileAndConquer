@@ -6,6 +6,7 @@ import {
   MOST_ROBOTS,
   robotCount,
   TIME_LIMITS,
+  versionToAdd,
   withOwn,
   withoutOwn,
   withSampleCount,
@@ -13,6 +14,7 @@ import {
 } from "./battleSetup.ts";
 import type { Robot } from "./robotStorage.ts";
 import type { SampleRobot } from "./sampleRobots.ts";
+import { canFight, type Refusals } from "./versionChecks.ts";
 import styles from "./SetupPanel.module.css";
 
 interface Props {
@@ -22,6 +24,8 @@ interface Props {
   /** The sample robots, in ladder order. */
   samples: readonly SampleRobot[];
   robots: readonly Robot[];
+  /** Which versions of them cannot fight: those cannot be added. */
+  refusals: Refusals;
   /** The robot in the editor, which always enters, as it is named there; null if the player has none. */
   edited: string | null;
 }
@@ -46,21 +50,26 @@ function Thumbnail({ arena }: { arena: Arena }) {
  * The setup of a battle: the arena, how many of each sample robot, more of the
  * player's own robots at any version, and the time limit, with the running total of robots.
  */
-export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }: Props) {
+export function SetupPanel({ setup, onChange, arenas, samples, robots, refusals, edited }: Props) {
   const entered = edited !== null;
   const total = robotCount(setup, entered);
   const full = total >= MOST_ROBOTS;
-  // The robot and version to add next: the first robot at its latest version until others are picked.
+  // The robot and version to add next: the first robot that can fight, at its latest version, until others are picked.
   const [adding, setAdding] = useState<{ robot: string | null; version: string | null }>({
     robot: null,
     version: null,
   });
-  const toAdd = robots.find((robot) => robot.id === adding.robot) ?? robots[0] ?? null;
+  const able = robots.filter((robot) => canFight(robot, refusals));
+  const toAdd = able.find((robot) => robot.id === adding.robot) ?? able[0] ?? null;
+  const choice = toAdd && versionToAdd(toAdd, adding.version, refusals);
+  /** What is said after the name of a robot or version that cannot fight. */
+  const unable = (can: boolean) => (can ? "" : " (cannot fight)");
   const nameOf = ({ robot: id, version }: { robot: string; version: string | null }) => {
     const robot = robots.find((candidate) => candidate.id === id);
     if (!robot) return "A deleted robot";
     const at = robot.versions.find((candidate) => candidate.id === version);
-    return `${robot.name} ${at ? `v${at.number}` : `v${latestVersion(robot).number} (latest)`}`;
+    const { id: entering, number } = at ?? latestVersion(robot);
+    return `${robot.name} v${number}${at ? "" : " (latest)"}${unable(!refusals.has(entering))}`;
   };
 
   return (
@@ -150,7 +159,10 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
             </li>
           ))}
         </ul>
-        {toAdd && (
+        {robots.length > 0 && !toAdd && (
+          <p className={styles.muted}>None of your robots can fight: every version has an error.</p>
+        )}
+        {toAdd && choice && (
           <div className={styles.add}>
             <span>Add one of my robots</span>
             <select
@@ -160,21 +172,25 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
               onChange={(event) => setAdding({ robot: event.target.value, version: null })}
             >
               {robots.map((robot) => (
-                <option key={robot.id} value={robot.id}>
+                <option key={robot.id} value={robot.id} disabled={!canFight(robot, refusals)}>
                   {robot.name}
+                  {unable(canFight(robot, refusals))}
                 </option>
               ))}
             </select>
             <select
               className={styles.select}
               aria-label="Version to add"
-              value={toAdd.versions.find((version) => version.id === adding.version)?.id ?? ""}
+              value={choice.version ?? ""}
               onChange={(event) => setAdding({ robot: toAdd.id, version: event.target.value || null })}
             >
-              <option value="">latest (v{latestVersion(toAdd).number})</option>
+              <option value="" disabled={refusals.has(latestVersion(toAdd).id)}>
+                latest (v{latestVersion(toAdd).number}){unable(!refusals.has(latestVersion(toAdd).id))}
+              </option>
               {toAdd.versions.slice(0, -1).map((version) => (
-                <option key={version.id} value={version.id}>
+                <option key={version.id} value={version.id} disabled={refusals.has(version.id)}>
                   v{version.number}
+                  {unable(!refusals.has(version.id))}
                 </option>
               ))}
             </select>
@@ -182,18 +198,7 @@ export function SetupPanel({ setup, onChange, arenas, samples, robots, edited }:
               type="button"
               className={styles.select}
               disabled={full}
-              onClick={() =>
-                onChange(
-                  withOwn(
-                    setup,
-                    {
-                      robot: toAdd.id,
-                      version: toAdd.versions.find((version) => version.id === adding.version)?.id ?? null,
-                    },
-                    entered,
-                  ),
-                )
-              }
+              onClick={() => onChange(withOwn(setup, choice, entered))}
             >
               Add
             </button>

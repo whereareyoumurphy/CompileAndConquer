@@ -1,4 +1,4 @@
-import { readRobots, writeRobots, type RobotsRead } from "./robotFile.ts";
+import { readRobots, writeRobots } from "./robotFile.ts";
 import type { Robot, RobotStorage, RobotVersion } from "./robotStorage.ts";
 import { starterProgram } from "./starterProgram.ts";
 
@@ -29,6 +29,37 @@ export class ArmouryRefusal extends Error {
   override name = "ArmouryRefusal";
 }
 
+/** A robot in a file that is already here, and is not the same here as there. */
+export interface ImportMatch {
+  id: string;
+  /** What it is called and when it was last edited, here and in the file. */
+  here: Pick<Robot, "name" | "edited">;
+  file: Pick<Robot, "name" | "edited">;
+  /** Whether the file's was last edited before the one here. */
+  older: boolean;
+}
+
+/** What the player chose to do with the robots of a file that are already here, and which they were told of. */
+export interface ImportAnswer {
+  choice: "replace" | "keep both";
+  matches: readonly ImportMatch[];
+}
+
+/** What came of an import. Unless it is done, nothing was brought in or changed. */
+export type ImportOutcome =
+  | { is: "refused"; problem: string }
+  /** The player has to say what to do with these. */
+  | { is: "asking"; matches: ImportMatch[] }
+  | {
+      is: "done";
+      /** The robots brought in, as they now are here, in the file's order. */
+      robots: Robot[];
+      /** The robots here that the file has just the same. */
+      skipped: Robot[];
+      /** The robots given a number because their name is a sample robot's. */
+      renamed: { from: string; to: string; sample: string }[];
+    };
+
 /** Two names are the same robot's name if they differ only in capitals. */
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -43,15 +74,31 @@ function acceptedName(asked: string, robots: readonly Robot[], reserved: readonl
   return name;
 }
 
-/** The first of `Robot 1`, `Robot 2`… (or `Stalker`, `Stalker 2`… for a name asked for) that no robot has and that is not reserved. */
-function freeName(robots: readonly Robot[], reserved: readonly string[], wanted?: string): string {
+/**
+ * The first of `Robot 1`, `Robot 2`… (or `Stalker`, `Stalker 2`… for a name asked for) that no robot has and that
+ * is not reserved. With `numbered`, the name asked for always gets a number.
+ */
+function freeName(robots: readonly Robot[], reserved: readonly string[], wanted?: string, numbered = false): string {
   const free = (name: string) =>
     !robots.some((robot) => sameName(robot.name, name)) && !reserved.some((kept) => sameName(kept, name));
-  if (wanted !== undefined && free(wanted)) return wanted;
+  if (wanted !== undefined && !numbered && free(wanted)) return wanted;
   for (let n = wanted === undefined ? 1 : 2; ; n++) {
     const name = `${wanted ?? "Robot"} ${n}`;
     if (free(name)) return name;
   }
+}
+
+/**
+ * Whether a robot in a file is just as it is here: the same name and the same programs, in the
+ * same order. A name that only has the number importing had to give it counts as the same.
+ */
+function isSame(file: Robot, here: Robot, robots: readonly Robot[], reserved: readonly string[]): boolean {
+  if (file.versions.length !== here.versions.length) return false;
+  if (!file.versions.every(({ program }, i) => program === here.versions[i]!.program)) return false;
+  if (file.name === here.name) return true;
+  const others = robots.filter((robot) => robot !== here);
+  const isNumbered = here.name.startsWith(`${file.name} `) && /^\d+$/.test(here.name.slice(file.name.length + 1));
+  return isNumbered && freeName(others, reserved, file.name) !== file.name;
 }
 
 /** A robot's latest version: the only one that can be edited, and the one a new battle enters by default. */
@@ -202,23 +249,60 @@ export function createArmoury(
     exportAll: async (): Promise<string> => writeRobots(await robots(), now()),
 
     /**
-     * Takes in the robots of a file, all or none. Each arrives as a new robot beside those
-     * already here: with new ids, and with a number after its name if the name is taken.
+     * Takes in the robots of a file, all or none. A robot that is already here is known by its
+     * id: one that is the same is skipped, and if any differ the answer says so and nothing is
+     * done until the player has chosen. If what they were told of has changed by then, they are asked again.
      */
-    importRobots: async (text: string): Promise<RobotsRead> => {
+    importRobots: async (text: string, answer?: ImportAnswer): Promise<ImportOutcome> => {
       const read = readRobots(text);
-      if (!read.ok) return read;
-      return storage.update((existing) => {
-        const arrived: Robot[] = [];
-        for (const robot of read.robots) {
-          arrived.push({
-            ...robot,
-            id: newId(),
-            name: freeName([...existing, ...arrived], reserved, robot.name),
-            versions: robot.versions.map((version) => ({ ...version, id: newId() })),
+      if (!read.ok) return { is: "refused", problem: read.problem };
+      return storage.update<ImportOutcome>((existing) => {
+        // Each robot of the file, with the one here that has its id. Of two in the file with one id, only the first has it.
+        const ids = new Set([""]);
+        const arriving = read.robots.map((file) => {
+          const known = !ids.has(file.id);
+          ids.add(file.id);
+          return { file, known, here: known ? existing.find((robot) => robot.id === file.id) : undefined };
+        });
+        const skipped = new Set<Robot>();
+        const matches: ImportMatch[] = [];
+        for (const { file, here } of arriving) {
+          if (!here) continue;
+          if (isSame(file, here, existing, reserved)) {
+            skipped.add(here);
+            continue;
+          }
+          matches.push({
+            id: here.id,
+            here: { name: here.name, edited: here.edited },
+            file: { name: file.name, edited: file.edited },
+            older: Date.parse(file.edited) < Date.parse(here.edited),
           });
         }
-        return { put: arrived, result: { ok: true, robots: arrived } };
+        if (matches.length > 0 && JSON.stringify(matches) !== JSON.stringify(answer?.matches))
+          return { result: { is: "asking", matches } };
+
+        const replacing = answer?.choice === "replace";
+        const replaced = new Set(replacing ? matches.map(({ id }) => id) : []);
+        // The names and the ids of what is replaced are free for what replaces it.
+        const staying = existing.filter(({ id }) => !replaced.has(id));
+        const versionIds = new Set(["", ...staying.flatMap(({ versions }) => versions.map(({ id }) => id))]);
+        const robots: Robot[] = [];
+        const renamed: { from: string; to: string; sample: string }[] = [];
+        for (const { file, known, here } of arriving) {
+          if (here && skipped.has(here)) continue;
+          const copying = here !== undefined && !replacing;
+          const name = freeName([...staying, ...robots], reserved, file.name, copying);
+          const sample = reserved.find((kept) => sameName(kept, file.name));
+          if (sample !== undefined) renamed.push({ from: file.name, to: name, sample });
+          const versions = file.versions.map((version) => {
+            const id = copying || versionIds.has(version.id) ? newId() : version.id;
+            versionIds.add(id);
+            return { ...version, id };
+          });
+          robots.push({ ...file, id: known && !copying ? file.id : newId(), name, versions });
+        }
+        return { put: robots, result: { is: "done", robots, skipped: [...skipped], renamed } };
       });
     },
   };

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ArmouryRefusal, createArmoury } from "./armoury.ts";
+import { firstSetup, lineUp, tidySetup } from "./battleSetup.ts";
 import { createMemoryStorage } from "./robotStorage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
 import { starterProgram } from "./starterProgram.ts";
@@ -212,8 +213,8 @@ describe("exporting and importing robots", () => {
 
     const elsewhere = armoury();
     const read = await elsewhere.importRobots(file);
-    expect(read).toEqual({ ok: true, robots: [expect.objectContaining({ name: "Hunter" })] });
     const [arrived] = await elsewhere.robots();
+    expect(read).toEqual({ is: "done", robots: [arrived], skipped: [], renamed: [] });
     expect(arrived!.versions.map((v) => [v.number, v.program])).toEqual([
       [1, "// hunter one"],
       [2, "// hunter one"],
@@ -231,27 +232,14 @@ describe("exporting and importing robots", () => {
     ]);
   });
 
-  it("brings an imported robot in as a new robot beside any it already has: new ids, and a name of its own", async () => {
-    const { exportRobot, importRobots, robots, hunter } = await stocked();
-    const file = await exportRobot(hunter.id);
-    await importRobots(file);
-    await importRobots(file);
-
-    const all = await robots();
-    expect(all.map((robot) => robot.name)).toEqual(["Dodger", "Hunter", "Hunter 2", "Hunter 3"]);
-    const ids = all.flatMap((robot) => [robot.id, ...robot.versions.map((version) => version.id)]);
-    expect(new Set(ids).size).toBe(ids.length);
-    // The robot it came from is untouched.
-    expect(all[1]).toEqual(hunter);
-  });
-
   it.each([
     ["not JSON", "{ robots: ", "This file is not a robot file: it is not JSON."],
     [
-      "something else, such as a recording",
+      "a recording",
       `{"header":{"formatVersion":2},"frames":[]}`,
-      "This file is not a robot file.",
+      "This is a recording, not a robot file. Open it with Load recording.",
     ],
+    ["something else", `{"name":"Hunter"}`, "This file is not a robot file."],
     [
       "from version one",
       `{"robotsFormatVersion":1,"robots":[{"name":"Hunter","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z","versions":[{"number":1,"program":"","created":"2026-12-23T10:00:00.000Z","edited":"2026-12-23T10:00:00.000Z"}]}]}`,
@@ -275,7 +263,7 @@ describe("exporting and importing robots", () => {
     ],
   ])("refuses a file that is %s, and takes nothing in", async (_, text, problem) => {
     const { importRobots, robots } = armoury();
-    expect(await importRobots(text)).toEqual({ ok: false, problem });
+    expect(await importRobots(text)).toEqual({ is: "refused", problem });
     expect(await robots()).toEqual([]);
   });
 
@@ -285,7 +273,7 @@ describe("exporting and importing robots", () => {
     file.robots[1]!.versions = [];
     expect(file.robots).toHaveLength(2);
     const elsewhere = armoury();
-    expect(await elsewhere.importRobots(JSON.stringify(file))).toMatchObject({ ok: false });
+    expect(await elsewhere.importRobots(JSON.stringify(file))).toMatchObject({ is: "refused" });
     expect(await elsewhere.robots()).toEqual([]);
   });
 
@@ -311,6 +299,201 @@ describe("exporting and importing robots", () => {
     expect((await robots())[0]!.versions.map((v) => [v.number, v.program])).toEqual([
       [1, "// 3"],
       [2, "// 7"],
+    ]);
+  });
+});
+
+describe("importing a robot that is already there", () => {
+  /** Two armouries, as on two computers: Hunter was made here and brought there, and has been changed there since. */
+  async function apart() {
+    const here = armoury();
+    const hunter = await here.create("Hunter");
+    // Ids are never repeated, wherever they are given out.
+    let ids = 0;
+    const clock = { time: Date.parse("2026-12-24T10:00:00.000Z") };
+    const there = createArmoury(createMemoryStorage(), {
+      now: () => new Date(clock.time),
+      newId: () => `there-${++ids}`,
+    });
+    await there.importRobots(await here.exportRobot(hunter.id));
+    await there.edit(hunter.id, hunter.versions[0]!.id, "// better");
+    const better = await there.evolve(hunter.id);
+    return { here, there, hunter, better, file: await there.exportRobot(hunter.id) };
+  }
+
+  const asked = async (importing: ReturnType<ReturnType<typeof armoury>["importRobots"]>) => {
+    const outcome = await importing;
+    if (outcome.is !== "asking") throw new Error(`Nothing was asked: the import was ${outcome.is}.`);
+    return outcome.matches;
+  };
+
+  it("keeps its permanent id, and those of its versions, wherever it goes", async () => {
+    const { there, hunter } = await apart();
+    const [arrived] = await there.robots();
+    expect(arrived!.id).toBe(hunter.id);
+    expect(arrived!.versions[0]!.id).toBe(hunter.versions[0]!.id);
+  });
+
+  it("skips one that is the same", async () => {
+    const { here, hunter } = await apart();
+    const outcome = await here.importRobots(await here.exportRobot(hunter.id));
+    expect(outcome).toEqual({ is: "done", robots: [], skipped: [hunter], renamed: [] });
+    expect(await here.robots()).toEqual([hunter]);
+  });
+
+  it("asks what to do with one that differs, and changes nothing until it is told", async () => {
+    const { here, hunter, better, file } = await apart();
+    expect(await asked(here.importRobots(file))).toEqual([
+      {
+        id: hunter.id,
+        here: { name: "Hunter", edited: "2026-12-23T10:00:00.000Z" },
+        file: { name: "Hunter", edited: better.edited },
+        older: false,
+      },
+    ]);
+    expect(await here.robots()).toEqual([hunter]);
+  });
+
+  it("recognises one that has been renamed", async () => {
+    const { here, hunter, file } = await apart();
+    await here.rename(hunter.id, "Stalker");
+    expect(await asked(here.importRobots(file))).toMatchObject([
+      { id: hunter.id, here: { name: "Stalker" }, file: { name: "Hunter" } },
+    ]);
+  });
+
+  it("says when the file's is the older", async () => {
+    const { here, there, hunter } = await apart();
+    const old = await here.exportRobot(hunter.id);
+    expect(await asked(there.importRobots(old))).toMatchObject([{ older: true }]);
+  });
+
+  it("asks once for a whole file, about only those that differ", async () => {
+    const { here, there, hunter } = await apart();
+    const dodger = await here.create("Dodger");
+    await there.importRobots(await here.exportRobot(dodger.id));
+    await there.create("Newcomer");
+    const file = await there.exportAll();
+    const matches = await asked(here.importRobots(file));
+    expect(matches.map(({ id }) => id)).toEqual([hunter.id]);
+    expect(await here.importRobots(file, { choice: "replace", matches })).toMatchObject({
+      is: "done",
+      robots: [{ name: "Hunter" }, { name: "Newcomer" }],
+      skipped: [{ name: "Dodger" }],
+    });
+  });
+
+  it("replaces all its versions and its name, when told to", async () => {
+    const { here, there, hunter } = await apart();
+    const theirs = await there.rename(hunter.id, "Stalker");
+    const file = await there.exportRobot(hunter.id);
+    const matches = await asked(here.importRobots(file));
+    const outcome = await here.importRobots(file, { choice: "replace", matches });
+    expect(outcome).toEqual({ is: "done", robots: [theirs], skipped: [], renamed: [] });
+    expect(await here.robots()).toEqual([theirs]);
+  });
+
+  it("gives a replaced robot a number when another robot has its new name", async () => {
+    const { here, there, hunter } = await apart();
+    await here.create("Stalker");
+    await there.rename(hunter.id, "Stalker");
+    const file = await there.exportRobot(hunter.id);
+    const matches = await asked(here.importRobots(file));
+    await here.importRobots(file, { choice: "replace", matches });
+    expect((await here.robots()).map(({ id, name }) => [id === hunter.id, name])).toEqual([
+      [false, "Stalker"],
+      [true, "Stalker 2"],
+    ]);
+    // It now is as the file has it, but for the number.
+    expect(await here.importRobots(file)).toMatchObject({ is: "done", skipped: [{ name: "Stalker 2" }] });
+  });
+
+  it("lets two robots that swapped names swap them here too", async () => {
+    const { here, there, hunter } = await apart();
+    const dodger = await here.create("Dodger");
+    await there.importRobots(await here.exportRobot(dodger.id));
+    await there.rename(hunter.id, "Passing");
+    await there.rename(dodger.id, "Hunter");
+    await there.rename(hunter.id, "Dodger");
+    const file = await there.exportAll();
+    const matches = await asked(here.importRobots(file));
+    await here.importRobots(file, { choice: "replace", matches });
+    expect((await here.robots()).map(({ id, name }) => [id, name])).toEqual([
+      [hunter.id, "Dodger"],
+      [dodger.id, "Hunter"],
+    ]);
+  });
+
+  it("adds a copy with ids of its own and a number, when told to keep both, and goes on matching the original", async () => {
+    const { here, hunter, better, file } = await apart();
+    const matches = await asked(here.importRobots(file));
+    await here.importRobots(file, { choice: "keep both", matches });
+    const [original, copy] = await here.robots();
+    expect(original).toEqual(hunter);
+    expect(copy!.name).toBe("Hunter 2");
+    expect(copy!.versions.map(({ program }) => program)).toEqual(better.versions.map(({ program }) => program));
+    const before = new Set([...hunter.versions, ...better.versions].map(({ id }) => id));
+    expect(copy!.id).not.toBe(hunter.id);
+    expect(copy!.versions.filter(({ id }) => before.has(id))).toEqual([]);
+
+    expect(await asked(here.importRobots(file))).toMatchObject([{ id: hunter.id }]);
+  });
+
+  it("numbers a copy even when the original has been given another name", async () => {
+    const { here, hunter, file } = await apart();
+    await here.rename(hunter.id, "Stalker");
+    const matches = await asked(here.importRobots(file));
+    await here.importRobots(file, { choice: "keep both", matches });
+    expect((await here.robots()).map(({ name }) => name)).toEqual(["Hunter 2", "Stalker"]);
+  });
+
+  it("asks again if the robot changed while the player was deciding, so that nothing they were not told of is lost", async () => {
+    const { here, hunter, file } = await apart();
+    const matches = await asked(here.importRobots(file));
+    here.later(5);
+    const edited = await here.edit(hunter.id, hunter.versions[0]!.id, "// from another tab");
+    expect(await asked(here.importRobots(file, { choice: "replace", matches }))).toMatchObject([
+      { here: { edited: edited.edited } },
+    ]);
+    expect(await here.robots()).toEqual([edited]);
+  });
+
+  it("gives ids to what comes without any, or with one that is already used", async () => {
+    const { here, hunter } = await apart();
+    const file = JSON.parse(await here.exportRobot(hunter.id)) as { robots: Record<string, unknown>[] };
+    const [robot] = file.robots;
+    const versions = [...(robot!.versions as object[]), ...(robot!.versions as object[])];
+    file.robots = [
+      { ...robot, id: "other", name: "Thief", versions },
+      { ...robot, id: "other", name: "Twin" },
+      { ...robot, id: undefined, name: "Stray" },
+    ];
+    await here.importRobots(JSON.stringify(file));
+    const all = await here.robots();
+    expect(all.map(({ name }) => name)).toEqual(["Hunter", "Stray", "Thief", "Twin"]);
+    const ids = all.flatMap((each) => [each.id, ...each.versions.map(({ id }) => id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).not.toContain("");
+    expect(all[0]).toEqual(hunter);
+  });
+
+  it("keeps a replaced robot's place in the battle setup", async () => {
+    const { here, hunter, better, file } = await apart();
+    const setup = {
+      ...firstSetup,
+      own: [
+        { robot: hunter.id, version: null },
+        { robot: hunter.id, version: hunter.versions[0]!.id },
+      ],
+    };
+    const matches = await asked(here.importRobots(file));
+    await here.importRobots(file, { choice: "replace", matches });
+    const now = await here.robots();
+    const known = { arenas: [setup.arena], samples: [], robots: now, edited: false };
+    expect(tidySetup(setup, known).own).toEqual(setup.own);
+    expect(lineUp({ ...setup, samples: {} }, null, now, []).map(({ source }) => source!.version)).toEqual([
+      better.versions[1]!.id,
+      better.versions[0]!.id,
     ]);
   });
 });
@@ -388,15 +571,20 @@ describe("the sample robots' names", () => {
     expect((await robots())[0]!.name).toBe("Stalker");
   });
 
-  it("are passed over when a robot is imported: one that has a sample's name arrives under another", async () => {
+  it("are passed over when a robot is imported: one that has a sample's name arrives under another, and the player is told", async () => {
     const elsewhere = armoury();
-    const theirs = await elsewhere.create("hunter");
-    const file = await elsewhere.exportRobot(theirs.id);
+    const file = await elsewhere.exportRobot((await elsewhere.create("Bull")).id);
     const { importRobots, robots } = armoury(samples);
-    const read = await importRobots(file);
-    expect(read.ok && read.robots.map((robot) => robot.name)).toEqual(["hunter 2"]);
-    await importRobots(file);
-    expect((await robots()).map((robot) => robot.name)).toEqual(["hunter 2", "hunter 3"]);
+    const outcome = await importRobots(file);
+    expect(outcome).toMatchObject({ is: "done", renamed: [{ from: "Bull", to: "Bull 2", sample: "Bull" }] });
+    expect((await robots()).map((robot) => robot.name)).toEqual(["Bull 2"]);
+    // The number is the game's doing, so the robot is still the one in the file.
+    expect(await importRobots(file)).toMatchObject({
+      is: "done",
+      robots: [],
+      skipped: [{ name: "Bull 2" }],
+      renamed: [],
+    });
   });
 });
 

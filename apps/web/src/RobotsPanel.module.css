@@ -125,6 +125,11 @@
   font-size: 12px;
 }
 
+.unable {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .nameInput {
   composes: field from "./look/shapes.module.css";
   flex: 1;

@@ -35,6 +35,7 @@ import { RobotsPanel, shown, type Selection } from "./RobotsPanel.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
 import { SetupPanel } from "./SetupPanel.tsx";
+import { createVersionChecks, type Refusals } from "./versionChecks.ts";
 import { Tabs } from "./Tabs.tsx";
 import { ViewBar, type ViewChoices } from "./ViewBar.tsx";
 
@@ -63,6 +64,15 @@ const known = (robots: readonly Robot[], edited: boolean): Known => ({
   edited,
 });
 
+/** Checks which versions of the player's robots can fight. It needs no editor, so it does not fetch one. */
+const checkVersions = createVersionChecks(async () => {
+  const [{ checkProgram }, sandbox] = await Promise.all([import("./programCheck.ts"), theSandbox()]);
+  return (program) => checkProgram(sandbox, program).refusal;
+});
+
+/** How long after the robots last changed they are checked, in milliseconds: every keystroke in the editor changes one. */
+const CHECK_DELAY = 250;
+
 /** A seed no battle has had: starting positions are new every battle unless the same start is asked for. */
 const newSeed = () => Math.floor(Math.random() * 0x1_0000_0000);
 
@@ -76,6 +86,8 @@ export function Playground({ armoury, remembered }: Props) {
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<Setup | null>(null);
   const [robots, setRobots] = useState<Robot[]>([]);
+  /** Which versions of the robots cannot fight, as last checked. */
+  const [refusals, setRefusals] = useState<Refusals>(new Map());
   const [selection, setSelection] = useState<Selection>({ robot: null, version: null });
   const [screen, setScreen] = useState<"code" | "battle">("code");
   /** What is open under the setup. The reference folds the setup away, to make room for reading. */
@@ -136,6 +148,21 @@ export function Playground({ armoury, remembered }: Props) {
       computation.current?.cancel();
     };
   }, [armoury, remembered]);
+
+  useEffect(() => {
+    let current = true;
+    const waiting = setTimeout(() => {
+      // If they cannot be checked now, Run says what is wrong.
+      void checkVersions(robots).then(
+        (found) => current && setRefusals(found),
+        () => {},
+      );
+    }, CHECK_DELAY);
+    return () => {
+      current = false;
+      clearTimeout(waiting);
+    };
+  }, [robots]);
 
   // What was chosen is kept as chosen; what is shown and run leaves out robots deleted since.
   // With a sample robot's program on show there is no robot in the editor: none of the player's enters unasked.
@@ -384,6 +411,8 @@ export function Playground({ armoury, remembered }: Props) {
           <RobotsPanel
             armoury={armoury}
             samples={sampleRobots}
+            checkVersions={checkVersions}
+            refusals={refusals}
             selection={selection}
             onSelect={(next) => {
               setSelection(next);
@@ -435,6 +464,7 @@ export function Playground({ armoury, remembered }: Props) {
                 arenas={systemArenas}
                 samples={sampleRobots}
                 robots={robots}
+                refusals={refusals}
                 edited={editedName}
               />
             )}

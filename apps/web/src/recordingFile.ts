@@ -5,6 +5,7 @@ import {
   type Recording,
   type RecordingRead,
 } from "@compile-and-conquer/engine";
+import { isGzip, kindOfText, WRONG_BUTTON } from "./fileKind.ts";
 import { entryText } from "./logView.ts";
 
 /** The most a recording may unpack to, in bytes: 200 MB. A small file can unpack to more than a browser can hold. */
@@ -37,6 +38,9 @@ async function unpack(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
   }
 }
 
+const read = (text: string): RecordingRead =>
+  kindOfText(text) === "robots" ? { ok: false, problem: WRONG_BUTTON.loadRecording } : readRecording(text);
+
 /**
  * Opens a recording file, gzipped or not: what it holds decides, never its name. Throws only
  * if the file itself cannot be read.
@@ -45,16 +49,14 @@ export async function openRecording(file: Blob): Promise<RecordingRead> {
   // A file over the limit as it stands is refused before any of it is read.
   if (file.size > UNPACKED_LIMIT) return { ok: false, problem: TOO_LARGE };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  // The two bytes every gzip file starts with, and no JSON does.
-  const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
-  if (!gzipped) return readRecording(new TextDecoder().decode(bytes));
+  if (!isGzip(bytes)) return read(new TextDecoder().decode(bytes));
   let text: string | null;
   try {
     text = await unpack(bytes);
   } catch {
     return { ok: false, problem: DAMAGED };
   }
-  return text === null ? { ok: false, problem: TOO_LARGE } : readRecording(text);
+  return text === null ? { ok: false, problem: TOO_LARGE } : read(text);
 }
 
 /**
