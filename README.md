@@ -67,6 +67,43 @@ kill $(lsof -ti tcp:5173)
 
 Stopping the server loses nothing: robots live in the browser, not in the server.
 
+## Play on a phone
+
+The phone has to be on the same Wi-Fi as the computer. From the repo root:
+
+```sh
+pnpm serve:phone
+```
+
+This builds the game, serves it over `https` on the home network, and prints the address to open on the phone, such as `https://192.168.1.20:4443/`. It works while the command is running and the computer is awake. It serves the game as it was when the command started: after changing the code, stop it and start it again.
+
+Anyone on the same Wi-Fi can open the game while it runs. They can reach the built game and nothing else on the computer.
+
+If the phone cannot open the address, the command may have picked the wrong one, for example a VPN's. Give it the computer's address on the Wi-Fi: `pnpm serve:phone 192.168.1.20`.
+
+**To stop it,** press `Ctrl+C` in its terminal. If the terminal is gone, stop whatever is listening on port 4443, as under [Stop the dev server](#stop-the-dev-server).
+
+### The certificate warning
+
+The phone's browser warns that the connection is not private. Browsers trust a certificate only if a known authority vouches for it, and this one was made by your own computer. Check that the address is the one the command printed, then go on: in Chrome, **Advanced**, then **Proceed**; in Safari, **Show Details**, then **visit this website**.
+
+The certificate and its key are made afresh at every start and are never written to a file, so expect the warning again after each start. If the game was open on the phone at the time, reload the page.
+
+The game needs `https`: browsers refuse parts of what it uses over plain `http` from another computer.
+
+### The firewall prompt
+
+The first time, Windows may ask whether to let Node.js through the firewall. Allow it on **private networks**. If the address does not open on the phone:
+
+- Check that Windows treats the Wi-Fi as a private network, in the Wi-Fi's properties in Settings.
+- If the prompt was once refused, open **Allow an app through Windows Firewall** and tick **Private** for Node.js JavaScript Runtime.
+
+On a Mac, allow incoming connections for `node` if it asks.
+
+### Robots saved on the phone
+
+The phone's browser keeps robots for the exact address, port included. They are apart from the ones on the computer, and stopping the command does not lose them. But if the router gives the computer another address, the game opens there as if for a new player. The robots are still kept under the old address, and come back when the computer has it again. To avoid this, reserve the computer's address in the router's settings.
+
 ## Other commands
 
 All from the repo root.
@@ -75,7 +112,7 @@ All from the repo root.
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, saving and opening recordings, the editor's language, determinism, and that the app mounts. |
-| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also that everything can be reached by keyboard and all text can be read. |
+| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also that a battle runs in the game as it is served to a phone, and that everything can be reached by keyboard and all text can be read. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
@@ -84,6 +121,7 @@ All from the repo root.
 | `pnpm check:speed` | Times how long a few battles take to compute, against a stored baseline. |
 | `pnpm report:size` | Builds the web app and reports its size. |
 | `pnpm report:coverage` | Runs the unit tests of the engine and the web app and reports how much of the code they cover. |
+| `pnpm serve:phone` | Builds the game and serves it to a phone: see [Play on a phone](#play-on-a-phone). |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
 `pnpm test` does not start the app, so it cannot tell if the app fails to load. `pnpm test:browser` can.
