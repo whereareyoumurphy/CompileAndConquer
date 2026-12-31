@@ -93,6 +93,7 @@ describe("a file that is not a recording this game can play", () => {
     ["a robot without health", (c: any) => delete c.frames[40].robots[2].health],
     ["a robot without energy", (c: any) => delete c.frames[40].robots[2].energy],
     ["a robot that does not say if its shield is up", (c: any) => delete c.frames[40].robots[2].shieldHeading],
+    ["a robot that does not say which way its radar points", (c: any) => delete c.frames[40].robots[2].radarHeading],
     ["a robot that does not say if it is charging", (c: any) => delete c.frames[40].robots[2].chargeTicks],
     ["a robot without a weapon's reload", (c: any) => delete c.frames[40].robots[2].gunReload],
     ["a robot that does not say how many mines it has", (c: any) => delete c.frames[40].robots[2].mineAmmo],

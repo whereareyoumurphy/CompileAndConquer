@@ -59,15 +59,19 @@ export interface Reply {
   clamped: boolean;
 }
 
-/** What a scan answers: a reply plus what it found. */
-export interface ScanResult extends Reply, Findings {}
+/** What a scan answers: a reply plus where it looked and what it found. */
+export interface ScanResult extends Reply, Findings {
+  /** The compass heading the radar turned to and looked along; for a scan that was refused, the one it was left pointing along. */
+  heading: number;
+}
 
-/** The answer to a scan that was not made: it found nothing. */
-export function refusedScan(reason: Reply["reason"]): ScanResult {
+/** The answer to a scan that was not made: it found nothing, and left the radar pointing along `heading`. */
+export function refusedScan(reason: Reply["reason"], heading: number): ScanResult {
   return {
     ok: false,
     reason,
     clamped: false,
+    heading,
     wallSeen: false,
     wallDistance: 0,
     robots: [],
@@ -84,6 +88,7 @@ export interface Readings {
   y: number;
   heading: number;
   turretHeading: number;
+  radarHeading: number;
   speed: number;
   health: number;
   gunAmmo: number;
@@ -318,7 +323,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   const define = (key, value) =>
     Object.defineProperty(globalThis, key, { value, writable: false, enumerable: true, configurable: true });
   const freeze = Object.freeze;
-  const { atan2, hypot, abs, PI } = Math;
+  const { atan2, sin, cos, hypot, abs, PI } = Math;
   const parse = JSON.parse;
   const stringify = JSON.stringify;
   const ProgramError = Error;
@@ -362,6 +367,10 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   define("angleBetween", (from, to) => angleBetween(from, to));
   define("headingTo", (x, y) => compass(atan2(x - self.x, y - self.y) * 180 / PI));
   define("distanceTo", (x, y) => hypot(x - self.x, y - self.y));
+  define("pointAt", (bearing, distance) => {
+    const radians = bearing * PI / 180;
+    return { x: self.x + sin(radians) * distance, y: self.y + cos(radians) * distance };
+  });
   define("aimedAt", (heading, tolerance) => abs(angleBetween(self.turretHeading, heading)) <= tolerance);
   handlerSetter("onTick", (handler) => { tickHandler = handler; });
   handlerSetter("onHit", (handler) => { eventHandlers.hit = handler; });
@@ -377,10 +386,10 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, mineAmmo, mineReload, energy, shieldHeading, waitTicks, chargeTicks, draining) {
+    read(tick, x, y, heading, speed, turretHeading, radarHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, mineAmmo, mineReload, energy, shieldHeading, waitTicks, chargeTicks, draining) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
-        name, x, y, heading, speed, turretHeading, health,
+        name, x, y, heading, speed, turretHeading, radarHeading, health,
         gun: weapon(gunAmmo, gunReload),
         missile: weapon(missileAmmo, missileReload),
         mine: weapon(mineAmmo, mineReload),
@@ -438,6 +447,7 @@ export function startProgram(
       r.heading,
       r.speed,
       r.turretHeading,
+      r.radarHeading,
       r.health,
       r.gunAmmo,
       r.gunReload,
@@ -537,7 +547,11 @@ export function startProgram(
     });
     const hostScan = ctx.newFunction("scan", (heading, width) =>
       ctx.newString(
-        JSON.stringify(phase === "setup" ? refusedScan("in-setup") : host.scan(numberIn(heading), numberIn(width))),
+        JSON.stringify(
+          phase === "setup"
+            ? refusedScan("in-setup", host.start.radarHeading)
+            : host.scan(numberIn(heading), numberIn(width)),
+        ),
       ),
     );
     const hostLog = ctx.newFunction("log", (line, values) => {

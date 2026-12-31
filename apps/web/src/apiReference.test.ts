@@ -148,13 +148,14 @@ describe("the reference read from the real declarations", () => {
       "angleBetween",
       "headingTo",
       "distanceTo",
+      "pointAt",
       "aimedAt",
       "budgetLeft",
     ]);
     for (const entry of functions) expect(entry.doc, entry.name).not.toBe("");
     expect(named("scan")).toMatchObject({
       signature: "scan(heading: number, width: number): ScanResult",
-      doc: "Looks along a compass heading with an arc `width` degrees wide. One scan a tick.",
+      doc: "Turns the radar towards a compass heading, the shortest way round and by no more than `rules.radarTurnRate` degrees, and looks from where it gets to with an arc `width` degrees wide. One scan a tick.",
     });
   });
 
@@ -171,6 +172,7 @@ describe("the reference read from the real declarations", () => {
       "heading",
       "speed",
       "turretHeading",
+      "radarHeading",
       "health",
       "gun",
       "missile",
@@ -188,6 +190,7 @@ describe("the reference read from the real declarations", () => {
     expect(named("ShieldReading").members.map((member) => member.name)).toEqual(["up", "heading", "waitTicks"]);
     expect(named("RobotContact").members.map((member) => member.name)).toEqual(["name", "shieldUp"]);
     expect(named("ScanResult").members.map((member) => member.name)).toEqual([
+      "heading",
       "wallSeen",
       "wallDistance",
       "robots",

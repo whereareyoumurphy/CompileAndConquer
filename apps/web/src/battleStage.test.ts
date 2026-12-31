@@ -80,14 +80,14 @@ function setOut(scene: Scene, grid = false) {
     height: (x: number, y: number) => Math.max(0, ...met(x, y, true).map((hit) => hit.point.y)),
     /** How many layers of paint are there. */
     paint: (x: number, y: number) => met(x, y, false).length,
-    /** The colour of the paint put down last there, over all the rest. */
+    /** The colour of the paint put down last there, over all the rest, and how strong it is. */
     topPaint: (x: number, y: number) => {
       const last = met(x, y, false)
         .filter(({ object }) => object.renderOrder > 0)
         .sort((a, b) => a.object.renderOrder - b.object.renderOrder || a.faceIndex! - b.faceIndex!)
         .at(-1)!;
       const colours = (last.object as Mesh).geometry.getAttribute("colour");
-      return [0, 1, 2].map((part) => colours.getComponent(last.face!.a, part));
+      return [0, 1, 2, 3].map((part) => colours.getComponent(last.face!.a, part));
     },
   };
 }
@@ -110,6 +110,7 @@ const fight = (): Recording => ({
     const state = {
       y: 300,
       turretHeading: 90,
+      radarHeading: 90,
       speed: 0,
       gunAmmo: 100,
       missileAmmo: 8,
@@ -221,11 +222,19 @@ describe("a battle set out to be drawn", () => {
       { x: 600, y: 600 },
       { x: 600, y: 400 },
     ];
-    const { paint } = setOut(sceneOf({ scans: [{ robot: 0, x: 500, y: 500, heading: 90, width: 90, outline }] }));
+    const { paint, topPaint } = setOut(
+      sceneOf({ scans: [{ robot: 0, x: 500, y: 500, heading: 90, width: 90, strength: 1, outline }] }),
+    );
     const bare = setOut(sceneOf());
     expect(paint(570, 510)).toBeGreaterThan(bare.paint(570, 510));
     expect(paint(620, 510)).toBe(bare.paint(620, 510));
     expect(paint(480, 510)).toBe(bare.paint(480, 510));
+    // One that is fading is still painted, and more faintly.
+    const fading = setOut(
+      sceneOf({ scans: [{ robot: 0, x: 500, y: 500, heading: 90, width: 90, strength: 0.4, outline }] }),
+    );
+    expect(fading.paint(570, 510)).toBe(paint(570, 510));
+    expect(fading.topPaint(570, 510)[3]! / topPaint(570, 510)[3]!).toBeCloseTo(0.4, 5);
   });
 
   it("flies a missile where it is, along its heading", () => {
@@ -367,7 +376,7 @@ describe("a battle set out to be drawn", () => {
       { x: 600, y: 600 },
       { x: 600, y: 400 },
     ];
-    const scans = [{ robot: 0, x: 480, y: 480, heading: 90, width: 90, outline }];
+    const scans = [{ robot: 0, x: 480, y: 480, heading: 90, width: 90, strength: 1, outline }];
     const clear = setOut(sceneOf({ scans }));
     const smoke = [
       { source: "burning" as const, x: 560, y: 500, age: 0 },

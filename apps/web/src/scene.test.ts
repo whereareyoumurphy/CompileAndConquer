@@ -42,8 +42,8 @@ const recording: Recording = {
       draining: false,
       happened: [],
       robots: [
-        { x: 100, y: 100, heading: 90, turretHeading: 90, speed: 0, ...FRESH },
-        { x: 500, y: 500, heading: 350, turretHeading: 350, speed: 0, ...FRESH },
+        { x: 100, y: 100, heading: 90, turretHeading: 90, radarHeading: 90, speed: 0, ...FRESH },
+        { x: 500, y: 500, heading: 350, turretHeading: 350, radarHeading: 90, speed: 0, ...FRESH },
       ],
     },
     {
@@ -54,8 +54,8 @@ const recording: Recording = {
       draining: false,
       happened: [],
       robots: [
-        { x: 104, y: 100, heading: 90, turretHeading: 102, speed: 4, ...FRESH },
-        { x: 500, y: 500, heading: 356, turretHeading: 350, speed: 0, ...FRESH },
+        { x: 104, y: 100, heading: 90, turretHeading: 102, radarHeading: 90, speed: 4, ...FRESH },
+        { x: 500, y: 500, heading: 356, turretHeading: 350, radarHeading: 90, speed: 0, ...FRESH },
       ],
     },
     {
@@ -67,8 +67,8 @@ const recording: Recording = {
       // Alpha looked east from where it stood at the end of tick 1.
       happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
       robots: [
-        { x: 110, y: 102, heading: 96, turretHeading: 114, speed: 6, ...FRESH },
-        { x: 500, y: 500, heading: 2, turretHeading: 350, speed: 0, ...FRESH },
+        { x: 110, y: 102, heading: 96, turretHeading: 114, radarHeading: 90, speed: 6, ...FRESH },
+        { x: 500, y: 500, heading: 2, turretHeading: 350, radarHeading: 90, speed: 0, ...FRESH },
       ],
     },
     {
@@ -79,8 +79,8 @@ const recording: Recording = {
       draining: false,
       happened: [],
       robots: [
-        { x: 116, y: 104, heading: 102, turretHeading: 120, speed: 6, ...FRESH },
-        { x: 500, y: 500, heading: 8, turretHeading: 2, speed: 0, ...FRESH },
+        { x: 116, y: 104, heading: 102, turretHeading: 120, radarHeading: 90, speed: 6, ...FRESH },
+        { x: 500, y: 500, heading: 8, turretHeading: 2, radarHeading: 90, speed: 0, ...FRESH },
       ],
     },
   ],
@@ -213,36 +213,105 @@ describe("the radar arcs in a scene", () => {
     expect(sceneAt(both, 1.5, { selected: 1, radar: "off" }).scans).toEqual([]);
   });
 
-  it("are the scans being made at that moment, each drawn from where its robot stood when it looked", () => {
-    // Alpha's scan was made in tick 2, from its position at the end of tick 1: it shows from time 1 until time 2.
-    expect(sceneAt(recording, 0.99, WATCHING_ALPHA).scans).toEqual([]);
-    for (const time of [1, 1.5, 1.99]) {
-      const { scans } = sceneAt(recording, time, WATCHING_ALPHA);
-      expect(scans).toHaveLength(1);
-      expect(scans[0]).toMatchObject({ robot: 0, x: 104, y: 100, heading: 90, width: 20 });
+  /**
+   * Alpha drives east from (300, 500) at 4 a tick. It scans 20° wide in tick 1 and 40° wide in tick 2, the radar turning
+   * from 340° by 20° and then 30°, and makes no scan after that, until one in tick 14.
+   */
+  const sweeping: Recording = {
+    ...recording,
+    frames: Array.from({ length: 17 }, (_, tick) => ({
+      ...recording.frames[0]!,
+      tick,
+      happened:
+        tick === 1
+          ? [{ type: "scan" as const, robot: 0, heading: 0, width: 20 }]
+          : tick === 2 || tick === 14
+            ? [{ type: "scan" as const, robot: 0, heading: 30, width: 40 }]
+            : [],
+      robots: [
+        {
+          ...recording.frames[0]!.robots[0]!,
+          x: 300 + 4 * tick,
+          y: 500,
+          radarHeading: [340, 0][tick] ?? 30,
+        },
+        recording.frames[0]!.robots[1]!,
+      ],
+    })),
+  };
+  const arcAt = (time: number) => {
+    const { scans } = sceneAt(sweeping, time, WATCHING_ALPHA);
+    expect(scans.length).toBeLessThan(2);
+    return scans[0] && { ...scans[0], outline: undefined };
+  };
+
+  it("sweep with the radar from one tick's heading to the next, and go with their robot", () => {
+    expect(arcAt(1)).toMatchObject({ robot: 0, x: 304, y: 500, heading: 0, width: 20, strength: 1 });
+    expect(arcAt(1.5)).toMatchObject({ x: 306, heading: 15, width: 30, strength: 1 });
+    expect(arcAt(2)).toMatchObject({ x: 308, heading: 30, width: 40, strength: 1 });
+    // Through north, the short way round, coming up from nothing as the first scan is made.
+    expect(arcAt(0)).toBeUndefined();
+    expect(arcAt(0.25)).toMatchObject({ x: 301, heading: 345, width: 20, strength: 0.25 });
+  });
+
+  it("fade out where they were once no scan is made, and are gone in 8 ticks", () => {
+    for (const [time, strength] of [
+      [3, 7 / 8],
+      [6, 1 / 2],
+      [9.5, 1 / 16],
+    ] as const)
+      expect(arcAt(time)).toMatchObject({
+        x: 308,
+        y: 500,
+        heading: 30,
+        width: 40,
+        strength: expect.closeTo(strength, 9),
+      });
+    for (const time of [10, 11, 13]) expect(arcAt(time)).toBeUndefined();
+    // The next one comes up where the robot now is.
+    expect(arcAt(13.5)).toMatchObject({ x: 354, heading: 30, width: 40, strength: 0.5 });
+  });
+
+  it("never jump, whether scans come every tick or with gaps", () => {
+    const gappy: Recording = {
+      ...sweeping,
+      frames: sweeping.frames.map((frame) => ({
+        ...frame,
+        happened: frame.tick % 3 === 1 ? [{ type: "scan" as const, robot: 0, heading: 30, width: 40 }] : [],
+      })),
+    };
+    let before = sceneAt(gappy, 0.01, WATCHING_ALPHA).scans[0]!;
+    for (let time = 0.02; time < 16; time += 0.01) {
+      const [scan] = sceneAt(gappy, time, WATCHING_ALPHA).scans;
+      expect(Math.abs(scan!.x - before.x), `x at ${time}`).toBeLessThan(0.2);
+      expect(Math.abs(scan!.strength - before.strength), `strength at ${time}`).toBeLessThan(0.02);
+      before = scan!;
     }
-    expect(sceneAt(recording, 2, WATCHING_ALPHA).scans).toEqual([]);
-    expect(sceneAt(recording, 3, WATCHING_ALPHA).scans).toEqual([]);
+  });
+
+  it("leave nothing at the very end of a battle, where they would never fade", () => {
+    expect(arcAt(15.9)).toBeDefined();
+    expect(arcAt(16)).toBeUndefined();
   });
 
   it("have an outline that fans out from the robot across the arc to the radar's range", () => {
-    const [scan] = sceneAt(recording, 1, WATCHING_ALPHA).scans;
+    const [scan] = sceneAt(recording, 2, WATCHING_ALPHA).scans;
     const [origin, ...rim] = scan!.outline;
-    expect(origin).toEqual({ x: 104, y: 100 });
+    expect(origin).toEqual({ x: 110, y: 102 });
     // From 80° round to 100°, in steps no coarser than a degree.
     expect(headingFrom(origin!, rim[0]!)).toBeCloseTo(80, 9);
     expect(headingFrom(origin!, rim.at(-1)!)).toBeCloseTo(100, 9);
     expect(rim.length).toBeGreaterThanOrEqual(21);
     // Everything level with the robot or above it reaches the full 600.
-    for (const point of rim.filter((p) => p.y >= 100)) expect(distance(origin!, point)).toBeCloseTo(600, 9);
+    for (const point of rim.filter((p) => p.y >= 102)) expect(distance(origin!, point)).toBeCloseTo(600, 9);
   });
 
   it("are cut off at the boundary", () => {
-    const [scan] = sceneAt(recording, 1, WATCHING_ALPHA).scans;
+    const [scan] = sceneAt(recording, 2, WATCHING_ALPHA).scans;
     const [origin, ...rim] = scan!.outline;
-    // Alpha is 100 above the bottom boundary: its lowest ray, 10° below level, meets it 575.9 away.
+    // Alpha is 102 above the bottom boundary: its lowest ray, 10° below level, meets it 587.4 away.
     expect(rim.at(-1)!.y).toBeCloseTo(0, 9);
-    expect(distance(origin!, rim.at(-1)!)).toBeCloseTo(100 / Math.sin((10 * Math.PI) / 180), 6);
+    expect(distance(origin!, rim.at(-1)!)).toBeCloseTo(102 / Math.sin((10 * Math.PI) / 180), 6);
     for (const point of rim) {
       expect(point.y).toBeGreaterThanOrEqual(-1e-9);
       expect(distance(origin!, point)).toBeLessThanOrEqual(600 + 1e-9);
@@ -261,7 +330,7 @@ describe("the radar arcs in a scene", () => {
           replenishment: null,
           draining: false,
           happened: [],
-          robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
+          robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, radarHeading: 90, speed: 0, ...FRESH }],
         },
         {
           tick: 1,
@@ -270,13 +339,13 @@ describe("the radar arcs in a scene", () => {
           replenishment: null,
           draining: false,
           happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
-          robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
+          robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, radarHeading: 90, speed: 0, ...FRESH }],
         },
       ],
       result: NO_RESULT,
       private: [],
     };
-    const [, ...rim] = sceneAt(facingPillar, 0, WATCHING_ALPHA).scans[0]!.outline;
+    const [, ...rim] = sceneAt(facingPillar, 0.5, WATCHING_ALPHA).scans[0]!.outline;
     // 150 away, a 20° arc is 53 across: all of it lands on the pillar's 100-unit side.
     for (const point of rim) expect(point.x).toBeCloseTo(250, 9);
     expect(rim[0]!.y).toBeCloseTo(300 + 150 * Math.tan((10 * Math.PI) / 180), 9);
@@ -289,7 +358,7 @@ describe("the radar arcs in a scene", () => {
         { ...facingPillar.frames[1]!, happened: [{ type: "scan", robot: 0, heading: 90, width: 45 }] },
       ],
     };
-    const [origin, ...wideRim] = sceneAt(wide, 0, WATCHING_ALPHA).scans[0]!.outline;
+    const [origin, ...wideRim] = sceneAt(wide, 0.5, WATCHING_ALPHA).scans[0]!.outline;
     expect(wideRim.some((p) => distance(origin!, p) > 400)).toBe(true);
     expect(wideRim.some((p) => Math.abs(p.x - 250) < 1e-9)).toBe(true);
     for (const point of wideRim) {
@@ -351,8 +420,17 @@ const fight: Recording = (() => {
     frames: Array.from({ length: 21 }, (_, tick) => ({
       tick,
       robots: [
-        { x: 100, y: 30, heading: 0, turretHeading: 90, speed: 0, ...FRESH },
-        { x: 200, y: 30, heading: 0, turretHeading: 180, speed: 0, ...FRESH, health: betaHealth(tick) },
+        { x: 100, y: 30, heading: 0, turretHeading: 90, radarHeading: 90, speed: 0, ...FRESH },
+        {
+          x: 200,
+          y: 30,
+          heading: 0,
+          turretHeading: 180,
+          radarHeading: 90,
+          speed: 0,
+          ...FRESH,
+          health: betaHealth(tick),
+        },
       ],
       projectiles: flights[tick] ?? [],
       mines: [],
@@ -561,7 +639,7 @@ describe("the trails in a scene", () => {
         replenishment: null,
         draining: false,
         happened: [],
-        robots: [{ x: 100 + tick, y: 100, heading: 90, turretHeading: 90, speed: 1, ...FRESH }],
+        robots: [{ x: 100 + tick, y: 100, heading: 90, turretHeading: 90, radarHeading: 90, speed: 1, ...FRESH }],
       })),
     };
     const { points } = sceneAt(march, 80, { trails: true }).trails[0]!;
@@ -596,6 +674,7 @@ const wearingDown: Recording = {
         y: 500,
         heading: 90,
         turretHeading: 90,
+        radarHeading: 90,
         speed: 4,
         ...FRESH,
         health: tick < 20 ? 100 : tick < 60 ? 60 : tick < 100 ? 59 : tick < 140 ? 30 : tick < 200 ? 29 : 0,

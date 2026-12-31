@@ -174,12 +174,13 @@ export function ReferencePanel() {
             <pre className={styles.example}>{starterProgram}</pre>
             <p>
               In each tick, every program runs against the same picture of the battle: how things stood at the end of
-              the tick before. Then shields go up or down and charges begin, bodies, turrets and shields turn, robots
-              move, slide round each other and ram, new mines are laid and shots fired leave their turrets, shots in
-              flight move, shots and missile blasts do their damage unless a shield stops them, mines do theirs, energy
-              refills or pays for a raised shield, robots with no health left are destroyed, a robot still standing
-              takes a replenishment it touches, and the drain takes its health if it is on. No robot gains from its
-              program running first. Played back at normal speed, a battle shows {TICKS_PER_SECOND} ticks a second.
+              the tick before. The radar turns as a scan is made. Then shields go up or down and charges begin, bodies,
+              turrets and shields turn, robots move, slide round each other and ram, new mines are laid and shots fired
+              leave their turrets, shots in flight move, shots and missile blasts do their damage unless a shield stops
+              them, mines do theirs, energy refills or pays for a raised shield, robots with no health left are
+              destroyed, a robot still standing takes a replenishment it touches, and the drain takes its health if it
+              is on. No robot gains from its program running first. Played back at normal speed, a battle shows{" "}
+              {TICKS_PER_SECOND} ticks a second.
             </p>
             <p>
               The five sample robots are ordinary programs written against this same API. Pick one in the robot list to
@@ -243,9 +244,25 @@ export function ReferencePanel() {
 
             <h2 id="reference-The radar">The radar</h2>
             <p>
-              <code>scan(heading, width)</code> looks along any heading at once, without turning anything, with an arc{" "}
-              {rules.radarArcMin}° to {rules.radarArcMax}° wide that reaches {rules.radarRange} units. One scan a tick.
+              The radar has a heading of its own, <code>robot.radarHeading</code>. It starts facing the way the body
+              does, and keeps its heading while the body and the turret turn. Only a scan turns it.
+            </p>
+            <p>
+              <code>scan(heading, width)</code> turns the radar towards a heading, the shorter way round and by up to{" "}
+              {rules.radarTurnRate}°, looks from wherever it gets to, and answers at once. The arc is{" "}
+              {rules.radarArcMin}° to {rules.radarArcMax}° wide and reaches {rules.radarRange} units. One scan a tick.
               Walls block it.
+            </p>
+            <p>
+              A scan is never refused for being too far to turn: ask again next tick and the radar carries on turning.
+              The answer's <code>heading</code> says where it really looked, so finding nothing says nothing of the
+              heading you asked for unless the radar got there. A search must step on from that <code>heading</code>, as
+              in <code>look = seen.heading + 30</code>. One that steps on from the heading it asked for can run ahead of
+              the radar, which then turns back and never looks at part of the arena.
+            </p>
+            <p>
+              <code>pointAt(bearing, distance)</code> turns what a scan reports of something into the point where it
+              stands, to drive to or aim ahead of.
             </p>
             <p>
               A scan reports the robots and missiles in the arc, nearest first, each with a bearing and a distance, and

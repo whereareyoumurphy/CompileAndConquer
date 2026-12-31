@@ -44,6 +44,12 @@ export const firstTurn = (program: string) => {
   return Math.round(angleBetween(start!.heading, next!.heading) * 1e6) / 1e6;
 };
 
+/** The first tick by which the radar has had time to turn right round to any heading. */
+export const RADAR_ROUND = 7;
+/** What a tick handler does to have its radar pointing along a heading when tick `ready` comes: a scan each tick, from six before it. */
+export const pointRadar = (heading: number, ready = RADAR_ROUND) =>
+  `if (battle.tick >= ${ready - 6} && battle.tick < ${ready}) scan(${heading}, 1);`;
+
 /**
  * Asks a question from inside a program. The program can only answer through its robot,
  * so it answers by turning: 5° clockwise for yes, not at all for no.

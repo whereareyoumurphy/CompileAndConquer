@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openField, pillars, type Arena } from "./arena.ts";
 import type { Recording, ReplenishedHappening } from "./battle.ts";
 import type { ReplenishmentKind } from "./replenishments.ts";
-import { battle, inSetup } from "./testing.ts";
+import { battle, inSetup, pointRadar } from "./testing.ts";
 
 interface Point {
   x: number;
@@ -274,7 +274,7 @@ describe("what a program knows of replenishments", () => {
   /** What a robot finds with a narrow scan from one place towards another, once the first replenishment lies there. */
   const looking = (from: Point, to: Point, arena = openField, kind: ReplenishmentKind = "repair") => {
     const heading = (Math.atan2(to.x - from.x, to.y - from.y) * 180) / Math.PI;
-    const program = `${GO} ${onTicks({ 300: `log(scan(${heading}, 10).replenishments);` }, `go(${place(from)});`)}`;
+    const program = `${GO} ${onTicks({ 300: `log(scan(${heading}, 10).replenishments);` }, `${pointRadar(heading, 300)} go(${place(from)});`)}`;
     const recording = battle([program], 300, seedFor(1, kind, to, arena), arena);
     expect(recording.frames[300]!.robots[0]).toMatchObject(from);
     return logged(recording)[0]![1] as unknown as { bearing: number; distance: number }[];

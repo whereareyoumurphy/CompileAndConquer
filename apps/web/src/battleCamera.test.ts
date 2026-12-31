@@ -151,6 +151,7 @@ const standing = (places: { x: number; y: number }[], destroyed = false) => {
           ...place,
           heading: 0,
           turretHeading: 0,
+          radarHeading: 0,
           speed: 0,
           health: destroyed && i === places.length - 1 ? 0 : 100,
           gunAmmo: 100,

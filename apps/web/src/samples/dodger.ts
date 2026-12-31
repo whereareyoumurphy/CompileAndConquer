@@ -36,7 +36,8 @@ function sidestep(bearing: number, ticks: number) {
 onTick(() => {
   const seen = target ? scan(target.bearing, 20) : scan(look, 45);
   target = seen.robots.length > 0 ? seen.robots[0] : null;
-  if (!target) look = (look + 45) % 360;
+  // The radar may not have got as far as it was asked to, so the search steps on from where it really looked.
+  if (!target) look = seen.heading + 45;
 
   // Decide where to go: the most pressing thing last.
   const nearEdge =

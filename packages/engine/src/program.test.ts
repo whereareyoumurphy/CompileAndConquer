@@ -141,7 +141,7 @@ describe("the sandbox", () => {
       globalThis BigInt RegExp JSON Proxy Map Set WeakMap WeakSet ArrayBuffer SharedArrayBuffer Uint8ClampedArray
       Int8Array Uint8Array Int16Array Uint16Array Int32Array Uint32Array BigInt64Array BigUint64Array Float16Array
       Float32Array Float64Array DataView Promise WeakRef FinalizationRegistry`;
-    const api = `setSpeed turnTo turnBy aimTo aimBy raiseShield lowerShield charge layMine fire scan log onHit onShieldHit onCollide onShotLanded onReplenished onRobotDestroyed random budgetLeft angleBetween headingTo distanceTo aimedAt onTick robot battle rules`;
+    const api = `setSpeed turnTo turnBy aimTo aimBy raiseShield lowerShield charge layMine fire scan log onHit onShieldHit onCollide onShotLanded onReplenished onRobotDestroyed random budgetLeft angleBetween headingTo distanceTo pointAt aimedAt onTick robot battle rules`;
     const allowed = JSON.stringify(`${language} ${api}`.split(/\s+/));
     expect(inTick(`Object.getOwnPropertyNames(globalThis).every((name) => ${allowed}.includes(name))`)).toBe(true);
     expect(inTick(`${JSON.stringify(api.split(" "))}.every((name) => name in globalThis)`)).toBe(true);

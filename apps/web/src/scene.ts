@@ -92,18 +92,20 @@ export interface SceneBlast {
   strength: number;
 }
 
-/** A scan being made, as its radar arc should be drawn. */
+/** A robot's radar arc as it should be drawn: sweeping with its scans, or fading where the last one left it. */
 export interface SceneScan {
-  /** Which robot is looking, by its place in the scene's list of robots. */
+  /** Whose it is, by its place in the scene's list of robots. */
   robot: number;
-  /** Where the robot stood when it looked. */
+  /** Where it fans out from. */
   x: number;
   y: number;
   heading: number;
   /** The arc in degrees, centred on the heading. */
   width: number;
+  /** 1 while scans are being made, fading to 0 once they are not. */
+  strength: number;
   /**
-   * The shape the radar covers: the robot's position, then points fanning across the arc,
+   * The shape the radar covers: where it fans out from, then points fanning across the arc,
    * each as far out as the radar reaches before a wall, the boundary or its range stops it.
    */
   outline: { x: number; y: number }[];
@@ -140,6 +142,8 @@ const FLASH_TICKS = 6;
 const BLAST_TICKS = 6;
 /** How long a shield takes to fade once it drops, in ticks: many are up too briefly to be noticed otherwise. */
 const SHIELD_FADE_TICKS = 8;
+/** How long a radar arc takes to fade once no scan is made, in ticks: long enough that a robot which often skips a scan does not flicker. */
+const RADAR_FADE_TICKS = 8;
 /** How long a damage number floats, and how far back a trail reaches, in ticks. */
 const DAMAGE_TICKS = 24;
 const TRAIL_TICKS = 60;
@@ -239,6 +243,42 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     return null;
   };
 
+  /** A robot's radar arc as it stands at the end of a tick, or null if none is left to see. */
+  const arcAfter = (robot: number, after: number) => {
+    for (let ago = 0; ago < RADAR_FADE_TICKS && ago < after; ago++) {
+      const frame = frames[after - ago]!;
+      const scan = frame.happened.find((happening) => happening.type === "scan" && happening.robot === robot);
+      if (scan?.type !== "scan") continue;
+      const { x, y, radarHeading } = frame.robots[robot]!;
+      return { x, y, heading: radarHeading, width: scan.width, strength: 1 - ago / RADAR_FADE_TICKS };
+    }
+    return null;
+  };
+  const scanOf = (robot: number): SceneScan | null => {
+    // As with any effect, one that is left at the very end shows nothing: it would never fade.
+    if (tick === last) return null;
+    const [before, after] = [arcAfter(robot, tick), arcAfter(robot, tick + 1)];
+    if (!before && !after) return null;
+    // It comes up from nothing where its robot is, and goes to nothing where it was.
+    const { x, y, radarHeading } = from.robots[robot]!;
+    const a = before ?? { x, y, heading: radarHeading, width: after!.width, strength: 0 };
+    const b = after ?? { ...a, strength: 0 };
+    const between = (one: number, other: number) => one + (other - one) * part;
+    const strength = between(a.strength, b.strength);
+    if (strength === 0) return null;
+    const centre = { x: between(a.x, b.x), y: between(a.y, b.y) };
+    const heading = normaliseHeading(a.heading + angleBetween(a.heading, b.heading) * part);
+    const width = between(a.width, b.width);
+    const steps = Math.ceil(width / OUTLINE_STEP);
+    const outline = [centre];
+    for (let step = 0; step <= steps; step++) {
+      const ray = heading - width / 2 + (width * step) / steps;
+      const reach = Math.min(ruleset.radarRange, distanceToObstacle(header.arena, centre, ray));
+      outline.push(towards(centre, ray, reach));
+    }
+    return { robot, ...centre, heading, width, strength, outline };
+  };
+
   /** Part way through a tick, one that begins in that tick is already under way. */
   const isCharging = (robot: number) =>
     from.robots[robot]!.chargeTicks > 0 ||
@@ -280,21 +320,11 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
     arena: { width, height, walls, replenishmentSpots },
     robotRadius: header.ruleset.robotRadius,
     robots,
-    // The scans of the tick now under way. Each was made from where its robot stood as the tick began.
-    scans: (tick < last ? to.happened : [])
-      .filter((happening) => happening.type === "scan")
-      .filter((scan) => radar === "all" || (radar === "chosen" && scan.robot === selected))
-      .map(({ robot, heading, width }) => {
-        const { x, y } = from.robots[robot]!;
-        const steps = Math.ceil(width / OUTLINE_STEP);
-        const outline = [{ x, y }];
-        for (let step = 0; step <= steps; step++) {
-          const ray = heading - width / 2 + (width * step) / steps;
-          const reach = Math.min(header.ruleset.radarRange, distanceToObstacle(header.arena, { x, y }, ray));
-          outline.push(towards({ x, y }, ray, reach));
-        }
-        return { robot, x, y, heading, width, outline };
-      }),
+    scans: robots
+      .map((_, i) => i)
+      .filter((i) => radar === "all" || (radar === "chosen" && i === selected))
+      .map(scanOf)
+      .filter((scan) => scan !== null),
     projectiles,
     // Part way through the tick one is laid in, its robot is still on the way to where it will lie.
     mines: from.mines.map(({ owner, x, y, liveAt }) => ({ owner, x, y, live: from.tick >= liveAt })),

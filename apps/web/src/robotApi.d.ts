@@ -71,6 +71,8 @@ interface ReplenishmentContact extends Contact {
 
 /** What a scan answers: a reply plus what it found. */
 interface ScanResult extends Reply {
+  /** The compass heading the radar really looked along: short of the one asked for if that was too far to turn. Step a search on from here. For a refused scan, where the radar points. */
+  readonly heading: number;
   /** Whether a wall or the boundary is within range on the scan's centre line. */
   readonly wallSeen: boolean;
   /** The distance to it; the radar's range when none is seen. */
@@ -98,6 +100,8 @@ interface RobotReadings {
   readonly speed: number;
   /** The compass heading the turret points along, whichever way the body faces. */
   readonly turretHeading: number;
+  /** The compass heading the radar points along, whichever way the body and turret face. Only a scan turns it. */
+  readonly radarHeading: number;
   readonly health: number;
   readonly gun: WeaponReading;
   readonly missile: WeaponReading;
@@ -143,6 +147,8 @@ interface RulesetNumbers {
   readonly bodyTurnRate: number;
   /** Degrees per tick, whichever way the body is turning. */
   readonly turretTurnRate: number;
+  /** The most degrees a scan turns the radar. */
+  readonly radarTurnRate: number;
   /** The narrowest arc a scan may have, in degrees. */
   readonly radarArcMin: number;
   /** The widest arc a scan may have, in degrees. */
@@ -280,7 +286,7 @@ declare function layMine(): Reply;
 /** Fires a weapon along the turret's heading, if it is loaded and the shield is down. */
 declare function fire(weapon: Weapon): Reply;
 
-/** Looks along a compass heading with an arc `width` degrees wide. One scan a tick. */
+/** Turns the radar towards a compass heading, the shortest way round and by no more than `rules.radarTurnRate` degrees, and looks from where it gets to with an arc `width` degrees wide. One scan a tick. */
 declare function scan(heading: number, width: number): ScanResult;
 
 // ---------- Handlers ----------
@@ -314,6 +320,8 @@ declare function angleBetween(from: number, to: number): number;
 declare function headingTo(x: number, y: number): number;
 /** The distance from this robot to a point. */
 declare function distanceTo(x: number, y: number): number;
+/** The point at a compass heading and a distance from this robot, such as where something the radar found is. */
+declare function pointAt(bearing: number, distance: number): { x: number; y: number };
 /** Whether the turret is within `tolerance` degrees of a heading. */
 declare function aimedAt(heading: number, tolerance: number): boolean;
 
