@@ -14,7 +14,7 @@ import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
 import type { ViewChoices } from "./ViewBar.tsx";
 import { WinnerMoment } from "./WinnerMoment.tsx";
-import { NAMES_AT } from "./winnerMoment.ts";
+import { saidBy, type Said } from "./winnerMoment.ts";
 
 function clockText(time: number, lastTick: number): string {
   const seconds = Math.floor(time / TICKS_PER_SECOND);
@@ -230,11 +230,12 @@ export function BattlePlayer({
   const tick = Math.max(0, Math.min(lastTick, time));
   const [speed, setSpeed] = useState(1);
   /** How much the winner moment has said, if it is on. */
-  const [said, setSaid] = useState<React.ComponentProps<typeof WinnerMoment>["said"]>("nothing");
+  const [said, setSaid] = useState<Said>("nothing");
   // The result is shown once the winner moment is over, or when asked for, until it is closed or the end is no longer what is showing.
   const [resultShown, setResultShown] = useState(false);
   const [tab, setTab] = useState<"commentary" | "log">("commentary");
   const theatreRef = useRef<HTMLDivElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<BattleView | null>(null);
   // Without 3D there is no picture, but the battle can still be followed by everything round it.
@@ -293,7 +294,7 @@ export function BattlePlayer({
       const { pastEnd } = playback;
       if (over) setResultShown(true);
       else if (playback.time < lastTick || pastEnd !== null) setResultShown(false);
-      setSaid(pastEnd === null ? "nothing" : pastEnd < NAMES_AT ? "lead" : "names");
+      setSaid(saidBy(pastEnd));
       viewRef.current?.draw(recording, playback.time + (pastEnd ?? 0), showing.current);
       clockRef.current!.textContent = clockText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
@@ -316,15 +317,20 @@ export function BattlePlayer({
     const onClick = (event: MouseEvent) => {
       if (playback.pastEnd === null) return;
       skip();
-      // On the arena it does nothing more. On a button beside it, it is that button's click as well.
-      if (theatreRef.current!.contains(event.target as Node)) event.stopPropagation();
+      // On the arena it does nothing more, nor on Play, which was Pause until a moment ago. On any other button it is that button's click as well.
+      const on = event.target as Node;
+      if (theatreRef.current!.contains(on) || playRef.current!.contains(on)) event.stopPropagation();
     };
     /** The key that skipped it, until it is let go: a button can be pressed by the letting go of Space. */
     let skippedWith: string | null = null;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (playback.pastEnd === null || event.repeat || !isPlainKey(event)) return;
-      skip();
-      skippedWith = event.code;
+      if (!event.repeat) {
+        skippedWith = null;
+        if (playback.pastEnd === null || !isPlainKey(event)) return;
+        skip();
+        skippedWith = event.code;
+      } else if (event.code !== skippedWith) return;
+      // Held down, it goes on doing nothing else.
       event.preventDefault();
       event.stopPropagation();
     };
@@ -404,6 +410,7 @@ export function BattlePlayer({
           <div className={styles.controls}>
             <div className={styles.transport}>
               <button
+                ref={playRef}
                 type="button"
                 className={styles.play}
                 aria-label={playing ? "Pause" : "Play"}

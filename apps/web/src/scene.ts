@@ -155,7 +155,7 @@ const OUTLINE_STEP = 1;
 /**
  * The scene at a moment of a recording. `time` is in ticks and may fall between two:
  * motion is interpolated, so scrubbing to a moment gives the same picture as playing to it.
- * Past the end the robots stay as the last tick left them, while what hits left behind goes on fading.
+ * Past the end the robots stay as the last tick left them, smoking if they were, while what hits left behind fades.
  */
 export function sceneAt(recording: Recording, time: number, options: SceneOptions = {}): Scene {
   const selected = options.selected ?? null;
@@ -163,7 +163,7 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
   const { header, frames } = recording;
   const last = frames.length - 1;
   const t = Math.min(last, Math.max(0, time));
-  /** How far past the end it is. Only what fades knows of it. */
+  /** How far past the end it is. Only what fades, and smoke and sparks, know of it. */
   const past = Math.max(0, time - last);
   const tick = Math.floor(t);
   const part = t - tick;
@@ -244,8 +244,8 @@ export function sceneAt(recording: Recording, time: number, options: SceneOption
       const out = frame.happened.find((h) => h.type === "shieldOut" && h.robot === robot);
       const heading = out?.type === "shieldOut" ? out.heading : frames[frame.tick - 1]?.robots[robot]!.shieldHeading;
       if (heading == null) continue;
-      // As with any effect, one that drops in the very last tick leaves nothing: it would never fade.
-      if (frame.tick === frames.length - 1) return null;
+      // As with any effect, one that drops in the very last tick leaves nothing while that tick is held: it would never fade.
+      if (frame.tick === last && past === 0) return null;
       return { heading, strength: 1 - since(frame) / SHIELD_FADE_TICKS };
     }
     return null;

@@ -85,8 +85,8 @@
   font-weight: 600;
 }
 
-/* A short arena, as on a narrow screen: all of it must still fit. */
-@container (max-height: 340px) {
+/* A small arena, as on a narrow screen: all of it must still fit, even with eight robots sharing the win. */
+@container (max-height: 400px) or (max-width: 460px) {
   .moment {
     padding: 16px 0 6px;
     gap: 2px;

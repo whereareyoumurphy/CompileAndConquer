@@ -1,13 +1,12 @@
 import type { Recording } from "@compile-and-conquer/engine";
 import { useMemo } from "react";
 import { robotColour } from "./look/robotColour.ts";
-import { winnerWords } from "./winnerMoment.ts";
+import { winnerWords, type Said } from "./winnerMoment.ts";
 import styles from "./WinnerMoment.module.css";
 
 interface Props {
   recording: Recording;
-  /** How much of it is said so far: nothing, what leads up to the names, or the names too. */
-  said: "nothing" | "lead" | "names";
+  said: Said;
 }
 
 /** What is said over the arena when a battle has played to its end: how it ended, and who won. */

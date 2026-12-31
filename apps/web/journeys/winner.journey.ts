@@ -62,6 +62,17 @@ test("a click or a key skips the winner moment, and does nothing else", async ({
   await page.keyboard.press("Space");
   await atTheEnd();
 
+  // Aimed at Pause, a click can come just too late, when the button is Play again.
+  await playToTheEnd(page);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await atTheEnd();
+
+  // Held down, Enter would press it again and again.
+  await playToTheEnd(page);
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await atTheEnd();
+
   await playToTheEnd(page);
   await page.keyboard.press("Shift");
   await expect(lead(page)).toBeVisible();

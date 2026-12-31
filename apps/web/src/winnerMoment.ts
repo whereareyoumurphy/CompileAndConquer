@@ -15,8 +15,10 @@ export interface WinnerWords {
   winners: { robot: number; name: string; figures: string }[];
 }
 
+/** How much of the words is said so far: nothing, what leads up to the names, or the names too. */
+export type Said = "nothing" | "lead" | "names";
 /** When the names follow what leads up to them. */
-export const NAMES_AT = 44;
+const NAMES_AT = 44;
 /** How long the camera takes to move in. */
 const MOVE_TICKS = 42;
 
@@ -47,6 +49,12 @@ export function winnerWords(recording: Recording): WinnerWords {
         figures: `${damageDealt} damage dealt, ${health} health left`,
       })),
   };
+}
+
+/** How much is said by a moment past the end, or when there is none. */
+export function saidBy(pastEnd: number | null): Said {
+  if (pastEnd === null) return "nothing";
+  return pastEnd < NAMES_AT ? "lead" : "names";
 }
 
 /** The floor the camera moves in on: round the winner, or everyone in first place. */
