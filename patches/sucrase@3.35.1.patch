@@ -1,5 +1,5 @@
 diff --git a/dist/parser/plugins/typescript.js b/dist/parser/plugins/typescript.js
-index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671e36d0d24 100644
+index d1ec6d3ab644ac852adb394a1e0debb929be07e9..3ab3e84ff1212fd1bd43b970aa6b42b46a96fcb7 100644
 --- a/dist/parser/plugins/typescript.js
 +++ b/dist/parser/plugins/typescript.js
 @@ -223,7 +223,9 @@ function tsParseTypeParameter() {
@@ -7,9 +7,9 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671
  } exports.tsTryParseTypeParameters = tsTryParseTypeParameters;
  
 -function tsParseTypeParameters() {
-+// Patched: adds the places in the list to `functionPlaces`, if the list begins a function's type.
-+// Returns whether it skipped to the end of that type.
-+function tsParseTypeParameters(functionPlaces = null) {
++// Patched: if the list begins something larger, such as a function's type, adds the places in it to
++// `wholePlaces`. `wholeKind` says what that is. Returns whether it skipped to the end of that.
++function tsParseTypeParameters(wholePlaces = null, wholeKind = _base.TypeList.FUNCTION) {
    const oldIsType = _index.pushTypeContext.call(void 0, 0);
    if (_index.match.call(void 0, _types.TokenType.lessThan) || _index.match.call(void 0, _types.TokenType.typeParameterStart)) {
      _index.next.call(void 0, );
@@ -21,20 +21,20 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671
 +  const places = [];
    while (!_index.eat.call(void 0, _types.TokenType.greaterThan) && !_base.state.error) {
 +    const place = _base.typeListPlace.call(void 0, _base.TypeList.PARAMETERS);
-+    const functionPlace = _base.typeListPlace.call(void 0, _base.TypeList.FUNCTION);
++    const wholePlace = _base.typeListPlace.call(void 0, wholeKind);
 +    const known =
 +      _base.knownUnreadable.call(void 0, place) ||
-+      (functionPlaces && _base.knownUnreadable.call(void 0, functionPlace));
++      (wholePlaces && _base.knownUnreadable.call(void 0, wholePlace));
 +    if (known) {
 +      _util.unexpectedAgain.call(void 0, known);
 +      break;
 +    }
-+    if (functionPlaces && onlyTrying && _base.skipToEnd.call(void 0, functionPlace)) {
++    if (wholePlaces && onlyTrying && _base.skipToEnd.call(void 0, wholePlace)) {
 +      _index.popTypeContext.call(void 0, oldIsType);
 +      return true;
 +    }
 +    places.push(place);
-+    if (functionPlaces) functionPlaces.push(functionPlace);
++    if (wholePlaces) wholePlaces.push(wholePlace);
      tsParseTypeParameter();
      _index.eat.call(void 0, _types.TokenType.comma);
    }
@@ -70,7 +70,29 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671
    _base.state.inDisallowConditionalTypesContext = oldInDisallowConditionalTypesContext;
  }
  
-@@ -1151,13 +1179,110 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
+@@ -1120,12 +1148,20 @@ function tsCheckLineTerminator(isBeforeToken) {
+ function tsTryParseGenericAsyncArrowFunction() {
+   const snapshot = _base.state.snapshot();
+ 
+-  tsParseTypeParameters();
++  // Patched: after a variable called `async`, the types can seem to go on to the end of a long list,
++  // only for no parameters to follow. So that is kept for each place in them. See `knownUnreadable`.
++  // Where it ends is not kept when it can be read, so this never skips to the end.
++  const places = [];
++  tsParseTypeParameters(
++    places,
++    _base.state.isType ? _base.TypeList.ASYNC_ARROW_IN_TYPE : _base.TypeList.ASYNC_ARROW,
++  );
+   _statement.parseFunctionParams.call(void 0, );
+   tsTryParseTypeOrTypePredicateAnnotation();
+   _util.expect.call(void 0, _types.TokenType.arrow);
+ 
+   if (_base.state.error) {
++    _base.keepUnreadable.call(void 0, places);
+     _base.state.restoreFromSnapshot(snapshot);
+     return false;
+   }
+@@ -1151,13 +1187,110 @@ function tsParseTypeArgumentsWithPossibleBitshift() {
    tsParseTypeArguments();
  }
  
@@ -184,7 +206,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671
    if (!oldIsType) {
      // If the type arguments are present in an expression context, e.g.
      // f<number>(), then the > sign should be tokenized as a non-type token.
-@@ -1249,7 +1374,7 @@ function tsParseTypeArguments() {
+@@ -1249,7 +1382,7 @@ function tsParseTypeArguments() {
          return;
        }
      }
@@ -193,7 +215,7 @@ index d1ec6d3ab644ac852adb394a1e0debb929be07e9..6b165affe7cdfbda1e6a1a0923102671
      if (!noCalls && _index.eat.call(void 0, _types.TokenType.parenL)) {
        // With f<T>(), the subscriptStartIndex marker is on the ( token.
        _base.state.tokens[_base.state.tokens.length - 1].subscriptStartIndex = startTokenIndex;
-@@ -1257,17 +1382,7 @@ function tsParseTypeArguments() {
+@@ -1257,17 +1390,7 @@ function tsParseTypeArguments() {
      } else if (_index.match.call(void 0, _types.TokenType.backQuote)) {
        // Tagged template with a type argument.
        _expression.parseTemplate.call(void 0, );
@@ -275,10 +297,10 @@ index 359e1b4527c673d417c277c52d254121a58a1ddf..a002251607e34870c88fbc7b85fd15a6
    }
  } exports.default = State;
 diff --git a/dist/parser/traverser/base.js b/dist/parser/traverser/base.js
-index 85c9c17690032203e0b68a664694533d8d1a12db..5e01bc9a88699b648e1b9275be2d9ac4d08155c4 100644
+index 85c9c17690032203e0b68a664694533d8d1a12db..717b2517e95f0cb7df0a7b2d2df812a3d57d6b34 100644
 --- a/dist/parser/traverser/base.js
 +++ b/dist/parser/traverser/base.js
-@@ -45,6 +45,90 @@ var _charcodes = require('../util/charcodes');
+@@ -45,6 +45,94 @@ var _charcodes = require('../util/charcodes');
    return new Loc(line, column);
  } exports.locationForIndex = locationForIndex;
  
@@ -325,17 +347,21 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..5e01bc9a88699b648e1b9275be2d9ac4
 +// Patched: after each `<` the parser tries what follows as a list of types, which can seem to go
 +// on to the end of a long list of numbers. Whether it can be read from some place in the list on,
 +// and to where, depends on nothing but that place, the kind of list and whether a type can have a
-+// condition. So the places it could not be read from are kept, each with the error, and are not
-+// read from again. For the places it could be read from, where the list ended is kept.
++// condition, and for an arrow function whether it is itself inside a type, where `>>` is read as two.
++// So the places it could not be read from are kept, each with the error, and are not read from
++// again. For the places it could be read from, where the list ended is kept.
 +let unreadable = new Map();
 +let ends = new Map();
 +
-+/** The kinds of list: `f<...>`, `<...>` before parameters, and that with all of a function's type. */
-+ const TypeList = {ARGUMENTS: 0, PARAMETERS: 1, FUNCTION: 2}; exports.TypeList = TypeList;
++/**
++ * The kinds of list: `f<...>`, `<...>` before parameters, that with all of a function's type, and that
++ * with all of an async arrow function up to its body, outside types and inside one.
++ */
++ const TypeList = {ARGUMENTS: 0, PARAMETERS: 1, FUNCTION: 2, ASYNC_ARROW: 3, ASYNC_ARROW_IN_TYPE: 4}; exports.TypeList = TypeList;
 +
 + function typeListPlace(kind) {
-+  // The kind takes two bits and the condition one, so that no two places have the same number.
-+  return exports.state.start * 8 + kind * 2 + (exports.state.inDisallowConditionalTypesContext ? 1 : 0);
++  // The kind takes three bits and the condition one, so that no two places have the same number.
++  return exports.state.start * 16 + kind * 2 + (exports.state.inDisallowConditionalTypesContext ? 1 : 0);
 +} exports.typeListPlace = typeListPlace;
 +
 +/** The error from reading on from this place before, if it could not be done. */
@@ -369,7 +395,7 @@ index 85c9c17690032203e0b68a664694533d8d1a12db..5e01bc9a88699b648e1b9275be2d9ac4
   function initParser(
    inputCode,
    isJSXEnabledArg,
-@@ -54,6 +138,9 @@ var _charcodes = require('../util/charcodes');
+@@ -54,6 +142,9 @@ var _charcodes = require('../util/charcodes');
    exports.input = inputCode;
    exports.state = new (0, _state2.default)();
    exports.nextContextId = 1;

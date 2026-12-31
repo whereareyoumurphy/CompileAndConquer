@@ -558,9 +558,12 @@ describe("a program with a long list", () => {
     ["shifts, then something greater", `[${"1 << 3, ".repeat(4000)}5 > 2]`],
     ["shifts, then something greater in brackets", `[${"1 << 3, ".repeat(4000)}5 > (2)]`],
     ["shifts inside 3 default values", within("(a = ", listOf("1 << 3", 1000), ") => 1")(3)],
+    // After a variable called `async`, Sucrase also tries what follows as an async function with types.
+    ["comparisons of `async`, then something greater", `[${"async < n, ".repeat(4000)}n > 1]`],
+    ["comparisons of `async`, then something greater in brackets", `[${"async < n, ".repeat(4000)}n > (1)]`],
   ])("can fight, and is checked in under a second: %s", (_, list) => {
     const start = performance.now();
-    expect(check(`let a = 1, b = 2, i = 3, n = 4;\nconst list = ${list};`).refusal).toBeNull();
+    expect(check(`let a = 1, b = 2, i = 3, n = 4, async = 5;\nconst list = ${list};`).refusal).toBeNull();
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
@@ -588,6 +591,20 @@ describe("a program with a long list", () => {
       const program = `let i = 1, n = 2, a = 1;\nconst x: any[] = [${list}];\nlog(x.length, x.filter((y) => y === true).length);`;
       expect(logged(program)).toEqual([[3, length, areTrue]]);
     }
+  });
+
+  it("has its types converted the same after a comparison, which Sucrase first tries as types with them", () => {
+    // A line break inside a type shows whether all of it was read.
+    const converted = (first: string) =>
+      check(`let i = 1, n = 2;\nconst f = <A, B>(x: number) => x;\nlog(${first}, f<\`\n\`, B>(1));`).converted!;
+    expect(converted("i < n").javascript).toBe(converted("i + n").javascript.replace("i + n", "i < n"));
+  });
+
+  it("is refused for an async function in its types, not for a mistake it does not have", () => {
+    // Sucrase tries the inner `async <` in two ways. Only as part of a type is `>>` read as two.
+    const types = "(a = async <T, async < 1>(x = async >> 2) => 1) => number";
+    const program = `const async = <T,>(x: number) => x;\nlog(\`\${async<${types}>((1))}\`);`;
+    expect(check(program).refusal).toEqual({ line: 2, message: expect.stringContaining("cannot use `async`") });
   });
 
   it("can have deep types in a default value, which Sucrase reads as two things", () => {
