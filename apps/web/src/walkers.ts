@@ -28,7 +28,7 @@ onTick(() => {
 });
 `;
 
-/** Wanders, changing course at random and whenever it is stopped. */
+/** Wanders, changing course at random and whenever it is stopped, and leaves a mine behind now and then: sometimes too near where it turns back to. */
 const drifter = `
 let moving = false;
 
@@ -37,6 +37,7 @@ onTick(() => {
   else if (random() < 0.02) turnBy(random() * 120 - 60);
   moving = robot.speed !== 0;
   setSpeed(5);
+  if (robot.mine.ready && random() < 0.01) layMine();
 });
 `;
 

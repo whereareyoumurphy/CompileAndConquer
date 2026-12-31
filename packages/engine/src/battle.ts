@@ -18,6 +18,7 @@ import {
 } from "./sandbox.ts";
 import { startPositions } from "./start.ts";
 import { headingOf } from "./maths.ts";
+import { explodeMines, type Mine, type MineHit } from "./mines.ts";
 import { flyProjectiles, type Harm, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
@@ -62,6 +63,10 @@ export interface RobotState {
   /** Ticks until the gun can fire again; 0 when it is loaded. It does not count down while the shield is up. */
   gunReload: number;
   missileReload: number;
+  /** Mines it has left to lay. */
+  mineAmmo: number;
+  /** Ticks until it can lay another; as with a weapon's reload, it does not count down while the shield is up. */
+  mineReload: number;
   energy: number;
   /** The compass heading the shield points along, the middle of the half it covers; null while it is down. */
   shieldHeading: number | null;
@@ -107,6 +112,14 @@ export interface ShotHappening {
   projectile: number;
 }
 
+/** A robot laying a mine. */
+export interface MineLaidHappening {
+  type: "mineLaid";
+  robot: number;
+  /** The mine, as the frames' lists of mines name it. */
+  mine: number;
+}
+
 /** A missile exploding. */
 export interface BlastHappening {
   type: "blast";
@@ -117,12 +130,22 @@ export interface BlastHappening {
   y: number;
 }
 
+/** A mine exploding. */
+export interface MineBlastHappening {
+  type: "mineBlast";
+  /** The robot that laid the mine, which may have been destroyed since. */
+  robot: number;
+  mine: number;
+  x: number;
+  y: number;
+}
+
 /** What any hit on a robot says. */
 interface AnyHit {
   type: "hit";
   /** The robot that was hit. */
   robot: number;
-  /** The robot that did it: the same robot, when it is caught in its own blast or hurt by its own ramming. */
+  /** The robot that did it: the same robot, when it is caught in its own blast, set off its own mine or is hurt by its own ramming. */
   by: number;
   /** The health it cost: nothing, if the robot had none left to lose. */
   damage: number;
@@ -139,12 +162,18 @@ export interface ShotHitHappening extends AnyHit {
   projectile: number;
 }
 
+/** A mine's blast catching a robot. */
+export interface MineHitHappening extends AnyHit {
+  weapon: "mine";
+  mine: number;
+}
+
 /** What ramming did to one of the two robots. Each has its own. */
 export interface RammingHitHappening extends AnyHit {
   weapon: "ramming";
 }
 
-export type HitHappening = ShotHitHappening | RammingHitHappening;
+export type HitHappening = ShotHitHappening | MineHitHappening | RammingHitHappening;
 
 /** A robot's shield stopping a gun shot, or the part of a blast that would have caught the robot. */
 export interface ShieldHitHappening extends Omit<ShotHitHappening, "type" | "damage"> {
@@ -176,7 +205,9 @@ export type Happening =
   | CollisionHappening
   | ChargeHappening
   | ShotHappening
+  | MineLaidHappening
   | BlastHappening
+  | MineBlastHappening
   | HitHappening
   | ShieldHitHappening
   | ShieldOutHappening
@@ -188,6 +219,8 @@ export interface Frame {
   robots: RobotState[];
   /** Every shot in flight at the end of the tick. */
   projectiles: Projectile[];
+  /** Every mine lying in the arena at the end of the tick, in the order they were laid. */
+  mines: Mine[];
   /** What happened during the tick, in the order it happened. */
   happened: Happening[];
 }
@@ -205,7 +238,7 @@ export interface RecordingHeader {
 }
 
 export interface WeaponStatistics {
-  /** Shots fired, or charges made. */
+  /** Shots fired, mines laid or charges made. */
   fired: number;
   /** Those that damaged another robot. */
   hit: number;
@@ -228,12 +261,13 @@ export interface RobotStatistics {
   damageDealt: number;
   /** Damage taken, from any robot including itself. */
   damageTaken: number;
-  /** The part of the damage taken that it did itself, with its own blasts and by ramming. */
+  /** The part of the damage taken that it did itself, with its own blasts and mines and by ramming. */
   damageToSelf: number;
   /** Other robots whose last health it took. */
   kills: number;
   gun: WeaponStatistics;
   missile: WeaponStatistics;
+  mine: WeaponStatistics;
   /** Its charges, and the ramming they did. */
   charge: WeaponStatistics;
   shield: ShieldStatistics;
@@ -274,12 +308,12 @@ export interface RobotPrivate {
   budgetUsed: number[];
 }
 
-/** One of a robot's weapons. */
+/** One of a robot's weapons, or its mines. */
 interface WeaponState {
   ammo: number;
   /** Ticks until it can fire again. */
   reload: number;
-  /** Whether the program has asked to fire it this tick. */
+  /** Whether the program has asked to fire it, or to lay a mine, this tick. */
   firing: boolean;
 }
 
@@ -304,6 +338,7 @@ interface Robot {
   radarRandom: Random;
   gun: WeaponState;
   missile: WeaponState;
+  mine: WeaponState;
   /** The tick it was destroyed in; null while it stands. */
   destroyedAt: number | null;
   /** What took the last of its health; null while it has any. */
@@ -318,13 +353,15 @@ interface RammingHit extends Omit<Hit, "projectile" | "weapon"> {
   weapon: "ramming";
 }
 /** Anything that takes health from a robot. */
-type Blow = Hit | RammingHit;
+type Blow = Hit | MineHit | RammingHit;
 
 const ACCEPTED: Reply = { ok: true, reason: "", clamped: false };
 const CLAMPED: Reply = { ok: true, reason: "", clamped: true };
 const refused = (reason: Reply["reason"]): Reply => ({ ok: false, reason, clamped: false });
 const BAD_VALUE = refused("bad-value");
 const WEAPONS = ["gun", "missile"] as const;
+/** Everything that a raised shield keeps from being used and from reloading. */
+const ARMS = [...WEAPONS, "mine"] as const;
 
 export interface BattleOptions {
   /** Called after each tick is computed, with the number of ticks done so far. */
@@ -355,6 +392,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       missileAmmo: rules.missileAmmo,
       gunReload: 0,
       missileReload: 0,
+      mineAmmo: rules.mineAmmo,
+      mineReload: 0,
       energy: rules.startEnergy,
       shieldHeading: null,
       shieldWait: 0,
@@ -374,6 +413,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       radarRandom: seededRandom(Math.floor(random() * 2 ** 32)),
       gun: { ammo: rules.gunAmmo, reload: 0, firing: false },
       missile: { ammo: rules.missileAmmo, reload: 0, firing: false },
+      mine: { ammo: rules.mineAmmo, reload: 0, firing: false },
       destroyedAt: null,
       lastHit: null,
       statistics: {
@@ -384,6 +424,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         kills: 0,
         gun: { fired: 0, hit: 0, damage: 0 },
         missile: { fired: 0, hit: 0, damage: 0 },
+        mine: { fired: 0, hit: 0, damage: 0 },
         charge: { fired: 0, hit: 0, damage: 0 },
         shield: { hits: 0, damage: 0 },
         ticksSurvived: 0,
@@ -402,11 +443,26 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   const programs: ProgramInstance[] = [];
   let projectiles: Projectile[] = [];
   let nextProjectile = 1;
+  let mines: Mine[] = [];
+  let nextMine = 1;
+  /** The mines that a mine's blast reached in the tick before, by their ids: they go off in this one. */
+  let reachedMines: ReadonlySet<number> = new Set();
   /** What has happened so far in the tick being computed. */
   let happened: Happening[] = [];
   const readingsOf = (robot: Robot, tick: number) => ({ tick, ...robot.readings });
-  /** The shots that have damaged another robot this tick: each counts once as a hit, however many it caught. */
-  let landed = new Set<number>();
+  /** Asks for a robot's weapon to be fired, or a mine laid, later in the tick. */
+  const askFor = (robot: Robot, name: (typeof ARMS)[number]): Reply => {
+    // A shield raised earlier in this same tick counts, and one lowered in it does not.
+    if (robot.targetShieldHeading !== null) return refused("shield-up");
+    const weapon = robot[name];
+    if (weapon.ammo === 0) return refused("no-ammo");
+    if (weapon.reload > 0 || weapon.firing) return refused("reloading");
+    // It happens once the turret has turned and the robot has moved.
+    weapon.firing = true;
+    return ACCEPTED;
+  };
+  /** The shots and mines that have damaged another robot this tick: each counts once as a hit, however many it caught. */
+  let landed = new Set<string>();
   /** Does damage to a robot, which nothing now stops, and counts it. */
   const hurt = (hit: Blow) => {
     const target = robots[hit.robot]!;
@@ -414,7 +470,12 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     const { bearing, x, y } = hit;
     const damage = Math.min(hit.damage, target.state.health);
     target.state.health -= damage;
-    const by = hit.weapon === "ramming" ? { weapon: hit.weapon } : { weapon: hit.weapon, projectile: hit.projectile };
+    const by =
+      hit.weapon === "ramming"
+        ? { weapon: hit.weapon }
+        : hit.weapon === "mine"
+          ? { weapon: hit.weapon, mine: hit.mine }
+          : { weapon: hit.weapon, projectile: hit.projectile };
     happened.push({ type: "hit", robot: hit.robot, by: hit.owner, ...by, damage, bearing, x, y });
     if (damage === 0) return;
     if (target.state.health === 0) target.lastHit = hit;
@@ -432,8 +493,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       return;
     }
     owner.statistics[hit.weapon].damage += damage;
-    if (!landed.has(hit.projectile)) owner.statistics[hit.weapon].hit++;
-    landed.add(hit.projectile);
+    const what = hit.weapon === "mine" ? `mine ${hit.mine}` : `shot ${hit.projectile}`;
+    if (!landed.has(what)) owner.statistics[hit.weapon].hit++;
+    landed.add(what);
   };
 
   try {
@@ -455,6 +517,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
                 robot.targetShieldHeading = null;
                 return ACCEPTED;
               }
+              if (action === "layMine") return askFor(robot, "mine");
               const charging = robot.startingCharge || robot.state.chargeTicks > 0;
               if (action === "charge") {
                 if (charging) return refused("charging");
@@ -471,7 +534,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               if (!Number.isFinite(value)) return BAD_VALUE;
               if (action === "raiseShield") {
                 if (charging) return refused("charging");
-                if (WEAPONS.some((name) => robot[name].firing)) return refused("firing");
+                if (ARMS.some((name) => robot[name].firing)) return refused("firing");
                 // One that is up is only turned, whatever energy is left.
                 if (robot.state.shieldHeading === null) {
                   if (robot.state.shieldWait > 0) return refused("shield-waiting");
@@ -488,15 +551,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
               return ACCEPTED;
             },
             fire(name) {
-              if (name !== "gun" && name !== "missile") return BAD_VALUE;
-              // One raised earlier in this same tick counts, and one lowered in it does not.
-              if (robot.targetShieldHeading !== null) return refused("shield-up");
-              const weapon = robot[name];
-              if (weapon.ammo === 0) return refused("no-ammo");
-              if (weapon.reload > 0 || weapon.firing) return refused("reloading");
-              // The shot leaves later in the tick, once the turret has turned and the robot has moved.
-              weapon.firing = true;
-              return ACCEPTED;
+              return name === "gun" || name === "missile" ? askFor(robot, name) : BAD_VALUE;
             },
             scan(heading, width) {
               if (heading === undefined || !Number.isFinite(heading) || width === undefined || Number.isNaN(width)) {
@@ -523,7 +578,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
                 ok: true,
                 reason: "",
                 clamped: arc !== width,
-                ...scan(look, others, missiles, arena, rules, robot.radarRandom),
+                ...scan(look, others, missiles, mines, arena, rules, robot.radarRandom),
               };
             },
           },
@@ -535,6 +590,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       tick,
       robots: robots.map((r) => ({ ...r.state })),
       projectiles: projectiles.map((p) => ({ ...p })),
+      mines: mines.map((mine) => ({ ...mine })),
       happened,
     });
 
@@ -623,17 +679,25 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       }
       for (const { robot } of inPlay) if (robot.state.chargeTicks > 0) robot.state.chargeTicks--;
 
-      // 5. Weapons reload, except behind a raised shield, and shots fired this tick leave the turret.
+      // 5. Weapons and mines reload, except behind a raised shield. New mines are laid, and shots fired this tick leave
+      // the turret.
       for (const { robot, i } of inPlay) {
-        for (const name of WEAPONS) {
+        for (const name of ARMS) {
           const weapon = robot[name];
           if (weapon.reload > 0 && robot.state.shieldHeading === null) weapon.reload--;
           if (!weapon.firing) continue;
           weapon.firing = false;
           weapon.ammo--;
           // The tick it fires in is the first of its reload.
-          weapon.reload = (name === "gun" ? rules.gunReload : rules.missileReload) - 1;
+          weapon.reload = rules[`${name}Reload`] - 1;
           robot.statistics[name].fired++;
+          if (name === "mine") {
+            const { x, y } = robot.state;
+            const mine = { id: nextMine++, owner: i, x, y, liveAt: tick + rules.mineDelay };
+            mines.push(mine);
+            happened.push({ type: "mineLaid", robot: i, mine: mine.id });
+            continue;
+          }
           const projectile = {
             id: nextProjectile++,
             weapon: name,
@@ -645,20 +709,20 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           projectiles.push(projectile);
           happened.push({ type: "shot", robot: i, weapon: name, projectile: projectile.id });
         }
-        robot.state.gunAmmo = robot.gun.ammo;
-        robot.state.missileAmmo = robot.missile.ammo;
-        robot.state.gunReload = robot.gun.reload;
-        robot.state.missileReload = robot.missile.reload;
+        for (const name of ARMS) {
+          robot.state[`${name}Ammo`] = robot[name].ammo;
+          robot.state[`${name}Reload`] = robot[name].reload;
+        }
       }
 
-      // 6. Projectiles move; hits and blasts apply damage, unless a shield stops them. A destroyed robot's shots fly on.
-      const flight = flyProjectiles(
-        projectiles,
-        robots.map((robot) => robot.state),
-        arena,
-        rules,
-      );
+      // 6. Projectiles move and mines are set off; hits and blasts apply damage, unless a shield stops them. A
+      // destroyed robot's shots fly on, and its mines lie on. Who is hit is settled before any of the damage is done.
+      const states = robots.map((robot) => robot.state);
+      const flight = flyProjectiles(projectiles, states, arena, rules);
       projectiles = flight.flying;
+      const { lying, exploded, reached } = explodeMines(mines, reachedMines, flight.blasts, states, tick, rules);
+      mines = lying;
+      reachedMines = reached;
       const applyHit = (hit: Hit) => {
         const target = robots[hit.robot]!;
         if (coveredByShield(target.state, hit)) {
@@ -696,6 +760,11 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       // Blasts that caught nothing.
       for (const blast of blasts.values())
         happened.push({ type: "blast", robot: blast.owner, projectile: blast.projectile, x: blast.x, y: blast.y });
+      // Mines after shots, in the order they were laid. No shield stops them.
+      for (const { mine, hits } of exploded) {
+        happened.push({ type: "mineBlast", robot: mine.owner, mine: mine.id, x: mine.x, y: mine.y });
+        hits.forEach(hurt);
+      }
 
       // 7. Energy refills, or pays for a raised shield. A shield with none left drops.
       for (const { robot, i } of inPlay) {

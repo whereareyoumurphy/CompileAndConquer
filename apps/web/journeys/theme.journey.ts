@@ -58,6 +58,7 @@ test("health, energy, weapons and budget each say their number beside their bar"
   await expect(reading("Charge")).toHaveText("Chargeready");
   await expect(reading("Gun")).toHaveText("Gun100, ready");
   await expect(reading("Missiles")).toHaveText("Missiles8, ready");
+  await expect(reading("Mines")).toHaveText("Mines3, ready");
   await expect(reading("Budget")).toHaveText(/^Budget\d+ of 50 in setup$/);
   await goToTick(page, 1);
   await expect(reading("Budget")).toHaveText(/^Budget\d of 5$/);

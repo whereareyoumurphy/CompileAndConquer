@@ -20,7 +20,7 @@ const listed = (names: string[]) =>
 /**
  * The commentary on a whole battle, in plain language and in order, built from the
  * recording. It tells only the turning points: missiles that did damage or were stopped by a
- * shield, ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
+ * shield, mines and ramming that did damage, shields running out of energy, robots becoming damaged and then badly damaged, robots destroyed, and how it ended.
  */
 export function commentary(recording: Recording): Comment[] {
   const name = (robot: number) => recording.header.robots[robot]!.name;
@@ -28,7 +28,7 @@ export function commentary(recording: Recording): Comment[] {
   /** The worst each robot has been said to be: a mark it has passed is not told of again, even if it recovers. */
   const told = recording.header.robots.map((): Wear => "none");
   const comments: Comment[] = [];
-  // Within a tick: what ramming and missiles did and the shields that ran out, then who that left damaged, then who was destroyed.
+  // Within a tick: what ramming, missiles and mines did and the shields that ran out, then who that left damaged, then who was destroyed.
   for (const { tick, robots, happened } of recording.frames) {
     for (const happening of happened) {
       if (happening.type === "shieldOut") {
@@ -47,7 +47,10 @@ export function commentary(recording: Recording): Comment[] {
       const [toItself, toAnother] =
         weapon === "ramming"
           ? [`${name(by)} is hurt by its own ramming`, `${name(by)} rams ${name(robot)}`]
-          : [`${name(by)} is caught in its own blast`, `${name(by)}'s missile hits ${name(robot)}`];
+          : [
+              `${name(by)} is caught ${weapon === "mine" ? "by its own mine" : "in its own blast"}`,
+              `${name(by)}'s ${weapon} hits ${name(robot)}`,
+            ];
       comments.push({ tick, robot: by, text: `${by === robot ? toItself : toAnother} (-${points(damage)})` });
     }
     // The marks are the ones at which a robot begins to smoke and then to burn. Being destroyed has a line of its own.

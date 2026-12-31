@@ -43,6 +43,20 @@ export interface Ruleset {
   missileAmmo: number;
   /** How far a missile's blast reaches, measured to a robot's edge; damage falls to nothing there. */
   blastRadius: number;
+  /** The mines every robot starts with. */
+  mineAmmo: number;
+  /** Ticks from laying one mine to laying the next. */
+  mineReload: number;
+  /** Ticks after it is laid until a mine is live. Nothing sets it off before then. */
+  mineDelay: number;
+  /** How near a robot's edge comes to a live mine to set it off. */
+  mineTrigger: number;
+  /** Damage to a robot whose edge is at the centre of a mine's blast. */
+  mineDamage: number;
+  /** How far a mine's blast reaches, measured to a robot's edge; damage falls to nothing there. */
+  mineBlastRadius: number;
+  /** How far away a scan finds a mine. */
+  mineRadarRange: number;
   /** The energy every robot starts with, and the most it can hold. */
   startEnergy: number;
   /** Energy that comes back each tick while no shield is up. */
@@ -116,6 +130,13 @@ export const defaultRuleset: Ruleset = {
   missileReload: 120,
   missileAmmo: 8,
   blastRadius: 40,
+  mineAmmo: 3,
+  mineReload: 120,
+  mineDelay: 24,
+  mineTrigger: 10,
+  mineDamage: 35,
+  mineBlastRadius: 60,
+  mineRadarRange: 300,
   startEnergy: 100,
   energyRefill: 0.2,
   shieldUpkeep: 0.5,

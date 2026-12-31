@@ -6,7 +6,7 @@ import type { Ruleset } from "./ruleset.ts";
 
 export type Weapon = "gun" | "missile";
 /** What can do a robot damage. */
-export type Harm = Weapon | "ramming";
+export type Harm = Weapon | "mine" | "ramming";
 
 /** A shot in flight. */
 export interface Projectile {

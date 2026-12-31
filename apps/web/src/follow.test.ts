@@ -14,6 +14,7 @@ function battle(
   const frames = Array.from({ length: ticks + 1 }, (_, tick): Frame => ({
     tick,
     projectiles: [],
+    mines: [],
     happened: hits
       .filter(([at]) => at === tick)
       .map(([, by, robot]): Happening => ({
@@ -40,6 +41,8 @@ function battle(
         missileAmmo: 8,
         gunReload: 0,
         missileReload: 0,
+        mineAmmo: 3,
+        mineReload: 0,
         energy: 100,
         shieldHeading: null,
         shieldWait: 0,

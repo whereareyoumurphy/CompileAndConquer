@@ -34,6 +34,8 @@ export interface Findings {
   robots: RobotContact[];
   /** Nearest first. */
   missiles: Contact[];
+  /** Nearest first. A scan does not tell whose a mine is, nor whether it is live. */
+  mines: Contact[];
 }
 
 /**
@@ -44,6 +46,7 @@ export function scan(
   look: Look,
   others: { name: string; x: number; y: number; shieldUp: boolean }[],
   missiles: { x: number; y: number }[],
+  mines: { x: number; y: number }[],
   arena: Arena,
   rules: Ruleset,
   random: Random,
@@ -73,12 +76,17 @@ export function scan(
     if (found) robots.push({ name: other.name, shieldUp: other.shieldUp, ...found });
   }
   const seenMissiles = missiles.map(contact).filter((found) => found !== undefined);
+  const seenMines = mines
+    .filter((mine) => distanceAlong(mine.x - look.x, mine.y - look.y) <= rules.mineRadarRange)
+    .map(contact)
+    .filter((found) => found !== undefined);
   const obstacle = distanceToObstacle(arena, look, look.heading);
   return {
     wallSeen: obstacle <= rules.radarRange,
     wallDistance: Math.min(obstacle, rules.radarRange),
     robots: robots.sort(nearestFirst),
     missiles: seenMissiles.sort(nearestFirst),
+    mines: seenMines.sort(nearestFirst),
   };
 }
 

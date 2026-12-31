@@ -98,6 +98,21 @@ describe("a robot's readings at a tick of a recording", () => {
     expect(readingsAt(charging, 0, 3).chargeTicks).toBe(23);
   });
 
+  it("follow the mines left and when another can be laid", async () => {
+    const program = `onTick(() => { log(robot.mine); setSpeed(4); if (battle.tick === 3) layMine(); });`;
+    const laying = runBattle(
+      { arena: openField, robots: [{ name: "Laying", program }], seed: 1, timeLimit: 10 },
+      await loadSandbox(),
+    );
+    for (const entry of laying.private[0]!.log) {
+      if ("note" in entry) throw new Error(entry.message);
+      const [{ ammo, reloadTicks }] = entry.values as [{ ammo: number; reloadTicks: number }];
+      expect(readingsAt(laying, 0, entry.tick - 1).mine, `tick ${entry.tick}`).toEqual({ ammo, reloadTicks });
+    }
+    expect(readingsAt(laying, 0, 2).mine).toEqual({ ammo: 3, reloadTicks: 0 });
+    expect(readingsAt(laying, 0, 3).mine).toEqual({ ammo: 2, reloadTicks: 119 });
+  });
+
   it("count a weapon's reload down from the tick it fired: 20 ticks for the gun, 120 for the missile", () => {
     // The gun first fires in tick 1 and the missile in tick 3.
     expect(readingsAt(recording, 0, 0)).toMatchObject({

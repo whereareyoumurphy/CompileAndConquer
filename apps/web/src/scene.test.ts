@@ -10,6 +10,8 @@ const FRESH = {
   missileAmmo: 8,
   gunReload: 0,
   missileReload: 0,
+  mineAmmo: 3,
+  mineReload: 0,
   energy: 100,
   shieldHeading: null,
   shieldWait: 0,
@@ -35,6 +37,7 @@ const recording: Recording = {
     {
       tick: 0,
       projectiles: [],
+      mines: [],
       happened: [],
       robots: [
         { x: 100, y: 100, heading: 90, turretHeading: 90, speed: 0, ...FRESH },
@@ -44,6 +47,7 @@ const recording: Recording = {
     {
       tick: 1,
       projectiles: [],
+      mines: [],
       happened: [],
       robots: [
         { x: 104, y: 100, heading: 90, turretHeading: 102, speed: 4, ...FRESH },
@@ -53,6 +57,7 @@ const recording: Recording = {
     {
       tick: 2,
       projectiles: [],
+      mines: [],
       // Alpha looked east from where it stood at the end of tick 1.
       happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
       robots: [
@@ -63,6 +68,7 @@ const recording: Recording = {
     {
       tick: 3,
       projectiles: [],
+      mines: [],
       happened: [],
       robots: [
         { x: 116, y: 104, heading: 102, turretHeading: 120, speed: 6, ...FRESH },
@@ -113,6 +119,7 @@ describe("the scene at a moment of a recording", () => {
       ],
       scans: [],
       projectiles: [],
+      mines: [],
       blasts: [],
       impacts: [],
       smoke: [],
@@ -234,12 +241,14 @@ describe("the radar arcs in a scene", () => {
         {
           tick: 0,
           projectiles: [],
+          mines: [],
           happened: [],
           robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
         },
         {
           tick: 1,
           projectiles: [],
+          mines: [],
           happened: [{ type: "scan", robot: 0, heading: 90, width: 20 }],
           robots: [{ x: 100, y: 300, heading: 0, turretHeading: 0, speed: 0, ...FRESH }],
         },
@@ -326,6 +335,7 @@ const fight: Recording = (() => {
         { x: 200, y: 30, heading: 0, turretHeading: 180, speed: 0, ...FRESH, health: betaHealth(tick) },
       ],
       projectiles: flights[tick] ?? [],
+      mines: [],
       happened: happenings[tick] ?? [],
     })),
     result: NO_RESULT,
@@ -391,6 +401,7 @@ describe("the shots in a scene", () => {
         ...f,
         happened: [],
         projectiles: f.tick === 1 ? [{ id: 7, weapon: "gun", owner: 0, x: 240, y: 300, heading: 90 }] : [],
+        mines: [],
       })),
     };
     expect(sceneAt(walled, 1.25).projectiles.map(place)).toEqual([[245, 300]]);
@@ -522,6 +533,7 @@ describe("the trails in a scene", () => {
       frames: Array.from({ length: 101 }, (_, tick) => ({
         tick,
         projectiles: [],
+        mines: [],
         happened: [],
         robots: [{ x: 100 + tick, y: 100, heading: 90, turretHeading: 90, speed: 1, ...FRESH }],
       })),
@@ -548,6 +560,7 @@ const wearingDown: Recording = {
   frames: Array.from({ length: 301 }, (_, tick) => ({
     tick,
     projectiles: [],
+    mines: [],
     happened: tick === 200 ? [{ type: "destroyed" as const, robot: 0, by: 0, weapon: "missile" as const }] : [],
     robots: [
       {
@@ -738,6 +751,7 @@ describe("a shield in the scene", () => {
     const frames = Array.from({ length: 15 }, (_, tick) => ({
       tick,
       projectiles: [],
+      mines: [],
       happened: [],
       robots: [
         { ...recording.frames[0]!.robots[0]!, energy: 100 - tick, shieldHeading: headings[tick] ?? null },
@@ -831,6 +845,7 @@ describe("a charge in the scene", () => {
     frames: Array.from({ length: 15 }, (_, tick) => ({
       tick,
       projectiles: [],
+      mines: [],
       happened: tick === 3 ? [{ type: "charge", robot: 0 }] : [],
       robots: [
         { ...recording.frames[0]!.robots[0]!, chargeTicks: tick >= 3 && tick < ends ? 26 - tick : 0 },
@@ -871,5 +886,40 @@ describe("a ramming in the scene", () => {
       { x: 104, y: 100, amount: 15, weapon: "ramming" },
     ]);
     expect(robots.map(({ flash }) => flash)).toEqual([1, 1]);
+  });
+});
+
+describe("a mine in the scene", () => {
+  /** Alpha's mine lies at (300, 300) from tick 2, is live from tick 5, and goes off in tick 9. Beta's lies on. */
+  const mined: Recording = {
+    ...recording,
+    frames: Array.from({ length: 41 }, (_, tick) => ({
+      ...recording.frames[0]!,
+      tick,
+      mines: [
+        ...(tick >= 2 && tick < 9 ? [{ id: 1, owner: 0, x: 300, y: 300, liveAt: 5 }] : []),
+        { id: 2, owner: 1, x: 700, y: 700, liveAt: 1 },
+      ],
+      happened: tick === 9 ? [{ type: "mineBlast" as const, robot: 0, mine: 1, x: 300, y: 300 }] : [],
+    })),
+  };
+  const alphas = (time: number) => sceneAt(mined, time).mines.filter(({ owner }) => owner === 0);
+
+  it("lies there from the end of the tick it is laid in until it goes off, and says when it is live", () => {
+    const waiting = { owner: 0, x: 300, y: 300, live: false };
+    expect(alphas(1.9)).toEqual([]);
+    for (const time of [2, 4.9]) expect(alphas(time)).toEqual([waiting]);
+    for (const time of [5, 8.9]) expect(alphas(time)).toEqual([{ ...waiting, live: true }]);
+    expect(alphas(9)).toEqual([]);
+    expect(sceneAt(mined, 9).mines).toEqual([{ owner: 1, x: 700, y: 700, live: true }]);
+  });
+
+  it("has a blast that spreads to its own 60 units, not a missile's 40, with smoke and sparks", () => {
+    const { blasts } = sceneAt(mined, 12);
+    expect(blasts).toEqual([{ x: 300, y: 300, radius: 30, strength: 0.5 }]);
+    const { smoke, sparks } = sceneAt(mined, 11);
+    expect(smoke.length).toBeGreaterThan(0);
+    for (const puff of smoke) expect(Math.hypot(puff.x - 300, puff.y - 300)).toBeLessThanOrEqual(60);
+    expect(sparks.length).toBeGreaterThan(0);
   });
 });

@@ -63,7 +63,7 @@ export interface ScanResult extends Reply, Findings {}
 
 /** The answer to a scan that was not made: it found nothing. */
 export function refusedScan(reason: Reply["reason"]): ScanResult {
-  return { ok: false, reason, clamped: false, wallSeen: false, wallDistance: 0, robots: [], missiles: [] };
+  return { ok: false, reason, clamped: false, wallSeen: false, wallDistance: 0, robots: [], missiles: [], mines: [] };
 }
 
 /** The readings a program is given, fixed for the length of a tick. */
@@ -80,6 +80,9 @@ export interface Readings {
   gunReload: number;
   missileAmmo: number;
   missileReload: number;
+  mineAmmo: number;
+  /** Ticks until another mine can be laid. */
+  mineReload: number;
   energy: number;
   /** The compass heading the shield points along, or null while it is down. */
   shieldHeading: number | null;
@@ -97,7 +100,17 @@ export type ProgramEvent =
   | { type: "shotLanded"; event: { weapon: string; target: string; damage: number } }
   | { type: "robotDestroyed"; event: { name: string } };
 
-const ACTIONS = ["setSpeed", "turnTo", "turnBy", "aimTo", "aimBy", "raiseShield", "lowerShield", "charge"] as const;
+const ACTIONS = [
+  "setSpeed",
+  "turnTo",
+  "turnBy",
+  "aimTo",
+  "aimBy",
+  "raiseShield",
+  "lowerShield",
+  "charge",
+  "layMine",
+] as const;
 export type ActionName = (typeof ACTIONS)[number];
 
 /** What the battle provides to one robot's program. */
@@ -349,12 +362,13 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
   delete Math.random;
 
   return {
-    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, energy, shieldHeading, waitTicks, chargeTicks) {
+    read(tick, x, y, heading, speed, turretHeading, health, gunAmmo, gunReload, missileAmmo, missileReload, mineAmmo, mineReload, energy, shieldHeading, waitTicks, chargeTicks) {
       const weapon = (ammo, reloadTicks) => freeze({ ammo, reloadTicks, ready: ammo > 0 && reloadTicks === 0 });
       self = freeze({
         name, x, y, heading, speed, turretHeading, health,
         gun: weapon(gunAmmo, gunReload),
         missile: weapon(missileAmmo, missileReload),
+        mine: weapon(mineAmmo, mineReload),
         energy,
         // No heading at all crosses from the game as a negative one.
         shield: freeze({ up: shieldHeading >= 0, heading: shieldHeading >= 0 ? shieldHeading : 0, waitTicks }),
@@ -414,6 +428,8 @@ export function startProgram(
       r.gunReload,
       r.missileAmmo,
       r.missileReload,
+      r.mineAmmo,
+      r.mineReload,
       r.energy,
       r.shieldHeading ?? -1,
       r.shieldWait,

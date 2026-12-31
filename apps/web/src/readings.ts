@@ -1,9 +1,9 @@
 import type { Recording } from "@compile-and-conquer/engine";
 
-/** One weapon as it stood at the end of a tick. */
+/** One weapon, or the robot's mines, as it stood at the end of a tick. */
 export interface WeaponReadings {
   ammo: number;
-  /** Ticks until it can fire again; 0 when it is loaded. */
+  /** Ticks until it can fire again, or another mine be laid; 0 when it is loaded. */
   reloadTicks: number;
 }
 
@@ -27,6 +27,7 @@ export interface Readings {
   destroyed: boolean;
   gun: WeaponReadings;
   missile: WeaponReadings;
+  mine: WeaponReadings;
   energy: number;
   shield: ShieldReadings;
   /** Ticks left of the charge under way; 0 when there is none. */
@@ -53,6 +54,7 @@ export function readingsAt(recording: Recording, robot: number, tick: number): R
     destroyed: health === 0,
     gun: { ammo: state.gunAmmo, reloadTicks: state.gunReload },
     missile: { ammo: state.missileAmmo, reloadTicks: state.missileReload },
+    mine: { ammo: state.mineAmmo, reloadTicks: state.mineReload },
     energy,
     shield: { up: state.shieldHeading !== null, heading: state.shieldHeading ?? 0, waitTicks: state.shieldWait },
     chargeTicks: state.chargeTicks,

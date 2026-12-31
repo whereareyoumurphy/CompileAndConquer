@@ -93,6 +93,21 @@ describe("a file that is not a recording this game can play", () => {
     ["a robot that does not say if its shield is up", (c: any) => delete c.frames[40].robots[2].shieldHeading],
     ["a robot that does not say if it is charging", (c: any) => delete c.frames[40].robots[2].chargeTicks],
     ["a robot without a weapon's reload", (c: any) => delete c.frames[40].robots[2].gunReload],
+    ["a robot that does not say how many mines it has", (c: any) => delete c.frames[40].robots[2].mineAmmo],
+    ["a robot that does not say when it can lay another mine", (c: any) => delete c.frames[40].robots[2].mineReload],
+    ["a frame without its mines", (c: any) => delete c.frames[40].mines],
+    [
+      "a mine that does not say when it goes live",
+      (c: any) => c.frames[40].mines.push({ id: 1, owner: 0, x: 1, y: 2 }),
+    ],
+    [
+      "a mine laid by a robot not in the battle",
+      (c: any) => c.frames[40].mines.push({ id: 1, owner: 3, x: 1, y: 2, liveAt: 30 }),
+    ],
+    [
+      "a mine that exploded without saying where",
+      (c: any) => c.frames[40].happened.push({ type: "mineBlast", robot: 1, mine: 1 }),
+    ],
     [
       "a hit a shield stopped that does not say how much it stopped",
       (c: any) => c.frames[40].happened.push({ type: "shieldHit", robot: 1, by: 0, weapon: "gun" }),
@@ -169,6 +184,9 @@ describe("a file that is not a recording this game can play", () => {
         c.frames[40].happened.push({ type: "hit", robot: 1, by: 0, projectile: 1, damage: 5, bearing: 0, x: 1, y: 2 }),
     ],
     ["a ruleset without what a charge costs", (c: any) => delete c.header.ruleset.chargeCost],
+    ["a ruleset without how far a mine's blast reaches", (c: any) => delete c.header.ruleset.mineBlastRadius],
+    ["a ruleset without the mines robots start with", (c: any) => delete c.header.ruleset.mineAmmo],
+    ["statistics without a robot's mines", (c: any) => delete c.result.statistics[1].mine],
     ["statistics without a robot's charges", (c: any) => delete c.result.statistics[1].charge],
     ["a ruleset without the energy robots start with", (c: any) => delete c.header.ruleset.startEnergy],
     ["statistics that do not say what a shield stopped", (c: any) => delete c.result.statistics[1].shield],
