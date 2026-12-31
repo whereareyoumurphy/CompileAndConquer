@@ -252,29 +252,35 @@ function haveStatement(types: readonly Token[]): boolean {
   });
 }
 
+/** The line breaks inside these tokens, which Sucrase drops with them. It keeps only those between tokens. */
+const lineBreaksIn = (program: string, tokens: readonly Token[]) =>
+  tokens.map(({ start, end }) => program.slice(start, end).replaceAll(/[^\n]/g, "")).join("");
+
 /**
  * Prepares a program for its types to be taken out. Where a line ends without a semicolon, a
  * type can be all that keeps two statements apart, or a `return` and its value together. So a
- * semicolon is put where the types end, or the `return` where its value is. No line is moved.
+ * semicolon is put where the types end, or the `return` where its value is. The line breaks
+ * inside a type's text are put beside the types, where Sucrase keeps them. No line is moved.
  */
 function keepStatements(program: string, tokens: readonly Token[]): string {
   let kept = "";
   let copied = 0;
-  for (let first = 1; first < tokens.length; first++) {
+  for (let first = 0; first < tokens.length; first++) {
+    const before = tokens[first - 1];
     if (!tokens[first]!.isType) {
-      if (beginsDroppable(tokens, first)) {
+      if (before && beginsDroppable(tokens, first)) {
         // A statement begins here in any case, so the one before it may as well be ended.
         kept += `${program.slice(copied, tokens[first]!.start)};`;
         copied = tokens[first]!.start;
       }
       continue;
     }
-    if (tokens[first - 1]!.isType) continue;
+    if (before?.isType) continue;
     let after = first;
     while (tokens[after]?.isType) after++;
     const next = tokens[after];
     // Only a line break that the types stood beside can come to mean something else.
-    if (!next || !program.slice(tokens[first - 1]!.end, next.start).includes("\n")) continue;
+    if (!next || !program.slice(before?.end ?? 0, next.start).includes("\n")) continue;
     const types = tokens.slice(first, after);
 
     /** Whether a token has the next one beside it, on its own line. */
@@ -296,14 +302,20 @@ function keepStatements(program: string, tokens: readonly Token[]): string {
     }
     const isSign = next.type === TokenType.plus || next.type === TokenType.minus;
     const startsAfresh =
-      COULD_GO_ON.has(tokens[first - 1]!.type) &&
+      before !== undefined &&
+      COULD_GO_ON.has(before.type) &&
       !belongToNext(types) &&
       (CARRIES_ON.has(next.type) || (isSign && haveStatement(types)));
-    if (startsAfresh) {
-      // Two, since Sucrase takes the first to be the end of a type that is declared, and drops it too.
-      kept += `${program.slice(copied, next.start)};;`;
-      copied = next.start;
+    const lineBreaks = lineBreaksIn(program, types);
+    if (next.type === TokenType.arrow) {
+      // No line can begin with the arrow, so they go after the colon that begins its function's result.
+      kept += program.slice(copied, types[0]!.end) + lineBreaks;
+      copied = types[0]!.end;
+      continue;
     }
+    // Two, since Sucrase takes the first to be the end of a type that is declared, and drops it too.
+    kept += program.slice(copied, next.start) + lineBreaks + (startsAfresh ? ";;" : "");
+    copied = next.start;
   }
   return kept + program.slice(copied);
 }
@@ -321,7 +333,7 @@ function convertProgram(program: string): Verdict {
       // The sandbox runs modern JavaScript as it stands.
       disableESTransforms: true,
     });
-    // Sucrase keeps every line where it was.
+    // Every line is where it was, but for the rare names that ADR 0003 tells of.
     return { converted: { javascript: code, lines: code.split("\n").map((_, i) => i + 1) }, refusal: null };
   } catch (error) {
     if (isOverflow(error) || isReread(error)) throw error;
