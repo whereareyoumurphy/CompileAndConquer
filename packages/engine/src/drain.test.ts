@@ -142,8 +142,13 @@ describe("a battle that the drain ends", () => {
 
   it("is told apart from one that time ends, and from one that a destruction ends", () => {
     expect(battle(["", ""], 1547, SEED).result.ended).toBe("time-limit");
-    const mined = battle([onTicks({ 1: "layMine();", 150: "layMine();", 300: "layMine();" }), ""], 4320, SEED);
-    expect(mined.result.ended).toBe("last-robot-standing");
+    // In the last tick there is, the drain still gets the credit.
+    expect(battle(["", ""], 1548, SEED).result.ended).toBe("drain");
+    // Robot 1 destroys itself with its own mine, in the very tick that Robot 2 is brought down to 1 health.
+    const mined = battle([onTicks({ 1524: "layMine();" }), ""], 4320, SEED);
+    expect(healths(mined, [1547, 1548], 0)).toEqual([2, 0]);
+    expect(healths(mined, [1547, 1548], 1)).toEqual([2, 1]);
+    expect(mined.result).toMatchObject({ ended: "last-robot-standing", ticks: 1548 });
   });
 });
 

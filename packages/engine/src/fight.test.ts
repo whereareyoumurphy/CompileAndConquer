@@ -238,7 +238,7 @@ describe("the end of a battle", () => {
     ]);
   });
 
-  it("is only ever the time limit for a robot on its own", () => {
+  it("does not come at once for a robot on its own", () => {
     expect(battle([""], 50).result).toMatchObject({
       ended: "time-limit",
       ticks: 50,

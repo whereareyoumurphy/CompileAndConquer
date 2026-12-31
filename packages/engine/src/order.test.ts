@@ -24,6 +24,7 @@ const along = ({ x, y }: { x: number; y: number }, heading: number, far: number)
 const closeTo = ({ x, y }: { x: number; y: number }) => ({ x: expect.closeTo(x, 6), y: expect.closeTo(y, 6) });
 
 // The steps of a tick, in the order the spec lists them. Each test holds one step to coming after the one before it.
+// The radar's turn, part of step 1, has no test here until there is a radar that turns: see issue #108.
 // That 9 comes after 8 is held by the test in replenishments.test.ts of a robot destroyed as it would have taken one.
 describe("within a tick", () => {
   it("1. every program runs against the same snapshot, 2. and only then do shields go up", () => {
