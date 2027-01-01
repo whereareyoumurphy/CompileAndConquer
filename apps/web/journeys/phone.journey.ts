@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { editor, openGame, skipToResult, writeProgram } from "./playground.ts";
+import { backToTheCode, editor, openGame, runToResult, skipToResult, writeProgram } from "./playground.ts";
 
 // The game on a phone's screen, by touch.
 const UPRIGHT = { width: 412, height: 780 };
@@ -370,9 +372,11 @@ test("the line of commentary opens the whole of it, and a line there goes to its
   await expect(commentary(page), "the latest line is still in sight").toBeVisible();
 
   await lines.first().scrollIntoViewIfNeeded();
-  const first = (await lines.first().innerText()).replace(/^\S+\s+/, "");
+  const when = (await lines.first().getByRole("button").innerText()).trim();
   await lines.first().tap();
-  await expect(commentary(page)).toContainText(first);
+  // Not always that very line: a ramming has two in the same tick, and the latest is the second.
+  await expect(commentary(page)).toContainText(when);
+  await expect(clock(page)).toHaveText(when);
   // It is paused there, and can be played from the sheet.
   await sheet(page).getByRole("button", { name: "Play" }).tap();
   await expect(sheet(page).getByRole("button", { name: "Pause" })).toBeVisible();
@@ -508,15 +512,15 @@ test("a log of thousands of entries has only some of them on the page", async ({
   await expect(latest).toBeInViewport();
 });
 
-test("the readings fit in the sheet, however narrow it is", async ({ page }) => {
-  await openPhone(page);
-  await watch(page);
-  await moment(page).fill("100");
-  await robots(page).getByRole("button", { name: "Guard" }).tap();
-  await robots(page).getByRole("button", { name: "Guard" }).tap();
-  const readings = sheet(page).getByLabel("Guard's readings");
+/** Checks that no reading of the robot in the sheet is wider than its column, on phones of many sizes held either way. */
+async function expectReadingsToFit(page: Page, robot: string) {
+  const readings = sheet(page).getByLabel(`${robot}'s readings`);
   for (const [width, height] of [
     [320, 568],
+    [380, 780],
+    [390, 780],
+    [412, 780],
+    [430, 780],
     [568, 320],
     [667, 375],
     [740, 360],
@@ -524,9 +528,16 @@ test("the readings fit in the sheet, however narrow it is", async ({ page }) => 
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect(readings).toBeVisible();
-    // With numbers as long as they come.
     const over = await readings.evaluate((list) => {
-      const long: Record<string, string> = { Gun: "99, reload 16", Missiles: "8, reload 24", Position: "1000, 1000" };
+      // In place of what they are at the moment: about as long as each comes in a battle.
+      const long: Record<string, string> = {
+        Gun: "99, reload 20",
+        Missiles: "7, reload 120",
+        Mines: "2, reload 120",
+        Shield: "needs 10 energy",
+        Charge: "needs 40 energy",
+        Position: "1000, 1000",
+      };
       return [...list.children].flatMap((reading) => {
         const name = reading.querySelector("dt")!.textContent;
         const value = reading.querySelector("dd > :last-child")!;
@@ -541,6 +552,43 @@ test("the readings fit in the sheet, however narrow it is", async ({ page }) => 
     });
     expect(over, `at ${width} x ${height}`).toEqual([]);
   }
+}
+
+/** Opens the sheet at a robot's readings. */
+async function openReadings(page: Page, robot: string) {
+  const button = robots(page).getByRole("button", { name: robot });
+  if ((await button.getAttribute("aria-pressed")) !== "true") await button.tap();
+  await button.tap();
+}
+
+test("the readings fit in the sheet, however narrow it is", async ({ page }) => {
+  await openPhone(page);
+  await watch(page);
+  await moment(page).fill("100");
+  await openReadings(page, "Guard");
+  await expectReadingsToFit(page, "Guard");
+});
+
+test("the readings fit for a recording that leaves the budget out", async ({ page }) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  const result = await runToResult(page);
+  const downloading = page.waitForEvent("download");
+  await result.getByRole("button", { name: "Download recording" }).click();
+  const file = JSON.parse(gunzipSync(await readFile(await (await downloading).path())).toString());
+  delete file.private;
+  await backToTheCode(page).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Load recording", exact: true }).click();
+  const buffer = gzipSync(JSON.stringify(file));
+  await (await choosing).setFiles({ name: "no-budget.json.gz", mimeType: "application/gzip", buffer });
+  await expect(page.getByText("no-budget.json.gz")).toBeVisible();
+
+  await page.setViewportSize(UPRIGHT);
+  await moment(page).fill("50");
+  await openReadings(page, "Spinner");
+  await expect(sheet(page)).toContainText("not in this recording");
+  await expectReadingsToFit(page, "Spinner");
 });
 
 test("a sheet left open does not take the keyboard from the result", async ({ page }) => {

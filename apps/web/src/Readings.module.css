@@ -80,8 +80,13 @@
   grid-area: 2 / 1 / auto / -1;
 }
 
+/* Too long for half of any phone. */
+.narrow .sentence {
+  grid-column: 1 / -1;
+}
+
 /* By the width of the sheet: in half of most there is no room for "needs 40 energy". */
-@container (max-width: 379px) {
+@container (max-width: 389px) {
   .narrow {
     font-size: 14px;
   }
