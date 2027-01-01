@@ -37,8 +37,9 @@ export async function kindOfFile(file: Blob): Promise<FileKind | null> {
   }
 }
 
-/** Why a file of the other kind is refused by each button that opens files, and which button it is for. */
+/** Why a file of the other kind is refused by each button that opens files, and which button it is for. The one for recordings has a name of its own on a phone. */
 export const WRONG_BUTTON = {
-  import: "This is a recording, not a robot file. Open it with Load recording.",
+  import: (recordingButton = "Load recording") =>
+    `This is a recording, not a robot file. Open it with ${recordingButton}.`,
   loadRecording: "This is a robot file, not a recording. Bring it in with Import.",
 };

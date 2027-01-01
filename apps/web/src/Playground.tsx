@@ -5,6 +5,7 @@ import { battleEntries, checkVersions } from "./battleEntries.ts";
 import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./Playground.module.css";
 import { firstSetup, lineUp, setupRefusal, setupSummary, tidySetup, type Known, type Setup } from "./battleSetup.ts";
+import { chooseFile } from "./chooseFile.ts";
 import { ComputingPanel } from "./ComputingPanel.tsx";
 import { logBesideCode } from "./logView.ts";
 import { LogPanel } from "./LogPanel.tsx";
@@ -13,7 +14,7 @@ import { runRefusal } from "./problems.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { rememberedRadar, type RadarChoice } from "./radar.ts";
 import { ReferencePanel } from "./ReferencePanel.tsx";
-import { RobotsPanel, shown, type Selection } from "./RobotsPanel.tsx";
+import { RobotsPanel, shown, type Elsewhere, type Selection } from "./RobotsPanel.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
 import { SetupPanel } from "./SetupPanel.tsx";
@@ -31,6 +32,7 @@ interface Props {
   remembered: Pick<RobotStorage, "readSetup" | "writeSetup" | "readRadar" | "writeRadar">;
   /** Told the player's robots whenever they are read or changed here. */
   onRobots: (robots: Robot[]) => void;
+  elsewhere: Elsewhere;
 }
 
 const known = (robots: readonly Robot[], edited: boolean): Known => ({
@@ -48,7 +50,7 @@ const CHECK_DELAY = 250;
  * next battle, and the last battle's log or the reference. The battle screen has the battle. Both are always
  * on the page and one is out of sight, so nothing is lost in going from one to the other.
  */
-export function Playground({ battle, inSight, armoury, remembered, onRobots }: Props) {
+export function Playground({ battle, inSight, armoury, remembered, onRobots, elsewhere }: Props) {
   const { phase, screen, tell } = battle;
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -70,12 +72,17 @@ export function Playground({ battle, inSight, armoury, remembered, onRobots }: P
   });
   /** The choice of radar; null until the player chooses or the last choice has been read. */
   const [radar, setRadar] = useState<RadarChoice | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   // The editor, while one is open: why its program may not be run, the way to ask it for
   // the program as it stands, and the line of it to highlight.
   const [editorRefusal, setEditorRefusal] = useState<string | null>(null);
   const program = useRef<ProgramHandle | null>(null);
   const [highlight, setHighlight] = useState<{ line: number } | null>(null);
+  // A robot replaced or deleted on the phone's layout may be the one whose line it was.
+  const [changedThere, setChangedThere] = useState(elsewhere.changed);
+  if (elsewhere.changed !== changedThere) {
+    setChangedThere(elsewhere.changed);
+    setHighlight(null);
+  }
 
   useEffect(() => {
     let current = true;
@@ -217,7 +224,7 @@ export function Playground({ battle, inSight, armoury, remembered, onRobots }: P
       {screen === "setup" ? (
         <header className={styles.top}>
           <h1 className={styles.title}>Compile &amp; Conquer</h1>
-          <button type="button" className={styles.button} onClick={() => fileInput.current!.click()}>
+          <button type="button" className={styles.button} onClick={() => chooseFile((file) => void battle.load(file))}>
             Load recording
           </button>
           <button type="button" className={styles.button} disabled={phase.is === "idle"} onClick={battle.goBack}>
@@ -246,24 +253,11 @@ export function Playground({ battle, inSight, armoury, remembered, onRobots }: P
         </header>
       )}
       <Messages messages={battle.messages} onDismiss={battle.dismiss} />
-      <input
-        ref={fileInput}
-        // Every type of file is offered: a file is judged by what is in it, not by its name.
-        type="file"
-        hidden
-        aria-label="Recording file"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          // Cleared so that choosing the same file again is still a choice.
-          event.target.value = "";
-          if (file) void battle.load(file);
-        }}
-      />
-
       <div className={styles.code} hidden={screen !== "setup"}>
         {ready && (
           <RobotsPanel
             armoury={armoury}
+            elsewhere={elsewhere}
             samples={sampleRobots}
             checkVersions={checkVersions}
             refusals={refusals}

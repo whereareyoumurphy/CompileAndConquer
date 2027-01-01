@@ -1,0 +1,34 @@
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--danger-fill);
+}
+
+.question span {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.button {
+  composes: button from "./look/shapes.module.css";
+}
+
+.danger {
+  composes: button from "./look/shapes.module.css";
+  --rim: var(--danger);
+  --fill: var(--danger-button);
+  /* A long name is cut short: the question has all of it. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.danger:hover:not(:disabled) {
+  --fill: var(--danger-hover);
+}

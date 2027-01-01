@@ -2,6 +2,8 @@ import type { Arena } from "@compile-and-conquer/engine";
 import { useEffect, useRef, useState } from "react";
 import { ArenaPicker } from "./ArenaPicker.tsx";
 import { MOST_ROBOTS, TIME_LIMITS, versionChosen, versionToAdd } from "./battleSetup.ts";
+import { chooseFile } from "./chooseFile.ts";
+import { DeleteQuestion } from "./DeleteQuestion.tsx";
 import { robotColour } from "./look/robotColour.ts";
 import { phoneRefusal, withoutPlace, withPlace, type PhoneSetup, type PlaceChoice } from "./phoneSetup.ts";
 import styles from "./PhoneSetupScreen.module.css";
@@ -18,11 +20,29 @@ interface Props {
   robots: readonly Robot[];
   /** Which versions of them cannot fight: those are not offered. */
   refusals: Refusals;
+  /** True while something is being done to the robots. */
+  busy: boolean;
+  onImport: (file: File) => void;
+  onOpenRecording: (file: File) => void;
+  /** Deletes a robot and empties its places. If it cannot be done, the player is told why. */
+  onDelete: (robot: string) => Promise<void>;
   onRun: () => void;
 }
 
 /** The setup of a battle by touch: eight places to fill, the arena and the time limit, with Run always in reach. */
-export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, refusals, onRun }: Props) {
+export function PhoneSetupScreen({
+  setup,
+  onChange,
+  arenas,
+  samples,
+  robots,
+  refusals,
+  busy,
+  onImport,
+  onOpenRecording,
+  onDelete,
+  onRun,
+}: Props) {
   /** The place whose robot is being chosen, if one is. */
   const [choosing, setChoosing] = useState<number | null>(null);
   const refusal = phoneRefusal(setup);
@@ -41,6 +61,9 @@ export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, ref
     <>
       <header className={styles.top}>
         <h1>Compile &amp; Conquer</h1>
+        <button type="button" className={styles.button} onClick={() => chooseFile(onOpenRecording)}>
+          Open recording
+        </button>
       </header>
       <div className={styles.setup}>
         <div className={styles.places} role="group" aria-label="Places">
@@ -79,6 +102,9 @@ export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, ref
               +
             </button>
           </div>
+          <button type="button" className={styles.button} disabled={busy} onClick={() => chooseFile(onImport)}>
+            Import
+          </button>
           <p className={styles.note}>Robots are written on a computer. Import brings yours here.</p>
         </div>
       </div>
@@ -91,11 +117,18 @@ export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, ref
       {choosing !== null && (
         <RobotPicker
           place={choosing}
-          filled={choosing < setup.places.length}
+          held={setup.places[choosing] ?? null}
           samples={samples}
           robots={robots}
           refusals={refusals}
+          busy={busy}
           onClose={() => setChoosing(null)}
+          onDelete={async (robot) => {
+            await onDelete(robot);
+            // The places after an emptied one move up, so the list's own may no longer be the one it was opened for.
+            // If nothing was deleted, the list would be over the message that says why.
+            setChoosing((now) => (now === choosing ? null : now));
+          }}
           onChoose={(choice) => {
             onChange(choice ? withPlace(setup, choosing, choice) : withoutPlace(setup, choosing));
             setChoosing(null);
@@ -107,33 +140,27 @@ export function PhoneSetupScreen({ setup, onChange, arenas, samples, robots, ref
 }
 
 interface PickerProps {
-  /** The place, counted from 0, and whether a robot is in it. */
+  /** The place, counted from 0, and the robot in it. */
   place: number;
-  filled: boolean;
+  held: PlaceChoice | null;
   samples: readonly SampleRobot[];
   robots: readonly Robot[];
   refusals: Refusals;
+  busy: boolean;
   onClose: () => void;
+  onDelete: (robot: string) => void;
   /** Told the robot chosen for the place, or null to empty it. */
   onChoose: (choice: PlaceChoice | null) => void;
 }
 
 /** The robots there are to put in a place, each with a line on what it does: the player's own, then the sample robots. */
-function RobotPicker({ place, filled, samples, robots, refusals, onClose, onChoose }: PickerProps) {
+function RobotPicker({ place, held, samples, robots, refusals, busy, onClose, onDelete, onChoose }: PickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const opened = dialog.current!;
     opened.showModal();
     return () => opened.close();
   }, []);
-  const row = (key: string, name: string, line: string, choice: PlaceChoice | null) => (
-    <li key={key}>
-      <button type="button" className={styles.robot} disabled={!choice} onClick={() => onChoose(choice)}>
-        <strong>{name}</strong>
-        <span className={styles.note}>{line}</span>
-      </button>
-    </li>
-  );
   return (
     <dialog
       ref={dialog}
@@ -147,7 +174,7 @@ function RobotPicker({ place, filled, samples, robots, refusals, onClose, onChoo
     >
       <header className={styles.top}>
         <h1 id="picked-place">Place {place + 1}</h1>
-        {filled && (
+        {held && (
           <button type="button" className={styles.button} onClick={() => onChoose(null)}>
             Empty it
           </button>
@@ -157,18 +184,97 @@ function RobotPicker({ place, filled, samples, robots, refusals, onClose, onChoo
         </button>
       </header>
       <ul className={styles.robots}>
-        {robots.map((robot) => {
-          const choice = versionToAdd(robot, null, refusals);
-          const entering = versionChosen(robot, choice?.version ?? null);
-          return row(
-            robot.id,
-            robot.name,
-            choice ? `Yours, version ${entering.number}.` : "Yours. Cannot fight.",
-            choice,
-          );
-        })}
-        {samples.map(({ name, description }) => row(name, name, description, { sample: name }))}
+        {robots.map((robot) => (
+          <OwnRobot
+            key={robot.id}
+            robot={robot}
+            refusals={refusals}
+            held={held && "robot" in held && held.robot === robot.id ? held.version : null}
+            busy={busy}
+            onChoose={onChoose}
+            onDelete={() => onDelete(robot.id)}
+          />
+        ))}
+        {samples.map(({ name, description }) => (
+          <li key={name}>
+            <ChooseButton name={name} line={description} choice={{ sample: name }} onChoose={onChoose} />
+          </li>
+        ))}
       </ul>
     </dialog>
+  );
+}
+
+interface ChooseProps {
+  name: string;
+  line: string;
+  /** What is put in the place, or null for a robot that cannot be. */
+  choice: PlaceChoice | null;
+  onChoose: (choice: PlaceChoice | null) => void;
+}
+
+/** A robot in the list, to be tapped to put it in the place. */
+const ChooseButton = ({ name, line, choice, onChoose }: ChooseProps) => (
+  <button type="button" className={styles.robot} disabled={!choice} onClick={() => onChoose(choice)}>
+    <strong>{name}</strong>
+    <span className={styles.note}>{line}</span>
+  </button>
+);
+
+interface OwnProps {
+  robot: Robot;
+  refusals: Refusals;
+  /** The version of it in the place, if it is there: null is its latest. */
+  held: string | null;
+  busy: boolean;
+  onChoose: (choice: PlaceChoice | null) => void;
+  onDelete: () => void;
+}
+
+/** One of the player's robots in the list, with its versions to choose among and a way to delete it. */
+function OwnRobot({ robot, refusals, held, busy, onChoose, onDelete }: OwnProps) {
+  /** The version asked for; null is the latest. */
+  const [asked, setAsked] = useState(held);
+  const [confirming, setConfirming] = useState(false);
+  const choice = versionToAdd(robot, asked, refusals);
+  const entering = versionChosen(robot, choice?.version ?? null);
+  return (
+    <li>
+      <div className={styles.own}>
+        <ChooseButton
+          name={robot.name}
+          line={choice ? `Yours, version ${entering.number}.` : "Yours. Cannot fight."}
+          choice={choice}
+          onChoose={onChoose}
+        />
+        {choice && robot.versions.length > 1 && (
+          <select
+            className={styles.version}
+            aria-label={`Version of ${robot.name}`}
+            value={entering.id}
+            onChange={(event) => setAsked(event.target.value)}
+          >
+            {robot.versions.map(({ id, number }) => (
+              <option key={id} value={id} disabled={refusals.has(id)}>
+                v{number}
+                {refusals.has(id) && " (cannot fight)"}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          className={styles.button}
+          aria-label={`Delete ${robot.name}`}
+          aria-expanded={confirming}
+          onClick={() => setConfirming(!confirming)}
+        >
+          Delete
+        </button>
+      </div>
+      {confirming && (
+        <DeleteQuestion robot={robot} busy={busy} onDelete={onDelete} onKeep={() => setConfirming(false)} />
+      )}
+    </li>
   );
 }

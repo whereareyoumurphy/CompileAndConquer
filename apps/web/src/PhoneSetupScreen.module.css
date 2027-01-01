@@ -188,6 +188,28 @@
   opacity: 0.5;
 }
 
+/* One of the player's own, with its versions and Delete beside it. */
+.own {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.own .robot {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.version {
+  composes: button from "./look/shapes.module.css";
+  /* As wide as a number needs, not as the longest of its choices. */
+  width: 68px;
+}
+
 /* Held sideways, the places are beside the rest. */
 @media (orientation: landscape) {
   .setup {

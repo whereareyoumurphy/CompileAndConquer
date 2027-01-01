@@ -1,34 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editor, editorKey, openGame, runToResult, writeProgram } from "./playground.ts";
-
-const at = "2026-12-01T10:00:00.000Z";
-
-/** A robot file as the game writes one, with one robot that has these programs as its versions. */
-function robotFile(id: string, name: string, ...programs: string[]) {
-  const versions = programs.map((program, i) => ({
-    id: `${id}-${i + 1}`,
-    number: i + 1,
-    program,
-    created: at,
-    edited: at,
-  }));
-  const robots = [{ id, name, created: at, edited: at, versions }];
-  // Named as no robot file is: what is in it decides.
-  return {
-    name: "from-a-friend.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(JSON.stringify({ robotsFormatVersion: 2, exported: at, robots })),
-  };
-}
-
-async function choose(page: Page, button: string, file: ReturnType<typeof robotFile>) {
-  const choosing = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: button, exact: true }).click();
-  await (await choosing).setFiles(file);
-}
-
-/** What the player was told, with this in it. The code editor has alerts of its own, which are empty. */
-const message = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
+import { choose, editor, editorKey, message, openGame, robotFile, runToResult, writeProgram } from "./playground.ts";
 
 const mine = (page: Page) => page.getByRole("list", { name: "Your robots" });
 
@@ -122,7 +93,7 @@ test("a robot brought in by an answer given in a window made small can be given 
   await expect(keepBoth).toBeHidden();
   await places.first().click();
   const picker = page.getByRole("dialog", { name: "Place 1" });
-  await picker.getByRole("button", { name: "Stalker 2" }).click();
+  await picker.getByRole("button", { name: /^Stalker 2/ }).click();
   await expect(places.first()).toContainText("Stalker 2");
 });
 

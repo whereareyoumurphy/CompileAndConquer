@@ -112,7 +112,7 @@ All from the repo root.
 |---|---|
 | `pnpm test` | Runs the tests of the engine, the web app and the scripts in Node. The sample-robot ladder makes this take a little while. |
 | `pnpm test:browser` | Runs the tests that need a real browser, in headless Edge: storage, saving and opening recordings, the editor's language, determinism, and that the app mounts. |
-| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also setting up and watching a battle by touch on a phone-sized screen, that a battle runs in the game as it is served to a phone, and that everything can be reached by keyboard and all text can be read. |
+| `pnpm test:journeys` | Builds the game and plays whole journeys through it, in headless Chromium: from writing a program to reading its log, going between the two screens, and saving a recording and opening it again. Also setting up and watching a battle by touch on a phone-sized screen, importing a robot there and fighting with it, that a battle runs in the game as it is served to a phone, and that everything can be reached by keyboard and all text can be read. |
 | `pnpm typecheck` | Type-checks every package. |
 | `pnpm format` | Formats the code. |
 | `pnpm check` | Checks the formatting and lints the code, and changes nothing. |
@@ -213,7 +213,9 @@ The Playground has two screens, one for code and one for the battle.
 
 **On a phone**, and in any window narrower than 900 pixels or shorter than 500, the game is laid out for touch. Robots are not written there, so there is no editor. Nothing you have is changed by going from one layout to the other, and a battle on show stays where it was.
 
-- **Setup** has eight places. Tap one to choose its robot, or to empty it. Below them, or beside them with the phone held sideways, are the arenas and the time limit. The first visit offers one of every sample robot in Pillars, and after that you find it as you left it, apart from the setup on the code screen.
+- **Setup** has eight places. Tap one to choose its robot, or to empty it. Below them, or beside them with the phone held sideways, are the arenas, the time limit and **Import**. The first visit offers one of every sample robot in Pillars, and after that you find it as you left it, apart from the setup on the code screen.
+- **Your robots** come to the phone as files: **Export** or **Back up** on the computer, get the file to the phone, and **Import** it. They are then in the list for each place, where you can choose among the versions that can fight, or delete a robot. Their programs cannot be read on a phone.
+- **Recordings** are saved with **Save recording**, on the result, and opened with **Open recording**, at the top of the setup.
 - **In a battle** the arena fills the screen. The camera shows the whole **Arena**, follows the **Action**, or follows the chosen **Robot**: tap a robot, or its button, to choose it. Held upright, a battle starts by following your own robot, or the action if you have none in it; held sideways, it starts with the whole arena. Tap empty floor to hide the controls, and again to bring them back.
 - **View options**, behind the **⋯** button, are the radar, name tags, playback speed and **Skip to result**.
 - **To read more**, tap the chosen robot's button again, or the line of commentary. A sheet opens with the robot's readings, its log and the whole commentary, and the arena moves to the space left. Tap a line of the log or the commentary to go to its moment.

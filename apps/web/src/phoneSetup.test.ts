@@ -5,6 +5,7 @@ import {
   phoneRefusal,
   tidyPhoneSetup,
   withoutPlace,
+  withoutRobot,
   withPlace,
   type PhoneSetup,
 } from "./phoneSetup.ts";
@@ -53,6 +54,14 @@ describe("the places of a battle", () => {
   it("close up when one is emptied, so that each robot fights under its place's number and colour", () => {
     const emptied = withoutPlace(setup({ sample: "Bull" }, { sample: "Guard" }, { sample: "Hunter" }), 1);
     expect(emptied.places).toEqual([{ sample: "Bull" }, { sample: "Hunter" }]);
+  });
+});
+
+describe("the places of a robot that is deleted", () => {
+  it("are emptied, whichever version is in them", () => {
+    const places = [{ robot: "a", version: null }, { sample: "Bull" }, { robot: "a", version: "a-v1" }];
+    const left = withoutRobot(setup(...places, { robot: "b", version: null }), "a");
+    expect(left.places).toEqual([{ sample: "Bull" }, { robot: "b", version: null }]);
   });
 });
 
