@@ -13,10 +13,10 @@ export function CommentaryPanel({ recording, playback }: { recording: Recording;
   const list = useRef<HTMLOListElement>(null);
   useTimedList(list, comments, playback);
 
-  // Firefox makes a tab stop of whatever scrolls, unless told not to.
   // Built once for each battle, not on every tick.
   return useMemo(
     () => (
+      // Firefox makes a tab stop of whatever scrolls, unless told not to.
       <ol ref={list} tabIndex={-1} className={styles.comments} aria-label="Commentary">
         {comments.map((comment, i) => (
           <TimedRow

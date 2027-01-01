@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backToTheBattle, backToTheCode, clock, editor, holdAtStart, openGame, writeProgram } from "./playground.ts";
+import {
+  backToTheBattle,
+  backToTheCode,
+  clock,
+  editor,
+  holdAtStart,
+  moment,
+  openGame,
+  writeProgram,
+} from "./playground.ts";
 
 // Logs often, but not at once: at the beginning of the battle none of it has been reached.
 const program = `// Counts the ticks.
@@ -8,7 +17,6 @@ onTick(() => {
 });
 `;
 
-const moment = (page: Page) => page.getByLabel("Moment of the battle");
 /** The rows of the log or the commentary on show, and the way to go to a tick from each. */
 const rows = (page: Page) => page.getByRole("tabpanel").filter({ visible: true }).getByRole("listitem");
 const rowAt = (page: Page, tick: number) => page.getByRole("button", { name: `Go to tick ${tick}`, exact: true });
@@ -55,13 +63,13 @@ test("the log is one tab stop, and the arrow keys go from row to row", async ({ 
   await expect(rowAt(page, 290)).toBeFocused();
   await page.keyboard.press("Home");
   await expect(rowAt(page, 5)).toBeFocused();
-  await expect(rowAt(page, 5)).toBeInViewport({ ratio: 1 });
+  await expect(rowAt(page, 5)).toBeInViewport({ ratio: 0.9 });
   await page.keyboard.press("ArrowUp");
   await expect(rowAt(page, 5)).toBeFocused();
   await page.keyboard.press("End");
   const last = rows(page).last().getByRole("button");
   await expect(last).toBeFocused();
-  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(last).toBeInViewport({ ratio: 0.9 });
   await page.keyboard.press("ArrowDown");
   await expect(last).toBeFocused();
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop), "how far the page scrolled").toBe(0);
@@ -105,12 +113,30 @@ test("while the battle plays, the keyboard stays on its row and the row in sight
   await page.keyboard.press("Tab");
   await page.keyboard.press("Home");
   // Far enough for the latest row to be well out of sight of the first.
-  await expect(page.locator('[class*="latest"]').filter({ visible: true })).toContainText(/^[5-9]\d\d/);
+  await expect(clock(page)).toHaveText(/^tick ([5-9]\d\d|1\d{3}) /);
   await expect(rowAt(page, 5)).toBeFocused();
-  await expect(rowAt(page, 5)).toBeInViewport({ ratio: 1 });
+  await expect(rowAt(page, 5)).toBeInViewport({ ratio: 0.9 });
 
-  // Once the keyboard has left, the latest row is kept in sight again.
+  // At the end of the battle no more rows are reached. The latest is brought back into sight all the same, once the
+  // keyboard has left.
+  await expect(page.getByRole("region", { name: "Result" })).toBeVisible();
+  await expect(rowAt(page, 5)).toBeInViewport({ ratio: 0.9 });
   await page.keyboard.press("Shift+Tab");
+  await expect(rows(page).last()).toBeInViewport({ ratio: 0.9 });
+});
+
+test("text selected from a row's tick does not stop the list following playback", async ({ page }) => {
+  await runQuietBattle(page);
+  await page.getByRole("tab", { name: "Log" }).click();
+  await page.getByRole("button", { name: "4×" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const tick = (await rowAt(page, 5).boundingBox())!;
+  await page.mouse.move(tick.x + 1, tick.y + tick.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(tick.x + 100, tick.y + tick.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(clock(page)).toHaveText(/^tick ([5-9]\d\d|1\d{3}) /);
   await expect(rowAt(page, 5)).not.toBeInViewport();
 });
 

@@ -17,9 +17,9 @@ const tickOf = (row: Element) => row.querySelector<HTMLElement>(`.${styles.entry
 /**
  * Keeps a list of timed rows in step with playback, and makes it one tab stop. Rows not yet reached are dimmed and
  * the latest is highlighted and kept in sight. Tab goes to the latest, or to the first if none is reached, and the
- * arrow keys, Home and End go from row to row. While the keyboard is on a row, that row is the tab stop and playback
- * does not scroll the list. The rows are all on the page from the start, and only those whose state changed are
- * touched, so this is cheap enough to do on every animation frame.
+ * arrow keys, Home and End go from row to row. A row with the focus is the tab stop, and while the keyboard is on
+ * one, playback does not scroll the list. The rows are all on the page from the start, and only those whose state
+ * changed are touched, so this is cheap enough to do on every animation frame.
  */
 export function useTimedList(
   list: RefObject<HTMLElement | null>,
@@ -32,6 +32,8 @@ export function useTimedList(
     if (!element) return;
     const rows = element.children;
     let marked = -1;
+    /** Whether the keyboard has held the list where it is since the latest row was last brought into sight. */
+    let wasHeld = false;
     let stop: HTMLElement | null = null;
 
     /** The tick the keyboard is on, if it is on one. */
@@ -47,23 +49,36 @@ export function useTimedList(
       stop = next;
     };
 
+    const placeStop = () => {
+      const latest = rows[Math.max(0, entriesReached(items, playback.time) - 1)];
+      moveStop(heldTick() ?? (latest ? tickOf(latest) : null));
+    };
+
     const mark = () => {
       // Out of sight, nothing can be scrolled to: the marks catch up once the list is back on show.
       if (element.clientHeight === 0) return;
+      placeStop();
       const reached = entriesReached(items, playback.time);
-      const held = heldTick();
-      const landing = rows[Math.max(0, reached - 1)];
-      moveStop(held ?? (landing ? tickOf(landing) : null));
-      if (reached === marked) return;
-      // The first time all the rows are marked, and then only those between the old mark and the new.
-      const from = marked < 0 ? 0 : Math.min(reached, marked) - 1;
-      const to = marked < 0 ? rows.length : Math.max(reached, marked);
-      for (let i = Math.max(0, from); i < to && i < rows.length; i++) {
-        rows[i]!.classList.toggle(styles.future!, i >= reached);
-        rows[i]!.classList.toggle(styles.latest!, i === reached - 1);
+      const moved = reached !== marked;
+      if (moved) {
+        // The first time all the rows are marked, and then only those between the old mark and the new.
+        const from = marked < 0 ? 0 : Math.min(reached, marked) - 1;
+        const to = marked < 0 ? rows.length : Math.max(reached, marked);
+        for (let i = Math.max(0, from); i < to && i < rows.length; i++) {
+          rows[i]!.classList.toggle(styles.future!, i >= reached);
+          rows[i]!.classList.toggle(styles.latest!, i === reached - 1);
+        }
+        marked = reached;
       }
-      marked = reached;
-      if (held) return;
+      // A click gives a tick the focus too, but only the keyboard holds the list where it is.
+      if (heldTick()?.matches(":focus-visible")) {
+        wasHeld = true;
+        return;
+      }
+      // Once the keyboard has left the list, the latest row comes back into sight. Not when it was the mouse that
+      // took the focus to another part of the list: the rows would move under it.
+      if (!moved && !(wasHeld && !element.contains(document.activeElement))) return;
+      wasHeld = false;
       if (reached > 0) rows[reached - 1]?.scrollIntoView({ block: "nearest" });
       else element.scrollTop = 0;
     };
@@ -73,7 +88,7 @@ export function useTimedList(
       if (!move || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       const held = heldTick();
       if (!held) return;
-      const row = Array.from(rows).indexOf(held.parentElement!);
+      const row = Array.from(rows).indexOf(held.closest("li")!);
       // Nor does the key scroll anything, even where there is no further to go.
       event.preventDefault();
       const next = rows[move(row, rows.length - 1)]!;
@@ -83,8 +98,8 @@ export function useTimedList(
 
     element.addEventListener("keydown", onKeyDown);
     // At once, not on the next frame: Tab may be pressed again before it.
-    element.addEventListener("focusin", mark);
-    element.addEventListener("focusout", mark);
+    element.addEventListener("focusin", placeStop);
+    element.addEventListener("focusout", placeStop);
     let request = requestAnimationFrame(function loop() {
       mark();
       request = requestAnimationFrame(loop);
@@ -92,8 +107,8 @@ export function useTimedList(
     return () => {
       cancelAnimationFrame(request);
       element.removeEventListener("keydown", onKeyDown);
-      element.removeEventListener("focusin", mark);
-      element.removeEventListener("focusout", mark);
+      element.removeEventListener("focusin", placeStop);
+      element.removeEventListener("focusout", placeStop);
       // Another recording's rows can take the place of these in the same list.
       moveStop(null);
     };

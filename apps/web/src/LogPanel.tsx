@@ -73,11 +73,11 @@ export function LogPanel({ recording, robot, playback, onLine }: Props) {
     latest.current = onLine;
   });
 
-  // Firefox makes a tab stop of whatever scrolls, unless told not to.
   // Built once for each log, not on every tick.
   const entries = useMemo(
     () => (
       // A fresh list for each log, so marks made on one never carry over to another.
+      // Firefox makes a tab stop of whatever scrolls, unless told not to.
       <ol key={robot} ref={list} tabIndex={-1} className={styles.log}>
         {log.map((entry, i) => (
           <TimedRow

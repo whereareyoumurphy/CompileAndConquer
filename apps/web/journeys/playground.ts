@@ -60,6 +60,9 @@ export const backToTheBattle = (page: Page) => page.getByRole("button", { name: 
 /** What the clock of the battle on show says: the tick, of how many, and the time. */
 export const clock = (page: Page) => page.getByText(/^tick \d+ \/ \d+ · \d+:\d\d$/);
 
+/** The bar that goes to any moment of the battle on show. */
+export const moment = (page: Page) => page.getByLabel("Moment of the battle");
+
 /** Runs a battle, and goes to its result without watching it through. Gives the result. */
 export async function runToResult(page: Page) {
   await page.getByRole("button", { name: "Run" }).click();
@@ -72,7 +75,7 @@ export async function runToResult(page: Page) {
  */
 export async function holdAtStart(page: Page) {
   await page.getByRole("button", { name: "Pause" }).click();
-  await page.getByLabel("Moment of the battle").fill("0");
+  await moment(page).fill("0");
 }
 
 /** Goes to the result of the battle on show. */

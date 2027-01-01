@@ -7,6 +7,7 @@ import {
   editor,
   holdAtStart,
   message,
+  moment,
   openGame,
   robotFile,
   runToResult,
@@ -27,7 +28,6 @@ const run = (page: Page) => page.getByRole("button", { name: "Run", exact: true 
 const camera = (page: Page) => page.getByRole("group", { name: "Camera" }).getByRole("button", { pressed: true });
 const robots = (page: Page) => page.getByRole("group", { name: "Robots" });
 const clock = (page: Page) => page.getByRole("timer");
-const moment = (page: Page) => page.getByLabel("Moment of the battle");
 const commentary = (page: Page) => page.getByRole("status", { name: "Commentary" });
 const arena = (page: Page) => page.getByRole("region", { name: "Battle" }).locator("canvas").first();
 const sheet = (page: Page) => page.getByRole("region", { name: "Readings, log and commentary" });
