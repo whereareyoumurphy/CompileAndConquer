@@ -234,7 +234,7 @@ The Playground has two screens, one for code and one for the battle.
 - **Recordings** are saved with **Save recording**, on the result, and opened with **Open recording**, at the top of the setup.
 - **In a battle** the arena fills the screen. The camera shows the whole **Arena**, follows the **Action**, or follows the chosen **Robot**: tap a robot, or its button, to choose it. Held upright, a battle starts by following your own robot, or the action if you have none in it; held sideways, it starts with the whole arena. Tap empty floor to hide the controls, and again to bring them back.
 - **View options**, behind the **⋯** button, are the radar, name tags, playback speed and **Skip to result**.
-- **To read more**, tap the chosen robot's button again, or the line of commentary. A sheet opens with the robot's readings, its log and the whole commentary, and the arena moves to the space left. Tap a line of the log or the commentary to go to its moment.
+- **To read more**, tap the chosen robot's button again, or the line of commentary. A sheet opens with the robot's readings, its log and the whole commentary, and the arena moves to the space left. Tap a line of the log or the commentary to go to its moment. From the keyboard, Tab goes to the latest line of either list, the up and down arrows, Home and End move between lines, and Enter does what a tap does.
 - **The result** covers the screen. Tap a robot in it for the rest of its figures.
 - **When you leave the game**, for another app or by locking the phone, the battle pauses, and waits for you to press play. While one plays the screen stays awake, where the browser allows it.
 
