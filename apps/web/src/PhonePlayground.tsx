@@ -1,5 +1,5 @@
 import { systemArenas } from "@compile-and-conquer/engine";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { battleEntries, checkVersions } from "./battleEntries.ts";
 import { ComputingPanel } from "./ComputingPanel.tsx";
@@ -66,6 +66,11 @@ export function PhonePlayground({ battle, armoury, remembered, latest, busy, onI
     };
   }, [armoury, remembered, latest]);
 
+  const latestSetup = useRef(setup);
+  useLayoutEffect(() => {
+    latestSetup.current = setup;
+  });
+
   const change = (next: PhoneSetup) => {
     setSetup(next);
     void remembered.writePhoneSetup(next).catch(() => {});
@@ -100,10 +105,8 @@ export function PhonePlayground({ battle, armoury, remembered, latest, busy, onI
             onImport={onImport}
             onOpenRecording={(file) => void battle.load(file)}
             onDelete={async (robot) => {
-              if (!(await onDelete(robot))) return false;
-              // Written, so that its places stay empty even if it is brought in again.
-              change(withoutRobot(setup, robot));
-              return true;
+              // Written, so that its places stay empty even if it is brought in again. What was changed meanwhile stands.
+              if (await onDelete(robot)) change(withoutRobot(latestSetup.current ?? setup, robot));
             }}
             onRun={() => void run(newSeed())}
           />

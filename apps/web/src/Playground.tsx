@@ -5,8 +5,8 @@ import { battleEntries, checkVersions } from "./battleEntries.ts";
 import { BattlePlayer } from "./BattlePlayer.tsx";
 import styles from "./Playground.module.css";
 import { firstSetup, lineUp, setupRefusal, setupSummary, tidySetup, type Known, type Setup } from "./battleSetup.ts";
+import { chooseFile } from "./chooseFile.ts";
 import { ComputingPanel } from "./ComputingPanel.tsx";
-import { FileButton } from "./FileButton.tsx";
 import { logBesideCode } from "./logView.ts";
 import { LogPanel } from "./LogPanel.tsx";
 import { Messages } from "./Messages.tsx";
@@ -77,6 +77,12 @@ export function Playground({ battle, inSight, armoury, remembered, onRobots, els
   const [editorRefusal, setEditorRefusal] = useState<string | null>(null);
   const program = useRef<ProgramHandle | null>(null);
   const [highlight, setHighlight] = useState<{ line: number } | null>(null);
+  // A robot replaced or deleted on the phone's layout may be the one whose line it was.
+  const [changedThere, setChangedThere] = useState(elsewhere.changed);
+  if (elsewhere.changed !== changedThere) {
+    setChangedThere(elsewhere.changed);
+    setHighlight(null);
+  }
 
   useEffect(() => {
     let current = true;
@@ -218,9 +224,9 @@ export function Playground({ battle, inSight, armoury, remembered, onRobots, els
       {screen === "setup" ? (
         <header className={styles.top}>
           <h1 className={styles.title}>Compile &amp; Conquer</h1>
-          <FileButton className={styles.button} label="Recording file" onFile={(file) => void battle.load(file)}>
+          <button type="button" className={styles.button} onClick={() => chooseFile((file) => void battle.load(file))}>
             Load recording
-          </FileButton>
+          </button>
           <button type="button" className={styles.button} disabled={phase.is === "idle"} onClick={battle.goBack}>
             Back to the battle ▶
           </button>

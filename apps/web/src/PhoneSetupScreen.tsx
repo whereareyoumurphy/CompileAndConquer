@@ -2,8 +2,8 @@ import type { Arena } from "@compile-and-conquer/engine";
 import { useEffect, useRef, useState } from "react";
 import { ArenaPicker } from "./ArenaPicker.tsx";
 import { MOST_ROBOTS, TIME_LIMITS, versionChosen, versionToAdd } from "./battleSetup.ts";
+import { chooseFile } from "./chooseFile.ts";
 import { DeleteQuestion } from "./DeleteQuestion.tsx";
-import { FileButton } from "./FileButton.tsx";
 import { robotColour } from "./look/robotColour.ts";
 import { phoneRefusal, withoutPlace, withPlace, type PhoneSetup, type PlaceChoice } from "./phoneSetup.ts";
 import styles from "./PhoneSetupScreen.module.css";
@@ -24,8 +24,8 @@ interface Props {
   busy: boolean;
   onImport: (file: File) => void;
   onOpenRecording: (file: File) => void;
-  /** Deletes a robot and empties its places, and gives whether it was done. */
-  onDelete: (robot: string) => Promise<boolean>;
+  /** Deletes a robot and empties its places. If it cannot be done, the player is told why. */
+  onDelete: (robot: string) => Promise<void>;
   onRun: () => void;
 }
 
@@ -61,9 +61,9 @@ export function PhoneSetupScreen({
     <>
       <header className={styles.top}>
         <h1>Compile &amp; Conquer</h1>
-        <FileButton className={styles.button} label="Recording file" onFile={onOpenRecording}>
+        <button type="button" className={styles.button} onClick={() => chooseFile(onOpenRecording)}>
           Open recording
-        </FileButton>
+        </button>
       </header>
       <div className={styles.setup}>
         <div className={styles.places} role="group" aria-label="Places">
@@ -102,9 +102,9 @@ export function PhoneSetupScreen({
               +
             </button>
           </div>
-          <FileButton className={styles.button} disabled={busy} label="Robot file" onFile={onImport}>
+          <button type="button" className={styles.button} disabled={busy} onClick={() => chooseFile(onImport)}>
             Import
-          </FileButton>
+          </button>
           <p className={styles.note}>Robots are written on a computer. Import brings yours here.</p>
         </div>
       </div>
@@ -124,8 +124,10 @@ export function PhoneSetupScreen({
           busy={busy}
           onClose={() => setChoosing(null)}
           onDelete={async (robot) => {
+            await onDelete(robot);
             // The places after an emptied one move up, so the list's own may no longer be the one it was opened for.
-            if (await onDelete(robot)) setChoosing(null);
+            // If nothing was deleted, the list would be over the message that says why.
+            setChoosing((now) => (now === choosing ? null : now));
           }}
           onChoose={(choice) => {
             onChange(choice ? withPlace(setup, choosing, choice) : withoutPlace(setup, choosing));

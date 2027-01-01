@@ -100,3 +100,6 @@ export async function choose(page: Page, button: string, file: ReturnType<typeof
   await page.getByRole("button", { name: button, exact: true }).click();
   await (await choosing).setFiles(file);
 }
+
+/** What the player was told, with this in it. The code editor has alerts of its own, which are empty. */
+export const message = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });

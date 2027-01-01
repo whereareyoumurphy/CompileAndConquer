@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
+import { chooseFile } from "./chooseFile.ts";
 import { DeleteQuestion } from "./DeleteQuestion.tsx";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
-import { FileButton } from "./FileButton.tsx";
+import { keepStorage } from "./keepStorage.ts";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
 import { backupFileName, robotFileName } from "./robotFile.ts";
 import type { Robot } from "./robotStorage.ts";
@@ -170,11 +171,7 @@ export function RobotsPanel({
     // Nothing is set until the armoury has answered, so this is not a second render on the heels of the first.
     // oxlint-disable-next-line react/set-state-in-effect
     void reload();
-    // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
-    void navigator.storage
-      ?.persist?.()
-      .then(setKept)
-      .catch(() => setKept(false));
+    void keepStorage().then(setKept);
   }, [reload]);
 
   // Another tab may have changed the robots while this one was out of sight: coming back
@@ -286,14 +283,14 @@ export function RobotsPanel({
           >
             New robot
           </button>
-          <FileButton
+          <button
+            type="button"
             className={styles.button}
             disabled={busy || robots === null}
-            label="Robot file"
-            onFile={(file) => void importFile(file)}
+            onClick={() => chooseFile((file) => void importFile(file))}
           >
             Import
-          </FileButton>
+          </button>
         </div>
 
         {unread && (

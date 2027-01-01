@@ -5,6 +5,7 @@ import {
   backToTheCode,
   choose,
   editor,
+  message,
   openGame,
   robotFile,
   runToResult,
@@ -622,8 +623,6 @@ test("a sheet left open does not take the keyboard from the result", async ({ pa
   await expect(sheet(page)).toBeVisible();
 });
 
-/** What the player was told, with this in it. */
-const message = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 /** Opens the list of robots for a place, counted from 1. */
 async function openPlace(page: Page, place: number) {
   await places(page)
@@ -807,4 +806,33 @@ test("what is imported or deleted in a window made small is so in the editor whe
   await page.setViewportSize(COMPUTER);
   await expect(page.getByRole("list", { name: "Your robots" }).getByRole("listitem")).toHaveCount(1);
   await expect(page.getByLabel("Robot name")).toHaveValue("Robot 1");
+});
+
+test("a file chosen after its button has left the page is still opened", async ({ page }) => {
+  await openPhone(page);
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open recording" }).tap();
+  const chooser = await choosing;
+  await page.setViewportSize(COMPUTER);
+  await expect(editor(page)).toBeVisible();
+  await chooser.setFiles(robotFile("friend", "Stalker", ""));
+  await expect(message(page, "Bring it in with Import.")).toBeVisible();
+});
+
+test("a robot that could not be deleted from a phone keeps its place, and the player is told", async ({ page }) => {
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", says("one")));
+  await (await openPlace(page, 1)).getByRole("button", { name: /^Stalker/ }).tap();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.delete = () => {
+      throw new Error("broken");
+    };
+  });
+  const picker = await openPlace(page, 1);
+  await picker.getByRole("button", { name: "Delete Stalker" }).tap();
+  await picker.getByRole("alertdialog").getByRole("button", { name: "Delete Stalker" }).tap();
+  // Not behind the list.
+  await expect(picker).toBeHidden();
+  await expect(message(page, "could not be saved to this browser's storage")).toBeVisible();
+  await expect(places(page).first()).toHaveText("1Stalker v1");
 });

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { Armoury } from "./armoury.ts";
 import { checkVersions } from "./battleEntries.ts";
+import { keepStorage } from "./keepStorage.ts";
 import { PhonePlayground } from "./PhonePlayground.tsx";
 import { Playground } from "./Playground.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
@@ -31,7 +32,7 @@ export function Game({ armoury, remembered }: Props) {
   const battle = useBattle();
   const [opened, setOpened] = useState(!phone);
   if (!phone && !opened) setOpened(true);
-  /** The player's robots as last read after a change: out of sight, the Playground for a computer may still finish an import. */
+  /** The player's robots as either layout last read them: out of sight, the Playground for a computer may still finish an import. */
   const [robots, setRobots] = useState<Robot[] | null>(null);
 
   // What a phone does to the robots is held here too, so that a question about an import outlasts the change as well.
@@ -50,8 +51,7 @@ export function Game({ armoury, remembered }: Props) {
     recordingButton: "Open recording",
     onBrought(brought) {
       setChanged(brought);
-      // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
-      void navigator.storage?.persist?.().catch(() => {});
+      void keepStorage();
     },
   });
   const remove = (id: string) =>

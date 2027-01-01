@@ -1,8 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { choose, editor, editorKey, openGame, robotFile, runToResult, writeProgram } from "./playground.ts";
-
-/** What the player was told, with this in it. The code editor has alerts of its own, which are empty. */
-const message = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
+import { choose, editor, editorKey, message, openGame, robotFile, runToResult, writeProgram } from "./playground.ts";
 
 const mine = (page: Page) => page.getByRole("list", { name: "Your robots" });
 
