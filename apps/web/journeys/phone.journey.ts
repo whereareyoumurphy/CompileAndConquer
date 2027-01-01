@@ -673,6 +673,9 @@ test("while the battle plays, a phone's log stays where the keyboard is, and fol
       bar.value = "300";
       bar.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // Until the list has caught up there may be no Earlier button, and Tab would go past the rows.
+    await expect(latestRow(page)).toBeInViewport();
+    await expect(sheet(page).getByRole("button", { name: "Earlier" })).toBeVisible();
     await sheet(page).getByRole("button", { name: "Play" }).tap();
   }
 });
@@ -755,6 +758,38 @@ test("by keyboard, Tab goes on from where Earlier and Later left off in a phone'
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(focusedRow(page)).toContainText(`entry ${latest + 10}`);
+});
+
+test("a phone's log stays where the keyboard is after a button first clicked has gone", async ({ page }) => {
+  await openLongLog(page);
+  test.slow();
+  const earlier = sheet(page).getByRole("button", { name: "Earlier" });
+  await sheet(page).getByRole("tab", { name: "Log" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Home");
+  const first = () => entryIn(logRows(page).first());
+  for (const from of [30, 60]) {
+    await logRows(page).last().getByRole("button").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(first).toBe(from);
+  }
+  await earlier.click();
+  await expect.poll(first).toBe(30);
+  // In Safari a click does not give a button the focus.
+  await earlier.focus();
+  await page.keyboard.press("Enter");
+  await expect(earlier).toHaveCount(0);
+  const row = logRows(page).filter({ hasText: /entry 30(?!\d)/ });
+  await expect(row.getByRole("button")).toBeFocused();
+
+  // Played without a press, so that the row keeps the focus.
+  await sheet(page)
+    .getByRole("button", { name: "Play" })
+    .evaluate((play: HTMLElement) => play.click());
+  await expect.poll(async () => Number(await moment(page).inputValue())).toBeGreaterThan(360);
+  await expect(row.getByRole("button")).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 0.9 });
 });
 
 /** Checks that no reading of the robot in the sheet is wider than its column, on phones of many sizes held either way. */

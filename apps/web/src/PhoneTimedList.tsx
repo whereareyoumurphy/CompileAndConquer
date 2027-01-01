@@ -131,7 +131,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
 
   const scrolled = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  /** The Earlier or Later button, while it has the focus, and whether it was the keyboard that went to it. */
+  /** The Earlier or Later button, while it has the focus, and whether it was the keyboard that last used it. */
   const onButton = useRef<{ button: Element; byKeyboard: boolean } | null>(null);
 
   /** Takes in that a row has the focus. Only the keyboard holds the list where it is. */
@@ -263,7 +263,9 @@ export function PhoneTimedList<Item extends { tick: number }>({
     };
   }, [count]);
 
-  const turnPage = (direction: 1 | -1) => {
+  const turnPage = (direction: 1 | -1, { detail }: React.MouseEvent) => {
+    // A press of a key has a detail of 0. The button may have got the focus the other way.
+    if (onButton.current) onButton.current.byKeyboard = detail === 0;
     const entry = direction === -1 ? from : to - 1;
     const next = Math.max(0, Math.min(count - MOST_SHOWN, from + (direction * MOST_SHOWN) / 2));
     setShown((was) => ({
@@ -295,7 +297,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
     // Firefox makes a tab stop of whatever scrolls, unless told not to.
     <div ref={scrolled} tabIndex={-1} className={styles.scrolled}>
       {from > 0 && (
-        <button type="button" className={styles.more} onClick={() => turnPage(-1)}>
+        <button type="button" className={styles.more} onClick={(event) => turnPage(-1, event)}>
           ▴ Earlier
         </button>
       )}
@@ -303,7 +305,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
         {rows}
       </ol>
       {to < count && (
-        <button type="button" className={styles.more} onClick={() => turnPage(1)}>
+        <button type="button" className={styles.more} onClick={(event) => turnPage(1, event)}>
           ▾ Later
         </button>
       )}
