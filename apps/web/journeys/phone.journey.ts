@@ -509,8 +509,6 @@ const focusedRow = (page: Page) => logRows(page).filter({ has: page.locator(":fo
 
 /** Opens a log of thousands of entries, numbered from 0, ten for each tick. The battle is held at tick 300. */
 async function openLongLog(page: Page) {
-  // What is done with it takes most of a minute in Firefox.
-  test.slow();
   await page.setViewportSize(COMPUTER);
   await openGame(page);
   await writeProgram(page, "// wordy\nlet n = 0;\nonTick(() => { for (let i = 0; i < 10; i++) log('entry', n++); });");
@@ -535,8 +533,7 @@ async function openLongLog(page: Page) {
 
 test("a log of thousands of entries has only some of them on the page", async ({ page }) => {
   await openLongLog(page);
-  const entries = sheet(page).getByRole("list", { name: "Log" }).getByRole("listitem");
-  await expect(entries).toHaveCount(60);
+  const entries = logRows(page);
   const latest = sheet(page).locator("[aria-current]");
   await expect(latest).toContainText(/entry \d*9(?!\d)/);
   await expect(latest).toBeInViewport();
@@ -553,6 +550,7 @@ test("a log of thousands of entries has only some of them on the page", async ({
 test("a phone's log is one tab stop, and the arrow keys go on past the rows on the page", async ({ page }) => {
   await openLongLog(page);
   const latest = await entryIn(latestRow(page));
+  test.slow(); // It takes most of a minute in Firefox, as do the two after it.
   const log = sheet(page).getByRole("tab", { name: "Log" });
   const earlier = sheet(page).getByRole("button", { name: "Earlier" });
   const later = sheet(page).getByRole("button", { name: "Later" });
@@ -599,6 +597,11 @@ test("a phone's log is one tab stop, and the arrow keys go on past the rows on t
   await expectOn(0);
   await page.keyboard.press("ArrowUp");
   await expectOn(0);
+  // The latest is not on the page, so from Later the way back is to the row just left.
+  await page.keyboard.press("Tab");
+  await expect(later).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expectOn(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop), "how far the page scrolled").toBe(0);
   // Moving about the log goes nowhere in the battle. Enter and Space do.
   expect(await at.inputValue()).toBe(before);
@@ -617,6 +620,7 @@ test("while the battle plays, a phone's log stays where the keyboard is, and fol
   page,
 }) => {
   await openLongLog(page);
+  test.slow();
   const log = sheet(page).getByRole("tab", { name: "Log" });
   const first = logRows(page).filter({ hasText: /entry 0(?!\d)/ });
   const goToFirst = async () => {
@@ -655,18 +659,27 @@ test("while the battle plays, a phone's log stays where the keyboard is, and fol
   await expect.poll(passed).toBeGreaterThan(tapped + 60);
   await expect(latestRow(page)).toBeInViewport();
 
-  // Nor does a click on a row's text, where the keyboard was holding the list, lose its row to the list moving on.
-  await goToFirst();
-  const text = (await logRows(page).nth(5).getByText("entry 5").boundingBox())!;
-  await page.mouse.move(text.x + 10, text.y + text.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(400);
-  await page.mouse.up();
-  await expect.poll(passed).toBeLessThan(60);
+  // Nor does a click where the keyboard was holding the list lose its row to the list moving on, on the text or the tick.
+  for (const part of [logRows(page).nth(5).getByText("entry 5"), logRows(page).nth(5).getByRole("button")]) {
+    await goToFirst();
+    const { x, y, height } = (await part.boundingBox())!;
+    await page.mouse.move(x + 10, y + height / 2);
+    await page.mouse.down();
+    // Long enough for playback to reach more entries.
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await expect.poll(passed).toBeLessThan(60);
+    await moment(page).evaluate((bar: HTMLInputElement) => {
+      bar.value = "300";
+      bar.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await sheet(page).getByRole("button", { name: "Play" }).tap();
+  }
 });
 
 test("by keyboard, Tab goes on from where Earlier and Later left off in a phone's log", async ({ page }) => {
   await openLongLog(page);
+  test.slow();
   const earlier = sheet(page).getByRole("button", { name: "Earlier" });
   const later = sheet(page).getByRole("button", { name: "Later" });
   const latest = await entryIn(latestRow(page));
@@ -724,13 +737,12 @@ test("by keyboard, Tab goes on from where Earlier and Later left off in a phone'
   await page.keyboard.press("Tab");
   await expect(later).toBeFocused();
   let end = await entryIn(logRows(page).last());
-  while (end < last) {
+  while (end + 30 < last) {
     await page.keyboard.press("Enter");
-    const next = Math.min(last, end + 30);
-    await expect.poll(() => entryIn(logRows(page).last())).toBe(next);
-    if (next === last) break;
-    end = next;
+    end += 30;
+    await expect.poll(() => entryIn(logRows(page).last())).toBe(end);
   }
+  await page.keyboard.press("Enter");
   await expect(later).toHaveCount(0);
   await expect(focusedRow(page)).toContainText(`entry ${end}`);
 

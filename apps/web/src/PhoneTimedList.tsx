@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { entriesReached, firstShown, MOST_SHOWN } from "./logView.ts";
 import styles from "./PhoneTimedList.module.css";
 import { clockText } from "./playback.ts";
@@ -81,18 +81,21 @@ interface Shown {
   from: number;
   /** How many entries had been reached. */
   reached: number;
-  /** The entry the player had got to when they asked for more, until playback reaches another. */
-  turnedFrom: number | null;
-  /** The entry to bring into sight, if any, and whether the keyboard goes to it. Before the first is the very top. */
-  bring: { entry: number; block: ScrollLogicalPosition; focus?: boolean } | null;
+  /** The entry the player had got to when they left the latest one behind, until playback reaches another. */
+  leftAt: number | null;
+  /** Whether the keyboard has held the list where it is since the latest entry was last brought back. */
+  held: boolean;
+  /** The entry to bring into sight, or null for the very top, and whether the keyboard goes to it. */
+  bring: { entry: number | null; block: ScrollLogicalPosition; focus?: boolean };
 }
 
 /** The part with the latest entry, for a list that was shown starting with `from`. */
 const withLatest = (from: number, reached: number, count: number): Shown => ({
   from: firstShown(from, reached, count),
   reached,
-  turnedFrom: null,
-  bring: { entry: reached - 1, block: "nearest" },
+  leftAt: null,
+  held: false,
+  bring: { entry: reached > 0 ? reached - 1 : null, block: "nearest" },
 });
 
 /**
@@ -114,54 +117,62 @@ export function PhoneTimedList<Item extends { tick: number }>({
   const [shown, setShown] = useState(() => withLatest(0, reached, count));
   /** The entry with the focus, and whether it was the keyboard that went to it. */
   const [focused, setFocused] = useState<{ entry: number; byKeyboard: boolean } | null>(null);
+  /** Whether the mouse button is held down on the list. Rows that moved under it would lose its click. */
+  const [pressed, setPressed] = useState(false);
   // Playback going on brings the latest entry back, wherever the player had gone, unless the keyboard is on a row.
-  if (shown.reached !== reached)
-    setShown(focused?.byKeyboard ? { ...shown, reached, turnedFrom: null } : withLatest(shown.from, reached, count));
-  const { from, turnedFrom, bring } = shown;
+  if (shown.reached !== reached && !pressed)
+    setShown(focused?.byKeyboard ? { ...shown, reached, leftAt: null } : withLatest(shown.from, reached, count));
+  const { from, leftAt, bring } = shown;
   const to = Math.min(count, from + MOST_SHOWN);
-  const wanted = focused?.entry ?? turnedFrom ?? reached - 1;
+  // A row that has left the page took the focus with it, and not every browser tells of that.
+  if (focused && (focused.entry < from || focused.entry >= to)) setFocused(null);
+  const wanted = focused?.entry ?? leftAt ?? reached - 1;
   const stop = Math.max(from, Math.min(to - 1, wanted));
 
   const scrolled = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   /** The Earlier or Later button, while it has the focus, and whether it was the keyboard that went to it. */
   const onButton = useRef<{ button: Element; byKeyboard: boolean } | null>(null);
-  /** Whether the keyboard has held the list where it is since the latest entry was last brought back. */
-  const wasHeld = useRef(false);
+
+  /** Takes in that a row has the focus. Only the keyboard holds the list where it is. */
+  const onRow = useCallback((entry: number, byKeyboard: boolean) => {
+    setFocused({ entry, byKeyboard });
+    if (byKeyboard) setShown((was) => ({ ...was, held: true }));
+  }, []);
 
   // Once for each: while the keyboard holds the list, playback goes on without bringing it there again.
   useLayoutEffect(() => {
-    const row = bring && list.current!.children[bring.entry - from];
-    if (row) {
-      if (bring.focus) tickOf(row).focus({ preventScroll: true });
-      row.scrollIntoView({ block: bring.block });
-    } else if (bring) scrolled.current!.scrollTop = 0;
+    if (bring.entry === null) {
+      scrolled.current!.scrollTop = 0;
+      return;
+    }
+    const row = list.current!.children[bring.entry - from];
+    if (!row) return;
+    if (bring.focus) tickOf(row).focus({ preventScroll: true });
+    row.scrollIntoView({ block: bring.block });
   }, [bring, from]);
 
-  // A button goes when there is no more that way, and would take the focus with it.
+  // Before the browser takes in another key: what it does depends on the rows on the page and the one with the focus.
   useLayoutEffect(() => {
-    const gone = onButton.current;
-    if (!gone || gone.button.isConnected) return;
-    onButton.current = null;
-    if (document.activeElement !== document.body) return;
-    setFocused({ entry: stop, byKeyboard: gone.byKeyboard });
-    wasHeld.current ||= gone.byKeyboard;
-    tickOf(list.current!.children[stop - from]!).focus({ preventScroll: true });
-  }, [from, stop]);
-
-  // Not only on each frame or after it: a key may be pressed again at once.
-  useLayoutEffect(() => {
-    const all = scrolled.current!;
+    const box = scrolled.current!;
     const rowsOf = list.current!;
     const entryOf = (tick: Element) => from + Array.from(rowsOf.children).indexOf(tick.closest("li")!);
 
     const onFocusIn = ({ target }: FocusEvent) => {
       // A click beside the rows' ticks. What to do about it waits until the mouse button is let go of.
-      if (target === all) return;
+      if (target === box) return;
       const element = target as HTMLElement;
-      const byKeyboard = element.matches(":focus-visible");
+      // From a button that has gone, a browser may not say.
+      const gone = onButton.current?.button.isConnected === false ? onButton.current : null;
+      const byKeyboard = gone?.byKeyboard ?? element.matches(":focus-visible");
       if (!rowsOf.contains(element)) {
         onButton.current = { button: element, byKeyboard };
+        // Going back to the rows goes to the latest, or to the row just left if the latest is not on the page.
+        if (focused) {
+          const latest = Math.max(0, reached - 1);
+          const leftAt = latest >= from && latest < to ? null : focused.entry;
+          setShown((was) => ({ ...was, leftAt }));
+        }
         setFocused(null);
         return;
       }
@@ -169,8 +180,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
       const entry = entryOf(element);
       // The same row has the focus again when the player comes back to the window, and a browser may then show it.
       if (entry === focused?.entry) return;
-      setFocused({ entry, byKeyboard });
-      wasHeld.current ||= byKeyboard;
+      onRow(entry, byKeyboard);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const active = document.activeElement;
@@ -181,60 +191,73 @@ export function PhoneTimedList<Item extends { tick: number }>({
       event.preventDefault();
       const onPage = entry >= from && entry < to;
       const around = Math.max(0, Math.min(count - MOST_SHOWN, entry - MOST_SHOWN / 2));
-      setFocused({ entry, byKeyboard: true });
-      wasHeld.current = true;
+      onRow(entry, true);
       setShown((was) => ({
         ...was,
         from: onPage ? from : around,
         bring: { entry, block: "nearest", focus: true },
       }));
     };
-    all.addEventListener("focusin", onFocusIn);
-    all.addEventListener("keydown", onKeyDown);
+    box.addEventListener("focusin", onFocusIn);
+    box.addEventListener("keydown", onKeyDown);
     return () => {
-      all.removeEventListener("focusin", onFocusIn);
-      all.removeEventListener("keydown", onKeyDown);
+      box.removeEventListener("focusin", onFocusIn);
+      box.removeEventListener("keydown", onKeyDown);
     };
-  }, [from, to, count, focused]);
+  }, [from, to, count, reached, focused, onRow]);
+
+  // A button goes when there is no more that way, and would take the focus with it. After the listeners are in place:
+  // they take in where it goes instead.
+  useLayoutEffect(() => {
+    if (!onButton.current || onButton.current.button.isConnected) return;
+    if (document.activeElement === document.body)
+      tickOf(list.current!.children[stop - from]!).focus({ preventScroll: true });
+    onButton.current = null;
+  }, [from, stop]);
 
   useEffect(() => {
-    const all = scrolled.current!;
-    let pressed = false;
+    const box = scrolled.current!;
+    let down = false;
     let waiting: ReturnType<typeof setTimeout> | undefined;
 
-    /** Lets the list follow playback again once the focus has left its rows, and its buttons too. */
+    /**
+     * Lets the list go from the keyboard once the focus has left it, and brings the latest entry back. While the
+     * focus is on Earlier or Later, that would scroll the button out of sight: then it waits for playback to go on.
+     */
     const letGo = () => {
-      // Rows that move under a mouse button held down would lose its click.
+      if (down) return;
+      setPressed(false);
       const active = document.activeElement;
-      if (pressed || list.current!.contains(active) || active === onButton.current?.button) return;
+      if (list.current!.contains(active) || active === onButton.current?.button) return;
       onButton.current = null;
       setFocused(null);
       // Nor is the latest entry brought back for a click in the list: it may have been to select some text.
-      if (!wasHeld.current || active === all) return;
-      wasHeld.current = false;
-      setShown((was) => withLatest(was.from, was.reached, count));
+      if (active !== box) setShown((was) => (was.held ? withLatest(was.from, was.reached, count) : was));
     };
     // Not at once: the focus is not yet where it is going, and the click that took it is still to come.
     const letGoSoon = () => {
       clearTimeout(waiting);
       waiting = setTimeout(letGo);
     };
-    const onPress = () => {
-      pressed = true;
+    const onPress = ({ button, ctrlKey }: MouseEvent) => {
+      // One that opens a menu may never be told of as let go of.
+      if (button !== 0 || ctrlKey) return;
+      down = true;
+      setPressed(true);
     };
     const onRelease = () => {
-      pressed = false;
+      down = false;
       letGoSoon();
     };
-    all.addEventListener("focusout", letGoSoon);
-    all.addEventListener("mousedown", onPress);
+    box.addEventListener("focusout", letGoSoon);
+    box.addEventListener("mousedown", onPress);
     // A drag of selected text ends without the mouse button being let go of.
     window.addEventListener("mouseup", onRelease);
     window.addEventListener("dragend", onRelease);
     return () => {
       clearTimeout(waiting);
-      all.removeEventListener("focusout", letGoSoon);
-      all.removeEventListener("mousedown", onPress);
+      box.removeEventListener("focusout", letGoSoon);
+      box.removeEventListener("mousedown", onPress);
       window.removeEventListener("mouseup", onRelease);
       window.removeEventListener("dragend", onRelease);
     };
@@ -243,7 +266,12 @@ export function PhoneTimedList<Item extends { tick: number }>({
   const turnPage = (direction: 1 | -1) => {
     const entry = direction === -1 ? from : to - 1;
     const next = Math.max(0, Math.min(count - MOST_SHOWN, from + (direction * MOST_SHOWN) / 2));
-    setShown({ from: next, reached, turnedFrom: entry, bring: { entry, block: direction === -1 ? "end" : "start" } });
+    setShown((was) => ({
+      ...was,
+      from: next,
+      leftAt: entry,
+      bring: { entry, block: direction === -1 ? "end" : "start" },
+    }));
   };
 
   const rows = useMemo(
