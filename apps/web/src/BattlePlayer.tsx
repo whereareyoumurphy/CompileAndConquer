@@ -5,10 +5,10 @@ import { destructions } from "./commentary.ts";
 import { CommentaryPanel } from "./CommentaryPanel.tsx";
 import { DownloadLog, LogPanel } from "./LogPanel.tsx";
 import { robotColour } from "./look/robotColour.ts";
-import { COLOURS, healthColour, INTERFACE } from "./look/theme.ts";
-import { SPEEDS, TICKS_PER_SECOND, type Playback } from "./playback.ts";
+import { COLOURS, healthColour } from "./look/theme.ts";
+import { clockText, SPEEDS, type Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
-import { chargeText, readingsAt, shieldText, type WeaponReadings } from "./readings.ts";
+import { Readings } from "./Readings.tsx";
 import { ResultTable } from "./ResultTable.tsx";
 import { SegmentedBar } from "./SegmentedBar.tsx";
 import { Tabs } from "./Tabs.tsx";
@@ -16,76 +16,7 @@ import { usePlayer } from "./usePlayer.ts";
 import type { ViewChoices } from "./ViewBar.tsx";
 import { WinnerMoment } from "./WinnerMoment.tsx";
 
-function clockText(time: number, lastTick: number): string {
-  const seconds = Math.floor(time / TICKS_PER_SECOND);
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return `tick ${Math.floor(time)} / ${lastTick} · ${clock}`;
-}
-
-const weaponText = ({ ammo, reloadTicks }: WeaponReadings) =>
-  ammo === 0 ? "none" : `${ammo}, ${reloadTicks > 0 ? `reload ${reloadTicks}` : "ready"}`;
-
-/** What the robot being watched would read about itself at a tick: bars for its health, energy, ammo and budget, and words for the rest. */
-function Readings({ recording, robot, tick }: { recording: Recording; robot: number; tick: number }) {
-  const readings = readingsAt(recording, robot, tick);
-  const { x, y, health, destroyed, energy, heading, turretHeading, speed, gun, missile, mine, budget } = readings;
-  const { startHealth, startEnergy, shieldLeastEnergy, chargeCost, gunAmmo, missileAmmo, mineAmmo } =
-    recording.header.ruleset;
-  const reading = (name: string, value: string, bar?: React.ComponentProps<typeof SegmentedBar>) => (
-    <div className={bar ? styles.barred : undefined}>
-      <dt>{name}</dt>
-      <dd>
-        {bar && <SegmentedBar {...bar} />}
-        <span>{value}</span>
-      </dd>
-    </div>
-  );
-  return (
-    <dl className={styles.readings} aria-label={`${recording.header.robots[robot]!.name}'s readings`}>
-      {reading("Health", destroyed ? "0, destroyed" : String(Math.round(health * 10) / 10), {
-        full: health / startHealth,
-        segments: 10,
-        colour: healthColour(health / startHealth),
-      })}
-      {/* Rounded down, so that it never seems enough for a shield or a charge when it is not. */}
-      {reading("Energy", String(Math.floor(energy)), {
-        full: energy / startEnergy,
-        segments: 10,
-        colour: COLOURS.energy,
-      })}
-      {reading("Gun", weaponText(gun), { full: gun.ammo / gunAmmo, segments: 10, colour: INTERFACE.text })}
-      {reading("Missiles", weaponText(missile), {
-        full: missile.ammo / missileAmmo,
-        segments: missileAmmo,
-        colour: INTERFACE.text,
-      })}
-      {reading("Mines", weaponText(mine), {
-        full: mine.ammo / mineAmmo,
-        segments: mineAmmo,
-        colour: INTERFACE.text,
-      })}
-      {budget === null
-        ? reading("Budget", "not in this recording")
-        : reading(
-            "Budget",
-            // Before the first tick the figure is setup's, which has a larger budget of its own.
-            `${budget.used} of ${budget.allowed}${budget.of === "setup" ? " in setup" : ""}`,
-            {
-              full: budget.used / budget.allowed,
-              // In a tick, a segment for each unit.
-              segments: Math.min(10, budget.allowed),
-              colour: budget.used >= budget.allowed ? INTERFACE.warning : INTERFACE.dim,
-            },
-          )}
-      {reading("Shield", shieldText(readings, shieldLeastEnergy))}
-      {reading("Charge", chargeText(readings, chargeCost))}
-      {reading("Speed", speed.toFixed(1))}
-      {reading("Heading", `${Math.round(heading)}°`)}
-      {reading("Turret", `${Math.round(turretHeading)}°`)}
-      {reading("Position", `${Math.round(x)}, ${Math.round(y)}`)}
-    </dl>
-  );
-}
+const tickText = (time: number, lastTick: number) => `tick ${Math.floor(time)} / ${lastTick} · ${clockText(time)}`;
 
 interface Props {
   recording: Recording;
@@ -138,7 +69,7 @@ export function BattlePlayer({
     skipOnly: [theatreRef, playRef],
     // The clock and the scrub bar move too often for React, as the marks on the log and the commentary do.
     onFrame() {
-      clockRef.current!.textContent = clockText(playback.time, lastTick);
+      clockRef.current!.textContent = tickText(playback.time, lastTick);
       scrubRef.current!.value = String(Math.floor(playback.time));
     },
   });

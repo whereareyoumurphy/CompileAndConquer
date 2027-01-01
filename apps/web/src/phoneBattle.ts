@@ -24,7 +24,9 @@ export function startingCamera(upright: boolean, own: number | null): CameraChoi
  * height. The rest is what their controls come to, so a change of their sizes in PhoneBattle.module.css belongs here too.
  */
 export const TOP_BAR = 56;
-const UPRIGHT_COVER: Covered = { top: TOP_BAR, right: 0, bottom: 162, left: 0 };
+const UPRIGHT_COVER: Covered = { top: TOP_BAR, right: 0, bottom: 166, left: 0 };
+/** With the sheet open, only the line of commentary is left at the foot of what it leaves of the screen. */
+const UPRIGHT_SHEET_COVER: Covered = { ...UPRIGHT_COVER, bottom: 56 };
 const SIDEWAYS_COVER: Covered = { top: TOP_BAR, right: 0, bottom: 56, left: 116 };
 /** The small map, just under the top bar. */
 const MAP = { top: TOP_BAR + 6, longest: 112 };
@@ -32,6 +34,7 @@ const MAP = { top: TOP_BAR + 6, longest: 112 };
 /** How a battle is drawn on a phone. */
 export const phoneView = (
   upright: boolean,
+  sheetOpen: boolean,
   camera: CameraChoice,
   chosen: number | null,
   { radar, nameTags }: { radar: RadarChoice; nameTags: boolean },
@@ -44,6 +47,8 @@ export const phoneView = (
   closer: camera !== "arena",
   follow: camera === "robot" ? chosen : null,
   leaveWrecks: true,
-  whole: upright ? { tilt: UPRIGHT_CAMERA_TILT, clear: UPRIGHT_COVER } : { clear: SIDEWAYS_COVER },
+  whole: upright
+    ? { tilt: UPRIGHT_CAMERA_TILT, clear: sheetOpen ? UPRIGHT_SHEET_COVER : UPRIGHT_COVER }
+    : { clear: SIDEWAYS_COVER },
   map: MAP,
 });

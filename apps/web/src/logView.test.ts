@@ -1,6 +1,6 @@
 import type { LogEntry } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
-import { entriesReached, entryText, logBesideCode } from "./logView.ts";
+import { entriesReached, entryText, firstShown, logBesideCode, MOST_SHOWN } from "./logView.ts";
 
 const wrote = (tick: number, ...values: Extract<LogEntry, { values: unknown }>["values"]): LogEntry => ({
   tick,
@@ -33,6 +33,44 @@ describe("how far playback has got through a log", () => {
     expect(entriesReached(long, 1)).toBe(20);
     expect(entriesReached(long, 500.9)).toBe(10000);
     expect(entriesReached(long, 1000)).toBe(20000);
+  });
+});
+
+describe("the part of a long list that is shown", () => {
+  /** Whether the latest entry reached is one of those shown. */
+  const showsLatest = (from: number, reached: number) => from <= reached - 1 && reached - 1 < from + MOST_SHOWN;
+
+  it("is the whole of a short list, wherever playback is", () => {
+    for (const reached of [0, 1, 33]) expect(firstShown(0, reached, 33)).toBe(0);
+  });
+
+  it("stays as it is until the latest entry passes the middle of it", () => {
+    expect(firstShown(1000, 1001, 20000)).toBe(1000);
+    expect(firstShown(1000, 1000 + MOST_SHOWN / 2, 20000)).toBe(1000);
+  });
+
+  it("then moves on by no more than playback does, so that few entries are new at once", () => {
+    let from = 1000;
+    for (let reached = 1001; reached < 3000; reached += 20) {
+      const next = firstShown(from, reached, 20000);
+      expect(next - from, `reached ${reached}`).toBeLessThanOrEqual(20);
+      expect(showsLatest(next, reached), `reached ${reached}`).toBe(true);
+      from = next;
+    }
+  });
+
+  it("moves to where playback is, with room for more entries to come, when the latest has left it", () => {
+    for (const reached of [1001 + MOST_SHOWN, 15000, 700]) {
+      const from = firstShown(1000, reached, 20000);
+      expect(showsLatest(from, reached), `reached ${reached}`).toBe(true);
+      expect(from + MOST_SHOWN - reached, "still to come").toBeGreaterThan(MOST_SHOWN / 2);
+    }
+  });
+
+  it("never goes past either end of the list", () => {
+    expect(firstShown(1000, 20000, 20000)).toBe(20000 - MOST_SHOWN);
+    expect(firstShown(1000, 3, 20000)).toBe(0);
+    expect(firstShown(1000, 0, 20000)).toBe(0);
   });
 });
 

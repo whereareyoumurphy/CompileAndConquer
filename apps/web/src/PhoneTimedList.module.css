@@ -1,0 +1,23 @@
+.scrolled {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* More room in each row than on a computer: they are tapped with a finger. */
+.list > li {
+  padding-block: 6px;
+}
+
+.more {
+  composes: button from "./look/shapes.module.css";
+  display: block;
+  margin: 8px auto;
+}

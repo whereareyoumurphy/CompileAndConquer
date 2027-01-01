@@ -124,13 +124,15 @@
   flex: none;
   display: flex;
   gap: 2px;
-  padding: 0 10px;
+  padding: 0 var(--tab-room, 10px);
   border-bottom: 1px solid var(--line);
   background: var(--head);
 }
 
 .tab {
-  padding: 8px 10px 5px;
+  flex: var(--tab-flex, none);
+  min-height: var(--button-height, auto);
+  padding: 8px var(--tab-room, 10px) 5px;
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
@@ -515,43 +517,6 @@
   overflow-wrap: anywhere;
 }
 
-.readings {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 20px;
-  margin: 9px 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.readings div {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.readings dt {
-  flex: none;
-  width: 54px;
-  color: var(--dim);
-}
-
-.readings dd {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-weight: 600;
-}
-
-/* The bar takes what room the number leaves, and the number has enough that the bar keeps its length. */
-.barred dd {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(94px, auto);
-  align-items: center;
-  gap: 8px;
-}
-
 .panelHead {
   flex: none;
   display: flex;
@@ -649,7 +614,7 @@
   padding: 0 8px;
 }
 
-/* The robots list gives up its column, and waits behind a button: see RobotsPanel.module.css. The readings wrap. */
+/* The robots list gives up its column, and waits behind a button: see RobotsPanel.module.css. */
 @media (max-width: 1199px) {
   .top {
     gap: 6px;
@@ -679,9 +644,5 @@
 
   .whom {
     flex-basis: 110px;
-  }
-
-  .readings {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

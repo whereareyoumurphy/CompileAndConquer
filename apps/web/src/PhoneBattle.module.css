@@ -1,11 +1,21 @@
-/* A battle on a phone: the arena is the screen, and all the rest floats over it. The sizes the camera keeps clear of are in phoneBattle.ts. */
+/* A battle on a phone: the arena is the screen, or what the sheet leaves of it, and all the rest floats over it. The sizes the camera keeps clear of are in phoneBattle.ts. */
 .battle {
   container-type: size;
   position: relative;
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   user-select: none;
+}
+
+.view {
+  container-type: size;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .arena {
@@ -96,7 +106,7 @@
 .choice {
   height: 44px;
   margin-left: -1px;
-  padding: 0 clamp(6px, 2.4vw, 12px);
+  padding: 0 clamp(6px, 2.4cqw, 12px);
   border: 1px solid var(--edge);
   background: var(--raised);
   color: var(--text);
@@ -116,19 +126,34 @@
   outline-offset: -4px;
 }
 
-/* The latest line, and no taller than two. */
+/* The latest line, and no taller than two. A tap on it opens the sheet. */
 .comment {
-  display: flex;
+  position: relative;
+  min-height: 44px;
+  display: grid;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  margin: 0;
+  box-sizing: border-box;
   padding: 4px 10px;
   border-left: 4px solid var(--robot, var(--edge));
   background: color-mix(in srgb, var(--page) 85%, transparent);
   font-weight: 600;
   line-height: 1.2;
-  pointer-events: none;
+}
+
+.comment p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.comment button {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .when {
@@ -283,11 +308,26 @@
   flex-basis: 220px;
 }
 
+/* Upright, the robots' buttons make way for the sheet too. */
+@media (orientation: portrait) {
+  .besideSheet .robots {
+    display: none;
+  }
+}
+
 /* Held sideways: the robots in two columns on the left, and the commentary beside the time slider. */
 @media (orientation: landscape) {
+  .battle {
+    flex-direction: row;
+  }
+
   .bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     align-items: end;
+  }
+
+  .besideSheet .bottom {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .robots {

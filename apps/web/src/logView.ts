@@ -18,6 +18,21 @@ export function entriesReached(log: readonly { tick: number }[], time: number): 
   return low;
 }
 
+/** How many entries of a list a phone has on the page at once. A log can have 20,000, too many for it to keep up with. */
+export const MOST_SHOWN = 60;
+
+/**
+ * The first of the entries shown, once `reached` of a list's `count` have been. They were shown starting with `from`,
+ * and stay as they are until the latest passes the middle of them. Then they move on with it, a few at a time: many
+ * new ones at once would hold playback up. If the latest is not among them they go to it, with most still to come.
+ */
+export function firstShown(from: number, reached: number, count: number): number {
+  const latest = Math.max(0, reached - 1);
+  const last = Math.max(0, count - MOST_SHOWN);
+  if (latest < from || latest >= from + MOST_SHOWN) return Math.max(0, Math.min(last, latest - MOST_SHOWN / 4));
+  return Math.max(from, Math.min(last, latest - MOST_SHOWN / 2));
+}
+
 /**
  * Which robot's log is shown beside the code: the one being watched if it is the player's, or else the first
  * of the player's. `sources` says which robots in the battle are, and is empty for a recording from a file,

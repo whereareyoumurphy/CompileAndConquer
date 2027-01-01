@@ -1,0 +1,109 @@
+.readings {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 20px;
+  margin: 9px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.readings div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.readings dt {
+  flex: none;
+  width: 54px;
+  color: var(--dim);
+}
+
+.readings dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The bar takes what room the number leaves, and the number has enough that the bar keeps its length. */
+.barred dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, auto);
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1199px) {
+  .readings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* On a phone: two columns, and each bar along the whole of its column under its name and number. */
+.narrow {
+  --bar-height: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  margin: 0;
+  padding: 10px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.narrow div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 6px;
+  /* So that nothing below moves as a number gets longer. */
+  white-space: nowrap;
+}
+
+.narrow dt {
+  grid-row: 1;
+  color: var(--dim);
+}
+
+.narrow dd {
+  display: contents;
+  font-weight: 600;
+}
+
+.narrow dd > :last-child {
+  grid-area: 1 / 2;
+}
+
+.narrow dd > [aria-hidden] {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+/* Too long for half of any phone. */
+.narrow .sentence {
+  grid-column: 1 / -1;
+}
+
+/* By the width of the sheet: in half of most there is no room for "needs 40 energy". Some pixels are to spare, as text is not as wide on every system. */
+@container (max-width: 409px) {
+  .narrow {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+
+  .narrow div {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+
+  .narrow .worded {
+    grid-column: 1 / -1;
+  }
+}
+
+/* And in half of the narrowest none for a gun's ammunition and reload. */
+@container (max-width: 325px) {
+  .narrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
