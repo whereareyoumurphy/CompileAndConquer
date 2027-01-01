@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { loadSandbox, runBattle, type BattleSetup } from "@compile-and-conquer/engine";
 
-// A thread of its own that fights the battles it is sent, one at a time: see fights.ts. Node runs this file as it
+// A thread of its own that fights the battles it is sent, one at a time: see battles.ts. Node runs this file as it
 // is, without Vite, so it can import nothing but the engine.
 
 /** What is told of a battle. The recording stays here, being large. */

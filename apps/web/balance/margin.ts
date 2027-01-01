@@ -1,11 +1,4 @@
-/** How a robot did in a run of battles. */
-export interface Tally {
-  /** Battles won, a shared win counting as its share of one. */
-  won: number;
-  battles: number;
-  /** Battles the drain ended. */
-  drained: number;
-}
+import type { Tally } from "./tally.ts";
 
 /** How often a robot exactly as good as Hunter may be taken for a stronger one: once in this many nights. */
 const ONCE_IN = 1000;
@@ -16,7 +9,7 @@ const ONCE_IN = 1000;
  * Every night has seeds of its own, so even a robot exactly as good as Hunter wins more than half on every other
  * night. Winning "clearly more" is winning so many that such a robot, whose every battle is the toss of a coin,
  * would do so on no more than one night in 1000. There are nine robots, so if all were as good as Hunter an issue
- * would be opened by chance about one night in 110; most are far weaker, so it will be much rarer than that.
+ * would be opened by chance on at most one night in 110; most are weaker, so it will be rarer than that.
  * A shared win, which counts as half, varies less than a coin does, so sharing only makes chance alarms rarer.
  *
  * Of the 600 battles a robot fights each night this is 339, or 56.5%. A robot that really wins 60% is

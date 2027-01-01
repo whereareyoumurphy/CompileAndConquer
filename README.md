@@ -121,7 +121,7 @@ All from the repo root.
 | `pnpm check:speed` | Times how long a few battles take to compute, against a stored baseline. |
 | `pnpm report:size` | Builds the web app and reports its size. |
 | `pnpm report:coverage` | Runs the unit tests of the engine and the web app and reports how much of the code they cover. |
-| `pnpm report:balance` | Fights thousands of battles and reports on the balance of the game: see [The balance reports](#the-balance-reports). `tactics`, `crowds` or `ladder` after it runs one report alone. |
+| `pnpm report:balance` | Fights thousands of battles and reports on the balance of the game: see [The balance reports](#the-balance-reports). `tactics`, `freeForAlls` or `ladder` after it runs one report alone. |
 | `pnpm serve:phone` | Builds the game and serves it to a phone: see [Play on a phone](#play-on-a-phone). |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
@@ -183,7 +183,7 @@ GitHub runs these each night on `main`. The journeys and battles in other browse
 | Same battle in Firefox, and in WebKit | `pnpm test:browser src/determinism.browser.test.ts`, with `TEST_BROWSER` set to `firefox` or `webkit` |
 | Sample robots on fresh seeds | `pnpm --filter @compile-and-conquer/web test src/sampleRobots`, with `FIRST_SEED` set to the first seed |
 | One-tactic robots against Hunter | `pnpm report:balance tactics`, with `FIRST_SEED` as above |
-| One-tactic robots in eight-robot battles (only reports) | `pnpm report:balance crowds`, likewise |
+| One-tactic robots in eight-robot battles (only reports) | `pnpm report:balance freeForAlls`, likewise |
 | Ladder in Pillars and Divide (only reports) | `pnpm report:balance ladder`, likewise |
 | Dependencies | `pnpm check:dependencies` |
 
@@ -205,7 +205,7 @@ They show whether a single tactic has become too strong, and put their figures o
 - **One-tactic robots in eight-robot battles** puts each in Hunter's place among the sample robots, 50 times in each arena, and never opens an issue.
 - **Ladder in Pillars and Divide** fights each rung 100 times in each arena. The ladder promises its order in Open field only, so this never opens an issue either.
 
-**Why 339.** A robot exactly as good as Hunter wins more than half on every other night, by chance. 339 is so many that it would get there on no more than one night in 1000. With nine robots that is at most one false alarm in about 110 nights, and fewer in practice, since most are far weaker than Hunter. A robot that really wins 60% is caught on about 24 nights in 25, and one that wins 55% on about one in four. The sum is in [apps/web/balance/margin.ts](apps/web/balance/margin.ts).
+**Why 339.** A robot exactly as good as Hunter wins more than half on every other night, by chance. 339 is so many that it would get there on no more than one night in 1000. With nine robots that is at most one false alarm in about 110 nights, and fewer in practice, since most are weaker than Hunter. A robot that really wins 60% is caught on about 24 nights in 25, and one that wins 55% on about one in four. The sum is in [apps/web/balance/margin.ts](apps/web/balance/margin.ts).
 
 **When it opens an issue,** run the report on a few other first seeds, such as 900000 and 901000. If the robot wins clearly more than half on those too, the tactic is too strong: decide whether the rules should change or Hunter should learn the tactic. Do not weaken the one-tactic robot.
 

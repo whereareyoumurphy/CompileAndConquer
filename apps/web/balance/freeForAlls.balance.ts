@@ -4,9 +4,9 @@ import { report } from "../../../scripts/report.ts";
 import { sampleRobots } from "../src/sampleRobots.ts";
 import { sampleNamed } from "../src/sampleTrials.ts";
 import { seedsFor, seedsUsed } from "../src/trialSeeds.ts";
-import { percent } from "./figures.ts";
-import { fightAll } from "./fights.ts";
+import { fightInEach } from "./battles.ts";
 import { tacticRobots } from "./tacticRobots.ts";
+import { wonAndDrained, wonAndDrainedColumns } from "./tally.ts";
 
 /** Eight-robot battles in each arena. */
 const BATTLES = 50;
@@ -16,20 +16,12 @@ it("reports how one-tactic robots do in eight-robot battles, in Hunter's place a
   const hunter = sampleNamed("Hunter");
   const others = sampleRobots.filter((sample) => sample !== hunter);
   const robots = [hunter, ...tacticRobots(await loadSandbox())];
-  const tallies = await fightAll(
-    robots.flatMap((robot) =>
-      systemArenas.map((arena) => ({ robots: [robot, ...others], arena, seeds: seedsFor(BATTLES) })),
-    ),
-  );
+  const lineUps = robots.map((robot) => [robot, ...others]);
+  const tallies = await fightInEach(systemArenas, seedsFor(BATTLES), lineUps);
   report(
     "One-tactic robots in eight-robot battles",
-    ["In Hunter's place", ...systemArenas.flatMap(({ name }) => [`${name}: won`, "ended by the drain"])],
-    robots.map(({ name }, i) => [
-      name === hunter.name ? "Hunter itself" : name,
-      ...tallies
-        .slice(i * systemArenas.length, (i + 1) * systemArenas.length)
-        .flatMap(({ won, battles, drained }) => [percent(won, battles), percent(drained, battles)]),
-    ]),
+    ["In Hunter's place", ...wonAndDrainedColumns(systemArenas)],
+    robots.map(({ name }, i) => [name === hunter.name ? "Hunter itself" : name, ...wonAndDrained(tallies[i]!)]),
     `${BATTLES} battles in each arena against the other seven sample robots, on ${seedsUsed(BATTLES)}. One robot in eight wins 13% by chance. This report never fails.`,
   );
 });

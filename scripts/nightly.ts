@@ -25,9 +25,15 @@ export interface Report {
 const MOST_LINES = 80;
 const MOST_CHARACTERS = 50_000;
 
-/** The jobs that ended in anything but a pass, whether they failed, ran out of time or were stopped. */
+/** How the name of a job ends that only reports, and never opens an issue, whatever becomes of it. */
+const ONLY_REPORTS = "(only reports)";
+
+/** The checks that ended in anything but a pass, whether they failed, ran out of time or were stopped. */
 export const failedJobs = (jobs: readonly Job[]): Job[] =>
-  jobs.filter(({ conclusion }) => conclusion !== null && !["success", "skipped", "neutral"].includes(conclusion));
+  jobs.filter(
+    ({ name, conclusion }) =>
+      !name.endsWith(ONLY_REPORTS) && conclusion !== null && !["success", "skipped", "neutral"].includes(conclusion),
+  );
 
 /** The end of what a job's log says up to where it failed, without the time and colours on each line. */
 export function excerptOf(log: string): string {

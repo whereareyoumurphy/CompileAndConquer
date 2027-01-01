@@ -2,7 +2,10 @@ import type { Sandbox } from "@compile-and-conquer/engine";
 import { sampleNamed, trialist, without, type Trialist } from "../src/sampleTrials.ts";
 
 // Robots that each lean on one tactic, for the nightly balance reports to fight against Hunter. They never ship
-// with the game. Each is Hunter, the strongest sample robot, with its tactic added after Hunter's own program.
+// with the game. Each is Hunter, the strongest sample robot, with a tactic added to its program or a part taken away.
+
+/** What a weapon that it may not use answers. */
+const NO_AMMO = `{ ok: false, reason: "no-ammo", clamped: false }`;
 
 /** Drives to one of the arena's corners and stops there, backing off as Hunter does from a wall it runs into. */
 const GO_TO_CORNER = `
@@ -24,7 +27,7 @@ function safest(a, b) {
 }
 `;
 
-/** Runs code after Hunter's own tick handler, whose orders it can then replace. */
+/** Runs code after Hunter's own tick handler, whose actions it can then replace. */
 const afterEachTick = (code: string) => `
 function onTick(handler) {
   game.onTick(() => {
@@ -42,7 +45,7 @@ const ADDED = {
 const shielding = () => target !== null && target.distance < 400 && robot.energy > rules.shieldLeastEnergy;
 function onTick(handler) {
   game.onTick(() => {
-    // Before Hunter's own orders, since a shield is refused in a tick that has already fired.
+    // Before Hunter's own actions, since a shield is refused in a tick that has already fired.
     if (shielding()) raiseShield(target.bearing);
     handler();
   });
@@ -73,11 +76,11 @@ ${afterEachTick(`if (dealt > taken) goToCorner(safest);`)}`,
   "Camps in a corner": GO_TO_CORNER + afterEachTick(`goToCorner(nearest);`),
   "Fires only missiles": `
 function fire(weapon) {
-  return weapon === "missile" ? game.fire(weapon) : { ok: false, reason: "no-ammo", clamped: false };
+  return weapon === "missile" ? game.fire(weapon) : ${NO_AMMO};
 }`,
   "Only hides": `${GO_TO_CORNER}
 function fire() {
-  return { ok: false, reason: "no-ammo", clamped: false };
+  return ${NO_AMMO};
 }
 ${afterEachTick(`goToCorner(safest);`)}`,
 };

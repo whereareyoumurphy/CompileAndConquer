@@ -1,7 +1,7 @@
 # The checks that are too slow, or too open to chance, to hold up a pull request, and the audit of the
 # packages again, since a vulnerability can be made public on any day. Each that fails opens an issue labelled `needs-triage`, or adds to the one already open
-# for it, found by the check's name: renaming a check here starts a new issue. Those marked `reportOnly` only put
-# their figures on the summary page of the run.
+# for it, found by the check's name: renaming a check here starts a new issue. Those whose name
+# ends in "(only reports)" never open one: they put their figures on the summary page of the run.
 name: Nightly
 
 on:
@@ -54,12 +54,12 @@ jobs:
           - name: One-tactic robots against Hunter
             command: pnpm report:balance tactics
             minutes: 40
-          # These two only report, on the summary page of the run, and pass whatever their command does.
-          - name: One-tactic robots in eight-robot battles
-            command: pnpm report:balance crowds
+          # These two pass whatever their command does, and scripts/nightly.ts knows them by the end of their names.
+          - name: One-tactic robots in eight-robot battles (only reports)
+            command: pnpm report:balance freeForAlls
             minutes: 40
             reportOnly: true
-          - name: Ladder in Pillars and Divide
+          - name: Ladder in Pillars and Divide (only reports)
             command: pnpm report:balance ladder
             minutes: 40
             reportOnly: true
@@ -83,7 +83,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - if: matrix.browser
         run: pnpm --filter @compile-and-conquer/web exec playwright install --with-deps ${{ matrix.browser }}
-      # A report is stopped before the job's own time is up, which would count as a failure.
+      # One that only reports is stopped before the job's own time is up, so that it still passes.
       - run: ${{ matrix.command }}
         continue-on-error: ${{ matrix.reportOnly || false }}
         timeout-minutes: ${{ matrix.reportOnly && 30 || 40 }}

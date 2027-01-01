@@ -19,6 +19,11 @@ describe("which checks of a nightly run failed", () => {
       "Journeys in Firefox",
     ]);
   });
+
+  it("does not count one that only reports, even if it could not be set up", () => {
+    const jobs = [job("Ladder in Pillars and Divide (only reports)", "failure"), job("Dependencies", "failure")];
+    expect(failedJobs(jobs).map(({ name }) => name)).toEqual(["Dependencies"]);
+  });
 });
 
 describe("the part of a job's log that an issue quotes", () => {

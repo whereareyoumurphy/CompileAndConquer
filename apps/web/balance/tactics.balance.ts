@@ -3,9 +3,9 @@ import { expect, it } from "vitest";
 import { report } from "../../../scripts/report.ts";
 import { sampleNamed } from "../src/sampleTrials.ts";
 import { seedsFor, seedsUsed } from "../src/trialSeeds.ts";
-import { fightAll } from "./fights.ts";
+import { fightInEach } from "./battles.ts";
 import { leastToOpenAnIssue, tooStrong } from "./margin.ts";
-import { percent, pooled } from "./figures.ts";
+import { percent, pooled } from "./tally.ts";
 import { tacticRobots } from "./tacticRobots.ts";
 
 /** One-on-ones in each arena. */
@@ -14,15 +14,10 @@ const BATTLES = 200;
 it("no robot built on one tactic wins clearly more than half of its one-on-ones against Hunter", async () => {
   const robots = tacticRobots(await loadSandbox());
   const hunter = sampleNamed("Hunter");
-  const seeds = seedsFor(BATTLES);
-  const tallies = await fightAll(
-    robots.flatMap((robot) => systemArenas.map((arena) => ({ robots: [robot, hunter], arena, seeds }))),
-  );
+  const lineUps = robots.map((robot) => [robot, hunter]);
+  const tallies = await fightInEach(systemArenas, seedsFor(BATTLES), lineUps);
 
-  const results = robots.map(({ name }, i) => {
-    const inArenas = tallies.slice(i * systemArenas.length, (i + 1) * systemArenas.length);
-    return { name, inArenas, all: pooled(inArenas) };
-  });
+  const results = tallies.map((inArenas, i) => ({ name: robots[i]!.name, inArenas, all: pooled(inArenas) }));
   const battles = BATTLES * systemArenas.length;
   const least = leastToOpenAnIssue(battles);
   report(

@@ -7,8 +7,9 @@ export default defineConfig({
   plugins: [programs()],
   test: {
     include: ["balance/*.balance.ts"],
-    testTimeout: 1_200_000,
-    // Each report has every processor to itself: see balance/fights.ts.
+    // As long as the nightly job has.
+    testTimeout: 2_400_000,
+    // Each report has every processor to itself: see balance/battles.ts.
     fileParallelism: false,
     // The one Vitest picks for a coding agent leaves out what a passing test prints, which is the report.
     reporters: ["default"],

@@ -1,7 +1,7 @@
 import { openField, pillars } from "@compile-and-conquer/engine";
 import { describe, expect, it } from "vitest";
 import { sampleNamed, type Trialist } from "../src/sampleTrials.ts";
-import { fightAll } from "./fights.ts";
+import { fightAll } from "./battles.ts";
 
 const robot = (name: string, javascript: string): Trialist => ({
   name,
