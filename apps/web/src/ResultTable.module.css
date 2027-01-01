@@ -77,3 +77,34 @@
   margin-right: 6px;
   background: var(--robot);
 }
+
+.badge {
+  composes: badge from "./look/shapes.module.css";
+  margin-right: 8px;
+}
+
+/* On a phone names and headings wrap, so that nothing is off the side of the screen. */
+.narrow table {
+  white-space: normal;
+}
+
+.narrow th,
+.narrow td {
+  padding-right: 8px;
+}
+
+.narrow > table > tbody > tr:not(.details) > td {
+  height: 46px;
+  padding-block: 0;
+}
+
+.narrow .name {
+  min-height: 44px;
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.narrow .details table {
+  width: 100%;
+}

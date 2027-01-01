@@ -16,6 +16,11 @@ const robots = (page: Page) => page.getByRole("group", { name: "Robots" });
 const clock = (page: Page) => page.getByRole("timer");
 const moment = (page: Page) => page.getByLabel("Moment of the battle");
 const commentary = (page: Page) => page.getByRole("status", { name: "Commentary" });
+const arena = (page: Page) => page.getByRole("region", { name: "Battle" }).locator("canvas").first();
+const sheet = (page: Page) => page.getByRole("region", { name: "Readings, log and commentary" });
+const sheetTab = (page: Page) => sheet(page).getByRole("tab", { selected: true });
+/** Opens the sheet by the latest line of commentary. */
+const tapCommentary = (page: Page) => page.getByRole("button", { name: "Read the whole commentary" }).tap();
 
 /** Opens the game on a phone. */
 async function openPhone(page: Page) {
@@ -80,8 +85,7 @@ test("set up a battle by touch and watch it", async ({ page }) => {
 
   await watch(page);
   // The arena fills the screen. None of the robots is the player's, so the action is followed.
-  const arena = page.getByRole("region", { name: "Battle" }).locator("canvas").first();
-  expect(await arena.boundingBox()).toEqual({ x: 0, y: 0, ...UPRIGHT });
+  expect(await arena(page).boundingBox()).toEqual({ x: 0, y: 0, ...UPRIGHT });
   await expect(camera(page)).toHaveText("Action");
   await expect(robots(page).getByRole("button")).toHaveCount(7);
   await expect(clock(page)).not.toHaveText("0:00");
@@ -92,6 +96,19 @@ test("set up a battle by touch and watch it", async ({ page }) => {
   await expect(camera(page)).toHaveText("Robot");
   await page.getByRole("button", { name: "Pause" }).tap();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+  // Tapping it again opens its readings, in the lower half, and the arena moves up.
+  await robots(page).getByRole("button", { name: "Guard" }).tap();
+  await expect(sheet(page).getByRole("heading")).toHaveText("Guard");
+  await expect(sheetTab(page)).toHaveText("Readings");
+  await expect(sheet(page).getByLabel("Guard's readings")).toContainText("Energy");
+  expect(await sheet(page).boundingBox()).toEqual({ x: 0, y: 390, width: 412, height: 390 });
+  await expect.poll(() => arena(page).boundingBox()).toEqual({ x: 0, y: 0, width: 412, height: 390 });
+  await sheet(page).getByRole("tab", { name: "Log" }).tap();
+  await expect(sheet(page)).toContainText("Nothing was logged in this battle.");
+  await sheet(page).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(page)).toBeHidden();
+  await expect.poll(() => arena(page).boundingBox()).toEqual({ x: 0, y: 0, ...UPRIGHT });
 
   const result = await skipFromOptions(page);
   await expect(result.getByRole("row")).toHaveCount(8);
@@ -331,12 +348,162 @@ test("on a very low screen the robots' buttons scroll, and never cover the comme
   await openPhone(page);
   await watch(page);
   const line = (await commentary(page).boundingBox())!;
-  // The commentary lets taps through, so what is under its near end is what a tap there would be on.
+  // What a tap on its near end would be on.
   const under = await page.evaluate(
     ([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.ariaLabel ?? null,
     [line.x + 20, line.y + 5],
   );
-  expect(under, "the button over the commentary").toBeNull();
+  expect(under, "the button over the commentary").toBe("Read the whole commentary");
   await robots(page).getByRole("button", { name: "Hunter" }).tap();
   await expect(robots(page).getByRole("button", { name: "Hunter", pressed: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("the line of commentary opens the whole of it, and a line there goes to its moment", async ({ page }) => {
+  await openPhone(page);
+  await watch(page);
+  await moment(page).fill((await moment(page).getAttribute("max"))!);
+  await tapCommentary(page);
+  await expect(sheetTab(page)).toHaveText("Commentary");
+  const lines = sheet(page).getByRole("list", { name: "Commentary" }).getByRole("listitem");
+  expect(await lines.count()).toBeGreaterThan(5);
+  await expect(lines.last(), "the latest is in sight").toBeInViewport();
+  await expect(commentary(page), "the latest line is still in sight").toBeVisible();
+
+  await lines.first().scrollIntoViewIfNeeded();
+  const first = (await lines.first().innerText()).replace(/^\S+\s+/, "");
+  await lines.first().tap();
+  await expect(commentary(page)).toContainText(first);
+  // It is paused there, and can be played from the sheet.
+  await sheet(page).getByRole("button", { name: "Play" }).tap();
+  await expect(sheet(page).getByRole("button", { name: "Pause" })).toBeVisible();
+
+  // With no robot chosen there are no readings; one tapped in the arena or by its button is.
+  await sheet(page).getByRole("tab", { name: "Readings" }).tap();
+  await expect(sheet(page)).toContainText("Tap a robot to see its readings.");
+
+  // A tap on empty floor hides it with the rest, and another brings it back.
+  await page.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Arena" }).tap();
+  await page.touchscreen.tap(20, 75);
+  await expect(sheet(page)).toBeHidden();
+  await expect(commentary(page)).toBeVisible();
+  await page.touchscreen.tap(20, 75);
+  await expect(sheet(page)).toBeVisible();
+});
+
+test("sideways, the sheet takes the right side and the robots' buttons stay", async ({ page }) => {
+  await page.setViewportSize(SIDEWAYS);
+  await openPhone(page);
+  await watch(page);
+  await robots(page).getByRole("button", { name: "Guard" }).tap();
+  await expect(sheet(page)).toBeHidden();
+  await robots(page).getByRole("button", { name: "Guard" }).tap();
+  expect(await sheet(page).boundingBox()).toEqual({ x: 530, y: 0, width: 330, height: 380 });
+  await expect.poll(() => arena(page).boundingBox()).toEqual({ x: 0, y: 0, width: 530, height: 380 });
+  // Another robot's readings take the place of the first's.
+  await robots(page).getByRole("button", { name: "Bull" }).tap();
+  await expect(sheet(page).getByLabel("Bull's readings")).toBeVisible();
+});
+
+test("the result covers the screen, and a robot tapped in it opens the rest", async ({ page }) => {
+  await openPhone(page);
+  await watch(page);
+  const result = await skipFromOptions(page);
+  expect(await result.boundingBox()).toEqual({ x: 0, y: 0, ...UPRIGHT });
+  await expect(result.getByRole("columnheader")).toHaveText(["", "Robot", "Health", "Damage dealt", "Kills"]);
+  await result.getByRole("button", { name: "Hunter" }).tap();
+  const details = result.getByRole("table", { name: "Hunter's details" });
+  await expect(details).toContainText("Missiles");
+  for (const words of ["Damage taken", "Survived", "Shield", "Repairs taken", "Health lost to the drain"])
+    await expect(result).toContainText(words);
+  // Nothing of it is off the side of the screen.
+  expect(
+    await result.evaluate(
+      (all) =>
+        [...all.querySelectorAll("*")].filter(
+          (e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible",
+        ).length,
+    ),
+  ).toBe(0);
+});
+
+/** Has the page told that it has gone out of sight, as when the player changes app or locks the phone, or that it is back. */
+const putAway = (page: Page, away: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, away);
+
+test("a battle pauses when the player leaves the game, and waits for them to press play", async ({ page }) => {
+  await openPhone(page);
+  await watch(page);
+  await expect(clock(page)).not.toHaveText("0:00");
+  await putAway(page, true);
+  await putAway(page, false);
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  const at = await moment(page).inputValue();
+  await page.waitForTimeout(500);
+  await expect(moment(page)).toHaveValue(at);
+  await page.getByRole("button", { name: "Play" }).tap();
+  await expect(moment(page)).not.toHaveValue(at);
+});
+
+test("the screen is kept awake while a battle plays, and not otherwise", async ({ page }) => {
+  // The browser's own, but for counting those held.
+  await page.addInitScript(() => {
+    const held = new Set<object>();
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: async () => {
+          const lock = { release: async () => void held.delete(lock) };
+          held.add(lock);
+          return lock;
+        },
+      },
+    });
+    Object.assign(window, { held });
+  });
+  const held = () => page.evaluate(() => (window as unknown as { held: Set<object> }).held.size);
+  await openPhone(page);
+  expect(await held()).toBe(0);
+  await watch(page);
+  await expect.poll(held).toBe(1);
+  await page.getByRole("button", { name: "Pause" }).tap();
+  await expect.poll(held).toBe(0);
+  await page.getByRole("button", { name: "Play" }).tap();
+  await expect.poll(held).toBe(1);
+  await page.getByRole("button", { name: "Leave the battle" }).tap();
+  await expect.poll(held).toBe(0);
+});
+
+test("a log of thousands of entries has only some of them on the page", async ({ page }) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  await writeProgram(page, "// wordy\nonTick(() => { for (let i = 0; i < 10; i++) log('entry', i); });");
+  await page.setViewportSize(UPRIGHT);
+  for (const place of [7, 6, 5, 4, 3, 2]) {
+    await places(page).nth(place).tap();
+    await page.getByRole("dialog").getByRole("button", { name: "Empty it" }).tap();
+  }
+  await places(page).nth(1).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Robot 1" }).tap();
+  await watch(page);
+  await moment(page).fill("300");
+  await robots(page).getByRole("button", { name: "Robot 1" }).tap();
+  await sheet(page).getByRole("tab", { name: "Log" }).tap();
+  const entries = sheet(page).getByRole("list", { name: "Log" }).getByRole("listitem");
+  await expect(entries).toHaveCount(60);
+  const latest = sheet(page).locator("[aria-current]");
+  await expect(latest).toContainText("entry 9");
+  await expect(latest).toBeInViewport();
+  const earliest = async () => entries.first().getByRole("button").getAttribute("aria-label");
+  const before = await earliest();
+  await sheet(page).getByRole("button", { name: "Earlier" }).tap();
+  await expect.poll(earliest).not.toBe(before);
+  await expect(entries).toHaveCount(60);
+  // Playing brings back the moment on show.
+  await sheet(page).getByRole("button", { name: "Play" }).tap();
+  await expect(latest).toBeInViewport();
 });

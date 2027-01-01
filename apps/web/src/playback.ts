@@ -1,6 +1,12 @@
 /** Playback at normal speed shows this many ticks per second. */
 export const TICKS_PER_SECOND = 24;
 
+/** A tick as the time on a clock. */
+export function clockText(tick: number): string {
+  const seconds = Math.floor(tick / TICKS_PER_SECOND);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 /** How long playback goes on past the end of a recording, for the winner to be shown: five seconds. */
 const PAST_END_TICKS = 5 * TICKS_PER_SECOND;
 

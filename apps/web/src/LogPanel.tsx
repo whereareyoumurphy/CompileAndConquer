@@ -12,7 +12,7 @@ import { useTimeMarks } from "./useTimeMarks.ts";
 const NO_LOG: readonly LogEntry[] = [];
 
 /** A robot's log, and why there is none to show or to download, or null when there is. */
-function logOf(recording: Recording, robot: number): { log: readonly LogEntry[]; none: string | null } {
+export function logOf(recording: Recording, robot: number): { log: readonly LogEntry[]; none: string | null } {
   // A recording can come without a robot's private part, and so without its log.
   const log = recording.private[robot]?.log;
   if (!log) return { log: NO_LOG, none: "This recording does not include this robot's log." };
@@ -39,6 +39,19 @@ export function DownloadLog({ recording, robot, label, className }: DownloadProp
     >
       {label}
     </button>
+  );
+}
+
+/** What a row of the log says, after its tick. */
+export function LogEntryText({ entry }: { entry: LogEntry }) {
+  return (
+    <>
+      <span className={styles.entryText}>
+        {"note" in entry ? "⚠ " : ""}
+        {entryText(entry)}
+      </span>
+      {entry.line !== null && <span className={styles.entryLine}>line {entry.line}</span>}
+    </>
   );
 }
 
@@ -75,11 +88,7 @@ export function LogPanel({ recording, robot, playback, onLine }: Props) {
               if (entry.line !== null) latest.current?.(entry.line);
             }}
           >
-            <span className={styles.entryText}>
-              {"note" in entry ? "⚠ " : ""}
-              {entryText(entry)}
-            </span>
-            {entry.line !== null && <span className={styles.entryLine}>line {entry.line}</span>}
+            <LogEntryText entry={entry} />
           </TimedRow>
         ))}
       </ol>
