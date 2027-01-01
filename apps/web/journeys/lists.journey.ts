@@ -135,7 +135,23 @@ test("text selected from a row's tick does not stop the list following playback"
   await page.mouse.down();
   await page.mouse.move(tick.x + 100, tick.y + tick.height / 2, { steps: 4 });
   await page.mouse.up();
+  // A key that does not move the keyboard makes no difference, though browsers show the focus from then on.
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(clock(page)).toHaveText(/^tick ([5-9]\d\d|1\d{3}) /);
+  await expect(rowAt(page, 5)).not.toBeInViewport();
+});
+
+test("a list left by going to the code follows playback again", async ({ page }) => {
+  await runQuietBattle(page);
+  await page.getByRole("tab", { name: "Log" }).click();
+  await page.getByRole("button", { name: "4×" }).click();
+  await page.getByRole("button", { name: "Download log" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(editor(page)).toBeVisible();
+  await backToTheBattle(page).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(clock(page)).toHaveText(/^tick ([5-9]\d\d|1\d{3}) /);
   await expect(rowAt(page, 5)).not.toBeInViewport();
 });

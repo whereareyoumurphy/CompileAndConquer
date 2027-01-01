@@ -35,6 +35,9 @@ export function useTimedList(
     /** Whether the keyboard has held the list where it is since the latest row was last brought into sight. */
     let wasHeld = false;
     let stop: HTMLElement | null = null;
+    /** The tick with the focus, and whether it was the keyboard that went to it. */
+    let focused: HTMLElement | null = null;
+    let byKeyboard = false;
 
     /** The tick the keyboard is on, if it is on one. */
     const heldTick = () => {
@@ -49,15 +52,24 @@ export function useTimedList(
       stop = next;
     };
 
-    const placeStop = () => {
+    /** Takes in where the focus is, and puts the tab stop where it belongs. */
+    const followFocus = () => {
+      const tick = heldTick();
+      // The same tick has the focus again when the player comes back to the window.
+      if (tick !== focused) {
+        focused = tick;
+        // Asked only now: a browser can show the focus a click gave as soon as any key is pressed.
+        byKeyboard = tick?.matches(":focus-visible") ?? false;
+      }
       const latest = rows[Math.max(0, entriesReached(items, playback.time) - 1)];
-      moveStop(heldTick() ?? (latest ? tickOf(latest) : null));
+      moveStop(tick ?? (latest ? tickOf(latest) : null));
     };
 
     const mark = () => {
       // Out of sight, nothing can be scrolled to: the marks catch up once the list is back on show.
       if (element.clientHeight === 0) return;
-      placeStop();
+      // In case a browser does not tell of a focus lost because the list was hidden.
+      followFocus();
       const reached = entriesReached(items, playback.time);
       const moved = reached !== marked;
       if (moved) {
@@ -71,7 +83,7 @@ export function useTimedList(
         marked = reached;
       }
       // A click gives a tick the focus too, but only the keyboard holds the list where it is.
-      if (heldTick()?.matches(":focus-visible")) {
+      if (byKeyboard) {
         wasHeld = true;
         return;
       }
@@ -93,13 +105,14 @@ export function useTimedList(
       event.preventDefault();
       const next = rows[move(row, rows.length - 1)]!;
       tickOf(next).focus({ preventScroll: true });
+      byKeyboard = true;
       next.scrollIntoView({ block: "nearest" });
     };
 
     element.addEventListener("keydown", onKeyDown);
     // At once, not on the next frame: Tab may be pressed again before it.
-    element.addEventListener("focusin", placeStop);
-    element.addEventListener("focusout", placeStop);
+    element.addEventListener("focusin", followFocus);
+    element.addEventListener("focusout", followFocus);
     let request = requestAnimationFrame(function loop() {
       mark();
       request = requestAnimationFrame(loop);
@@ -107,8 +120,8 @@ export function useTimedList(
     return () => {
       cancelAnimationFrame(request);
       element.removeEventListener("keydown", onKeyDown);
-      element.removeEventListener("focusin", placeStop);
-      element.removeEventListener("focusout", placeStop);
+      element.removeEventListener("focusin", followFocus);
+      element.removeEventListener("focusout", followFocus);
       // Another recording's rows can take the place of these in the same list.
       moveStop(null);
     };
