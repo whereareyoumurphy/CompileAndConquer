@@ -7,9 +7,11 @@
   },
   "include": [
     "src",
+    "balance",
     "journeys",
     "playwright.config.ts",
     "vite.config.ts",
+    "vitest.balance.config.ts",
     "vitest.browser.config.ts",
     "programPlugin.ts",
     "phoneServer.ts",

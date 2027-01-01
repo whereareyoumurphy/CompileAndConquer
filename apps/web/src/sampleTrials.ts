@@ -11,6 +11,13 @@ export const TIME_LIMIT = 4320;
 /** A robot as a trial enters it, with the program as written. */
 export type Trialist = Pick<RobotEntry, "name" | "program" | "converted">;
 
+/** A robot made up for a trial, its program converted as a player's is. */
+export function trialist(sandbox: Sandbox, name: string, program: string): Trialist {
+  const { converted, refusal } = checkProgram(sandbox, program);
+  if (refusal) throw new Error(`${name}: line ${refusal.line}: ${refusal.message}`);
+  return { name, program, converted };
+}
+
 /** The sample robot of this name. */
 export function sampleNamed(name: string): SampleRobot {
   const sample = sampleRobots.find((candidate) => candidate.name === name);
@@ -80,7 +87,5 @@ export type Mechanic = keyof typeof WITHOUT;
 export function without(mechanic: Mechanic, robot: Trialist, sandbox: Sandbox): Trialist {
   const standIns: Record<string, string> = WITHOUT[mechanic];
   const program = `((${Object.keys(standIns).join(", ")}) => {\n${robot.program}\n})(${Object.values(standIns).join(", ")});`;
-  const { converted, refusal } = checkProgram(sandbox, program);
-  if (refusal) throw new Error(`${robot.name} without ${mechanic}: line ${refusal.line}: ${refusal.message}`);
-  return { name: `${robot.name} without ${mechanic}`, program, converted };
+  return trialist(sandbox, `${robot.name} without ${mechanic}`, program);
 }

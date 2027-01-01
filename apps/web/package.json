@@ -9,6 +9,7 @@
     "serve:phone": "vite build && node servePhone.ts",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
+    "report:balance": "vitest run --config vitest.balance.config.ts",
     "test:journeys": "vite build && playwright test",
     "typecheck": "tsc -p tsconfig.json"
   },
