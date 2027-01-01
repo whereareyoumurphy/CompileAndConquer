@@ -119,7 +119,8 @@ test("while the battle plays, the keyboard stays on its row and the row in sight
 
   // At the end of the battle no more rows are reached. The latest is brought back into sight all the same, once the
   // keyboard has left.
-  await expect(page.getByRole("region", { name: "Result" })).toBeVisible();
+  // The rest of the battle and the winner moment take ten seconds, and longer on a slow machine.
+  await expect(page.getByRole("region", { name: "Result" })).toBeVisible({ timeout: 40_000 });
   await expect(rowAt(page, 5)).toBeInViewport({ ratio: 0.9 });
   await page.keyboard.press("Shift+Tab");
   await expect(rows(page).last()).toBeInViewport({ ratio: 0.9 });
