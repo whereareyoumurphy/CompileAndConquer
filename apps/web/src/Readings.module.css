@@ -85,10 +85,15 @@
   grid-column: 1 / -1;
 }
 
-/* By the width of the sheet: in half of most there is no room for "needs 40 energy". */
-@container (max-width: 389px) {
+/* By the width of the sheet: in half of most there is no room for "needs 40 energy". Some pixels are to spare, as text is not as wide on every system. */
+@container (max-width: 409px) {
   .narrow {
+    padding-inline: 8px;
     font-size: 14px;
+  }
+
+  .narrow div {
+    grid-template-columns: 54px minmax(0, 1fr);
   }
 
   .narrow .worded {
