@@ -13,8 +13,10 @@ const WATCH = 8;
 const GLANCE_EVERY = 24;
 /** Ticks it backs off for when it runs into a wall: time to turn round and get clear. */
 const BACK_OFF = 45;
-/** Raise the shield this many ticks before a missile lands. */
+/** Raise the shield this many ticks before a missile would reach its middle. It explodes a little sooner, at its edge. */
 const MISSILE_SOON = 6;
+/** Keep the shield up this many ticks longer: driving away from a missile makes it late. */
+const MISSILE_LATE = 2;
 /** With no more health than this, it goes for a repair. */
 const HURT = 75;
 
@@ -42,8 +44,8 @@ let clear = { heading: 0, until: 0 };
 let gone = "";
 /** When the next gun round is due, and the bearing it should come from. */
 let due = { tick: -100, bearing: 0 };
-/** When the last missile it saw should land, and the bearing it comes from. */
-let missile = { tick: -100, bearing: 0 };
+/** When the last missile it saw should reach its middle, and the bearing it comes from. */
+let missileDue = { tick: -100, bearing: 0 };
 /** A repair it has seen and needs. */
 let repair: { x: number; y: number } | null = null;
 /** The last mine it saw. */
@@ -153,15 +155,15 @@ onTick(() => {
   }
 
   // The radar follows the target, not its missiles, and may see one only for the moment after it is fired.
-  // So Hunter remembers when it should land.
+  // So Hunter works out when the missile should arrive, and remembers that.
   if (seen.missiles.length > 0) {
     const { distance, bearing } = seen.missiles[0];
-    missile = { tick: battle.tick + distance / rules.missileSpeed, bearing };
+    missileDue = { tick: battle.tick + distance / rules.missileSpeed, bearing };
   }
-  const landsIn = missile.tick - battle.tick;
+  const arrivesIn = missileDue.tick - battle.tick;
 
-  // Raise the shield just before something lands, and lower it straight after.
-  if (landsIn < MISSILE_SOON && landsIn > -2) raiseShield(missile.bearing);
+  // Raise the shield just before something lands, and lower it soon after.
+  if (arrivesIn < MISSILE_SOON && arrivesIn > -MISSILE_LATE) raiseShield(missileDue.bearing);
   else if (Math.abs(battle.tick - due.tick) <= 1) raiseShield(due.bearing);
   else if (robot.shield.up) lowerShield();
 
