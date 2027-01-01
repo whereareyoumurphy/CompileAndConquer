@@ -187,7 +187,7 @@ GitHub runs these each night on `main`. The journeys and battles in other browse
 | Ladder in Pillars and Divide (only reports) | `pnpm report:balance ladder`, likewise |
 | Dependencies | `pnpm check:dependencies` |
 
-The first two need Playwright's own browsers: `pnpm --filter @compile-and-conquer/web exec playwright install firefox webkit`. To set a variable, put `FIRST_SEED=2000` before the command in a Unix shell, or run `$env:FIRST_SEED = "2000"` first in PowerShell, and `Remove-Item Env:FIRST_SEED` when you are done. On Linux without a screen, put `xvfb-run -a` before the journeys in Firefox, or it cannot draw the arena.
+The first two need Playwright's own browsers: `pnpm --filter @compile-and-conquer/web exec playwright install firefox webkit`. To set a variable, put `FIRST_SEED=2000` before the command in a Unix shell, or run `$env:FIRST_SEED = "2000"` first in PowerShell, and `Remove-Item Env:FIRST_SEED` when you are done. On Linux without a screen, put `xvfb-run -a` (from the `xvfb` package) before the journeys in Firefox, or it cannot draw the arena.
 
 A check that fails opens an issue labelled `needs-triage`, with the end of the job's log, or adds a comment to the one already open for it. Keep the title of the issue as it is, since that is how the next failure finds it. Fix or explain the failure, then close the issue.
 

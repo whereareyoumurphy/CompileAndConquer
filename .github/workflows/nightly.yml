@@ -33,7 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # On Linux, Firefox draws in 3D only where there is a screen, even when it shows no window: Xvfb stands in for one.
+          # On Linux, Firefox draws in 3D only where there is a screen, even when it shows no window.
+          # Xvfb stands in for one.
           - name: Journeys in Firefox
             command: xvfb-run -a pnpm test:journeys --forbid-only --browser firefox
             browser: firefox
