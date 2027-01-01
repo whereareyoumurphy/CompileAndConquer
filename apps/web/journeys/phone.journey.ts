@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   backToTheCode,
   choose,
@@ -499,7 +499,18 @@ test("the screen is kept awake while a battle plays, and not otherwise", async (
   await expect.poll(held).toBe(0);
 });
 
-test("a log of thousands of entries has only some of them on the page", async ({ page }) => {
+/** The rows of the log in the sheet. */
+const logRows = (page: Page) => sheet(page).getByRole("list", { name: "Log" }).getByRole("listitem");
+const latestRow = (page: Page) => sheet(page).locator("[aria-current]");
+/** Which entry a row of the long log is. */
+const entryIn = async (row: Locator) => Number(/entry (\d+)/.exec(await row.innerText())![1]);
+/** The row the keyboard is on. */
+const focusedRow = (page: Page) => logRows(page).filter({ has: page.locator(":focus") });
+
+/** Opens a log of thousands of entries, numbered from 0, ten for each tick. The battle is held at tick 300. */
+async function openLongLog(page: Page) {
+  // What is done with it takes most of a minute in Firefox.
+  test.slow();
   await page.setViewportSize(COMPUTER);
   await openGame(page);
   await writeProgram(page, "// wordy\nlet n = 0;\nonTick(() => { for (let i = 0; i < 10; i++) log('entry', n++); });");
@@ -514,9 +525,16 @@ test("a log of thousands of entries has only some of them on the page", async ({
     .getByRole("button", { name: /^Robot 1/ })
     .tap();
   await watch(page);
+  await page.getByRole("button", { name: "Pause" }).tap();
   await moment(page).fill("300");
   await robots(page).getByRole("button", { name: "Robot 1" }).tap();
   await sheet(page).getByRole("tab", { name: "Log" }).tap();
+  await expect(logRows(page)).toHaveCount(60);
+  await expect(latestRow(page)).toBeInViewport();
+}
+
+test("a log of thousands of entries has only some of them on the page", async ({ page }) => {
+  await openLongLog(page);
   const entries = sheet(page).getByRole("list", { name: "Log" }).getByRole("listitem");
   await expect(entries).toHaveCount(60);
   const latest = sheet(page).locator("[aria-current]");
@@ -530,6 +548,201 @@ test("a log of thousands of entries has only some of them on the page", async ({
   // Playing brings back the moment on show.
   await sheet(page).getByRole("button", { name: "Play" }).tap();
   await expect(latest).toBeInViewport();
+});
+
+test("a phone's log is one tab stop, and the arrow keys go on past the rows on the page", async ({ page }) => {
+  await openLongLog(page);
+  const latest = await entryIn(latestRow(page));
+  const log = sheet(page).getByRole("tab", { name: "Log" });
+  const earlier = sheet(page).getByRole("button", { name: "Earlier" });
+  const later = sheet(page).getByRole("button", { name: "Later" });
+  const at = moment(page);
+  const before = await at.inputValue();
+
+  await log.focus();
+  await page.keyboard.press("Tab");
+  await expect(earlier).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${latest}`);
+  await page.keyboard.press("Tab");
+  await expect(later).toBeFocused();
+  await expect(later).toBeInViewport();
+  await page.keyboard.press("Shift+Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${latest}`);
+  await page.keyboard.press("Shift+Tab");
+  await expect(earlier).toBeFocused();
+  await page.keyboard.press("Tab");
+
+  const expectOn = async (entry: number) => {
+    await expect(focusedRow(page)).toContainText(new RegExp(`entry ${entry}(?!\\d)`));
+    await expect(focusedRow(page)).toBeInViewport({ ratio: 0.9 });
+    await expect(logRows(page)).toHaveCount(60);
+  };
+  await page.keyboard.press("ArrowDown");
+  await expectOn(latest + 1);
+  const bottom = await entryIn(logRows(page).last());
+  await logRows(page).last().getByRole("button").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await expectOn(bottom + 3);
+  const top = await entryIn(logRows(page).first());
+  await logRows(page).first().getByRole("button").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowUp");
+  await expectOn(top - 3);
+  await page.keyboard.press("End");
+  await expect(later).toHaveCount(0);
+  const last = await entryIn(logRows(page).last());
+  expect(last).toBeGreaterThan(latest + 1000);
+  await expectOn(last);
+  await page.keyboard.press("ArrowDown");
+  await expectOn(last);
+  await page.keyboard.press("Home");
+  await expectOn(0);
+  await page.keyboard.press("ArrowUp");
+  await expectOn(0);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop), "how far the page scrolled").toBe(0);
+  // Moving about the log goes nowhere in the battle. Enter and Space do.
+  expect(await at.inputValue()).toBe(before);
+  await logRows(page).nth(44).getByRole("button").focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expectOn(45);
+  await expect.poll(async () => Math.abs((await entryIn(latestRow(page))) - 45)).toBeLessThan(10);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Space");
+  await expectOn(0);
+  await expect.poll(() => entryIn(latestRow(page))).toBeLessThan(10);
+});
+
+test("while the battle plays, a phone's log stays where the keyboard is, and follows once it has left", async ({
+  page,
+}) => {
+  await openLongLog(page);
+  const log = sheet(page).getByRole("tab", { name: "Log" });
+  const first = logRows(page).filter({ hasText: /entry 0(?!\d)/ });
+  const goToFirst = async () => {
+    await log.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Home");
+    await expect(first.getByRole("button")).toBeFocused();
+  };
+  // With the battle held no more entries are reached, and still the latest comes back.
+  await goToFirst();
+  await expect(latestRow(page)).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(log).toBeFocused();
+  await expect(latestRow(page)).toBeInViewport();
+
+  await sheet(page).getByRole("button", { name: "Play" }).tap();
+  await goToFirst();
+  const passed = async () => Number(await moment(page).inputValue());
+  const start = await passed();
+  await expect.poll(passed).toBeGreaterThan(start + 60);
+  await expect(first.getByRole("button")).toBeFocused();
+  await expect(first).toBeInViewport({ ratio: 0.9 });
+  await page.keyboard.press("Shift+Tab");
+  await expect(latestRow(page)).toBeInViewport();
+
+  // A tap gives a row the focus too, but does not hold the list, even once a key is pressed.
+  await sheet(page).getByRole("button", { name: "Pause" }).tap();
+  await latestRow(page).getByRole("button").tap();
+  await page.keyboard.press("Escape");
+  // Played without a press, so that the row keeps the focus.
+  await sheet(page)
+    .getByRole("button", { name: "Play" })
+    .evaluate((play: HTMLElement) => play.click());
+  const tapped = await passed();
+  await expect.poll(passed).toBeGreaterThan(tapped + 60);
+  await expect(latestRow(page)).toBeInViewport();
+
+  // Nor does a click on a row's text, where the keyboard was holding the list, lose its row to the list moving on.
+  await goToFirst();
+  const text = (await logRows(page).nth(5).getByText("entry 5").boundingBox())!;
+  await page.mouse.move(text.x + 10, text.y + text.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await expect.poll(passed).toBeLessThan(60);
+});
+
+test("by keyboard, Tab goes on from where Earlier and Later left off in a phone's log", async ({ page }) => {
+  await openLongLog(page);
+  const earlier = sheet(page).getByRole("button", { name: "Earlier" });
+  const later = sheet(page).getByRole("button", { name: "Later" });
+  const latest = await entryIn(latestRow(page));
+
+  const edge = await entryIn(logRows(page).last());
+  await later.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => entryIn(logRows(page).last())).toBe(edge + 30);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => entryIn(logRows(page).last())).toBe(edge + 60);
+  await expect(later).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${edge + 30}`);
+  await page.keyboard.press("ArrowDown");
+  await expect(focusedRow(page)).toContainText(`entry ${edge + 31}`);
+
+  await sheet(page).getByRole("tab", { name: "Log" }).focus();
+  await expect(latestRow(page)).toBeInViewport();
+  const top = await entryIn(logRows(page).first());
+  await page.keyboard.press("Tab");
+  await expect(earlier).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => entryIn(logRows(page).first())).toBe(top - 30);
+  await page.keyboard.press("Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${top}`);
+
+  // Another entry reached, and Tab goes to the latest again.
+  await sheet(page).getByRole("tab", { name: "Log" }).focus();
+  await expect(latestRow(page)).toBeInViewport();
+  await later.focus();
+  await page.keyboard.press("Enter");
+  await moment(page).evaluate((bar: HTMLInputElement) => {
+    bar.value = String(Number(bar.value) + 1);
+    bar.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(() => entryIn(latestRow(page))).toBe(latest + 10);
+  await page.keyboard.press("Shift+Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${latest + 10}`);
+
+  // At either end the button goes, and the keyboard is on the row Tab would have gone to.
+  await page.keyboard.press("Home");
+  await logRows(page).last().getByRole("button").focus();
+  await page.keyboard.press("ArrowDown");
+  const from = await entryIn(logRows(page).first());
+  expect(from).toBe(30);
+  await page.keyboard.press("Shift+Tab");
+  await expect(earlier).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(earlier).toHaveCount(0);
+  await expect(focusedRow(page)).toContainText(/entry 30(?!\d)/);
+  await page.keyboard.press("End");
+  const last = await entryIn(logRows(page).last());
+  await logRows(page).first().getByRole("button").focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Tab");
+  await expect(later).toBeFocused();
+  let end = await entryIn(logRows(page).last());
+  while (end < last) {
+    await page.keyboard.press("Enter");
+    const next = Math.min(last, end + 30);
+    await expect.poll(() => entryIn(logRows(page).last())).toBe(next);
+    if (next === last) break;
+    end = next;
+  }
+  await expect(later).toHaveCount(0);
+  await expect(focusedRow(page)).toContainText(`entry ${end}`);
+
+  // Another robot's log, and then this one afresh.
+  await sheet(page).getByRole("button", { name: "Close" }).click();
+  await robots(page).getByRole("button", { name: "Sitting Duck" }).click();
+  await robots(page).getByRole("button", { name: "Robot 1" }).click();
+  await robots(page).getByRole("button", { name: "Robot 1" }).click();
+  await sheet(page).getByRole("tab", { name: "Log" }).click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(focusedRow(page)).toContainText(`entry ${latest + 10}`);
 });
 
 /** Checks that no reading of the robot in the sheet is wider than its column, on phones of many sizes held either way. */

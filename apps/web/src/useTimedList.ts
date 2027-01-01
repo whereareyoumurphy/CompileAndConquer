@@ -11,8 +11,14 @@ const MOVES: Record<string, (row: number, last: number) => number> = {
   End: (_row, last) => last,
 };
 
+/** The row a key goes to from this one, or null if the key does not go from row to row. */
+export function rowAfterKey(event: KeyboardEvent, row: number, last: number): number | null {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
+  return MOVES[event.key]?.(row, last) ?? null;
+}
+
 /** The part of a row the keyboard goes to, and the only one that can have the focus. */
-const tickOf = (row: Element) => row.querySelector<HTMLElement>(`.${styles.entryTick}`)!;
+export const tickOf = (row: Element) => row.querySelector<HTMLElement>(`.${styles.entryTick}`)!;
 
 /**
  * Keeps a list of timed rows in step with playback, and makes it one tab stop. Rows not yet reached are dimmed and
@@ -96,14 +102,13 @@ export function useTimedList(
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const move = MOVES[event.key];
-      if (!move || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       const held = heldTick();
       if (!held) return;
-      const row = Array.from(rows).indexOf(held.closest("li")!);
+      const to = rowAfterKey(event, Array.from(rows).indexOf(held.closest("li")!), rows.length - 1);
+      if (to === null) return;
       // Nor does the key scroll anything, even where there is no further to go.
       event.preventDefault();
-      const next = rows[move(row, rows.length - 1)]!;
+      const next = rows[to]!;
       tickOf(next).focus({ preventScroll: true });
       byKeyboard = true;
       next.scrollIntoView({ block: "nearest" });
