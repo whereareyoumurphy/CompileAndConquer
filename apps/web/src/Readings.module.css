@@ -80,13 +80,20 @@
   grid-area: 2 / 1 / auto / -1;
 }
 
-/* In half of the narrower sheets there is no room for "needs 40 energy". */
-@media (orientation: landscape), (max-width: 379px) {
+/* By the width of the sheet: in half of most there is no room for "needs 40 energy". */
+@container (max-width: 379px) {
   .narrow {
     font-size: 14px;
   }
 
   .narrow .worded {
     grid-column: 1 / -1;
+  }
+}
+
+/* And in half of the narrowest none for a gun's ammunition and reload. */
+@container (max-width: 325px) {
+  .narrow {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

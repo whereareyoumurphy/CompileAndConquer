@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 
-/** Keeps the screen from going dark for as long as `awake` is true, where the browser can and will. */
+/**
+ * Keeps the screen from going dark while `awake` is true, where the browser can and will. The browser lets it go when
+ * the page goes out of sight, and it is not asked again until `awake` has been false: a battle pauses then anyway.
+ */
 export function useScreenAwake(awake: boolean): void {
   useEffect(() => {
     // Only on a page served securely, and not in every browser.

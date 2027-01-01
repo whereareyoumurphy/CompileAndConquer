@@ -1,5 +1,7 @@
 /* The lower half of a phone held upright, or the right side of one held sideways. The arena has the rest: see PhoneBattle.module.css. */
 .sheet {
+  container-type: inline-size;
+  /* For the tabs, in Playground.module.css: they share the whole width. */
   --tab-flex: 1;
   --tab-room: 4px;
   flex: 0 0 50%;

@@ -14,9 +14,9 @@ interface Props {
 }
 
 /**
- * A row of the log or the commentary, to be marked by `useTimeMarks`: not yet reached, to begin with. Or it is told. The tick
- * is a button so that the keyboard can do what a click on the row does. The row itself is not one, because a
- * button's text cannot be selected to copy.
+ * A row of the log or the commentary. `reached` says how it is marked, or else `useTimeMarks` marks it later: it is
+ * not yet reached, to begin with. The tick is a button so that the keyboard can do what a click on the row does. The
+ * row itself is not one, because a button's text cannot be selected to copy.
  */
 export function TimedRow({ tick, shownAs, reached = "future", className, style, onChoose, children }: Props) {
   return (
@@ -34,7 +34,7 @@ export function TimedRow({ tick, shownAs, reached = "future", className, style, 
         onChoose();
       }}
     >
-      <button type="button" className={styles.entryTick} aria-label={`Go to tick ${tick}`}>
+      <button type="button" className={styles.entryTick} aria-label={`Go to ${shownAs ?? `tick ${tick}`}`}>
         {shownAs ?? tick}
       </button>
       {children}

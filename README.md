@@ -216,6 +216,9 @@ The Playground has two screens, one for code and one for the battle.
 - **Setup** has eight places. Tap one to choose its robot, or to empty it. Below them, or beside them with the phone held sideways, are the arenas and the time limit. The first visit offers one of every sample robot in Pillars, and after that you find it as you left it, apart from the setup on the code screen.
 - **In a battle** the arena fills the screen. The camera shows the whole **Arena**, follows the **Action**, or follows the chosen **Robot**: tap a robot, or its button, to choose it. Held upright, a battle starts by following your own robot, or the action if you have none in it; held sideways, it starts with the whole arena. Tap empty floor to hide the controls, and again to bring them back.
 - **View options**, behind the **⋯** button, are the radar, name tags, playback speed and **Skip to result**.
+- **To read more**, tap the chosen robot's button again, or the line of commentary. A sheet opens with the robot's readings, its log and the whole commentary, and the arena moves to the space left. Tap a line of the log or the commentary to go to its moment.
+- **The result** covers the screen. Tap a robot in it for the rest of its figures.
+- **When you leave the game**, for another app or by locking the phone, the battle pauses, and waits for you to press play. While one plays the screen stays awake, where the browser allows it.
 
 Messages, such as why a file was refused, appear under the top bar on either screen and stay until you dismiss them.
 

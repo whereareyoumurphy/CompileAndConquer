@@ -68,7 +68,8 @@ interface Props<Item> {
 
 /**
  * The log or the commentary on a phone, in step with playback. However long it is, only some of it is on the page:
- * the part with the latest entry, until the player asks for what is before or after. Another list needs another key.
+ * the part with the latest entry, until the player asks for what is before or after. On a computer all of it is, and
+ * `useTimeMarks` marks it. Another list needs another key.
  */
 export function PhoneTimedList<Item extends { tick: number }>({
   label,
@@ -98,9 +99,9 @@ export function PhoneTimedList<Item extends { tick: number }>({
     else list.current!.children[reached - 1 - from]?.scrollIntoView({ block: "nearest" });
   }, [from, reached]);
 
-  const page = (ways: 1 | -1) => {
-    keep.current = ways === -1 ? { entry: from, block: "end" } : { entry: to - 1, block: "start" };
-    const next = Math.max(0, Math.min(items.length - MOST_SHOWN, from + (ways * MOST_SHOWN) / 2));
+  const turnPage = (direction: 1 | -1) => {
+    keep.current = direction === -1 ? { entry: from, block: "end" } : { entry: to - 1, block: "start" };
+    const next = Math.max(0, Math.min(items.length - MOST_SHOWN, from + (direction * MOST_SHOWN) / 2));
     setShown({ from: next, reached });
   };
 
@@ -123,7 +124,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
   return (
     <div ref={scrolled} className={styles.scrolled}>
       {from > 0 && (
-        <button type="button" className={styles.more} onClick={() => page(-1)}>
+        <button type="button" className={styles.more} onClick={() => turnPage(-1)}>
           ▴ Earlier
         </button>
       )}
@@ -131,7 +132,7 @@ export function PhoneTimedList<Item extends { tick: number }>({
         {rows}
       </ol>
       {to < items.length && (
-        <button type="button" className={styles.more} onClick={() => page(1)}>
+        <button type="button" className={styles.more} onClick={() => turnPage(1)}>
           ▾ Later
         </button>
       )}

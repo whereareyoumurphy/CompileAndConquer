@@ -63,7 +63,7 @@ export function Readings({ recording, robot, tick, narrow = false }: Props) {
         colour: INTERFACE.text,
       })}
       {budget === null
-        ? reading("Budget", "not in this recording")
+        ? reading("Budget", "not in this recording", undefined, styles.worded)
         : reading(
             "Budget",
             // Before the first tick the figure is setup's, which has a larger budget of its own.

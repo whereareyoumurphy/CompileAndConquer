@@ -95,7 +95,8 @@ export function PhoneBattle({ recording, playback, sources, view, onView, onLeav
   /** The winner moment has the screen to itself. */
   const ending = said !== "nothing";
   const hidden = bare || ending;
-  const sheetOpen = sheet !== null && !hidden;
+  // Nor is it behind the result, where the keyboard would go to it.
+  const sheetOpen = sheet !== null && !hidden && !player.resultShown;
 
   /** Chooses a robot, and follows it unless the whole arena is on show. */
   const choose = (robot: number) => {
