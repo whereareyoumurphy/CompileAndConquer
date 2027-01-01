@@ -6,7 +6,7 @@ import { ComputingPanel } from "./ComputingPanel.tsx";
 import { Messages } from "./Messages.tsx";
 import { PhoneBattle, type PhoneViewChoices } from "./PhoneBattle.tsx";
 import styles from "./PhonePlayground.module.css";
-import { phoneLineUp, phoneRefusal, tidyPhoneSetup, type PhoneSetup } from "./phoneSetup.ts";
+import { phoneLineUp, phoneRefusal, tidyPhoneSetup, withoutRobot, type PhoneSetup } from "./phoneSetup.ts";
 import { PhoneSetupScreen } from "./PhoneSetupScreen.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
 import { sampleRobots } from "./sampleRobots.ts";
@@ -20,6 +20,12 @@ interface Props {
   remembered: Pick<RobotStorage, "readPhoneSetup" | "writePhoneSetup">;
   /** The robots as another part of the page last had them. A new list is the sign to read them again: another tab may have changed them since. */
   latest: Robot[] | null;
+  /** True while something is being done to the robots. */
+  busy: boolean;
+  /** Brings in the robots of a file. */
+  onImport: (file: File) => void;
+  /** Deletes a robot, and gives whether it was done. */
+  onDelete: (robot: string) => Promise<boolean>;
 }
 
 const known = (robots: readonly Robot[]) => ({
@@ -30,9 +36,9 @@ const known = (robots: readonly Robot[]) => ({
 
 /**
  * The Playground on a phone: a screen to set up a battle on, and the battle, which fills the other. There is no
- * editor, and nothing here changes the player's robots or makes them one.
+ * editor: robots are brought in as files, and can be deleted, but not made or changed.
  */
-export function PhonePlayground({ battle, armoury, remembered, latest }: Props) {
+export function PhonePlayground({ battle, armoury, remembered, latest, busy, onImport, onDelete }: Props) {
   const { phase, screen } = battle;
   /** The setup as the player last left it; null until what was remembered has been read. */
   const [setup, setSetup] = useState<PhoneSetup | null>(null);
@@ -90,6 +96,15 @@ export function PhonePlayground({ battle, armoury, remembered, latest }: Props) 
             samples={sampleRobots}
             robots={robots}
             refusals={refusals}
+            busy={busy}
+            onImport={onImport}
+            onOpenRecording={(file) => void battle.load(file)}
+            onDelete={async (robot) => {
+              if (!(await onDelete(robot))) return false;
+              // Written, so that its places stay empty even if it is brought in again.
+              change(withoutRobot(setup, robot));
+              return true;
+            }}
             onRun={() => void run(newSeed())}
           />
         ) : (
@@ -109,6 +124,7 @@ export function PhonePlayground({ battle, armoury, remembered, latest }: Props) 
           onRunAgain={() => void run(newSeed())}
           // The same start is the battle on screen's seed with the setup as it stands: a recording from a file, or a battle set up on the computer's layout, was no battle of this setup's.
           onSameStart={phase.setUpOn === "phone" ? () => void run(phase.recording.header.seed) : undefined}
+          onSave={() => void battle.save(phase.recording)}
         />
       )}
     </main>

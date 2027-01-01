@@ -1,7 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { backToTheCode, editor, openGame, runToResult, skipToResult, writeProgram } from "./playground.ts";
+import {
+  backToTheCode,
+  choose,
+  editor,
+  openGame,
+  robotFile,
+  runToResult,
+  skipToResult,
+  writeProgram,
+} from "./playground.ts";
 
 // The game on a phone's screen, by touch.
 const UPRIGHT = { width: 412, height: 780 };
@@ -260,7 +269,10 @@ test("a window made small and large again keeps the robots, and the battle on sh
   // The player's own robot can be given a place, and is the one followed upright.
   await page.setViewportSize(UPRIGHT);
   await places(page).nth(2).tap();
-  await page.getByRole("dialog", { name: "Place 3" }).getByRole("button", { name: "Robot 1" }).tap();
+  await page
+    .getByRole("dialog", { name: "Place 3" })
+    .getByRole("button", { name: /^Robot 1/ })
+    .tap();
   await watch(page);
   await expect(camera(page)).toHaveText("Robot");
   await expect(robots(page).getByRole("button", { pressed: true })).toHaveAccessibleName("Robot 1");
@@ -305,7 +317,10 @@ test("a window made small has the robots and the setup another tab has left sinc
   await expect(other.getByLabel("Robot name")).toHaveValue("Robot 2");
   await other.setViewportSize(UPRIGHT);
   await places(other).first().tap();
-  await other.getByRole("dialog", { name: "Place 1" }).getByRole("button", { name: "Robot 2" }).tap();
+  await other
+    .getByRole("dialog", { name: "Place 1" })
+    .getByRole("button", { name: /^Robot 2/ })
+    .tap();
   await expect
     .poll(() => stored(other, "remembered"))
     .toContainEqual(
@@ -492,7 +507,10 @@ test("a log of thousands of entries has only some of them on the page", async ({
     await page.getByRole("dialog").getByRole("button", { name: "Empty it" }).tap();
   }
   await places(page).nth(1).tap();
-  await page.getByRole("dialog").getByRole("button", { name: "Robot 1" }).tap();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Robot 1/ })
+    .tap();
   await watch(page);
   await moment(page).fill("300");
   await robots(page).getByRole("button", { name: "Robot 1" }).tap();
@@ -602,4 +620,191 @@ test("a sheet left open does not take the keyboard from the result", async ({ pa
   await expect(sheet(page)).toHaveCount(0);
   await result.getByRole("button", { name: "Close" }).tap();
   await expect(sheet(page)).toBeVisible();
+});
+
+/** What the player was told, with this in it. */
+const message = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
+/** Opens the list of robots for a place, counted from 1. */
+async function openPlace(page: Page, place: number) {
+  await places(page)
+    .nth(place - 1)
+    .tap();
+  return page.getByRole("dialog", { name: `Place ${place}` });
+}
+const says = (words: string) => `log(${JSON.stringify(words)});\nonTick(() => setSpeed(1));\n`;
+
+test("import a robot on a phone, choose its version, and fight with it", async ({ page }) => {
+  const editorFiles: string[] = [];
+  page.on("request", (request) => {
+    if (/ProgramEditor|programLanguage|monaco|ts\.worker/i.test(request.url())) editorFiles.push(request.url());
+  });
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", says("the first"), says("the second"), "setSpeed(3;"));
+  await expect(message(page, "This version cannot fight: Stalker v3 (error on line 1).")).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).tap();
+
+  // The newest that can fight is offered, and an earlier one can be chosen instead.
+  const picker = await openPlace(page, 1);
+  await expect(picker.getByRole("button", { name: /^Stalker/ })).toContainText("Yours, version 2.");
+  const version = picker.getByLabel("Version of Stalker");
+  await expect(version.getByRole("option", { name: "v3 (cannot fight)" })).toBeDisabled();
+  await version.selectOption("v1");
+  await picker.getByRole("button", { name: /^Stalker/ }).tap();
+  await expect(places(page).first()).toHaveText("1Stalker v1");
+  // Nothing there shows a program, or takes one away.
+  await openPlace(page, 1);
+  await expect(version.locator("option:checked"), "the version in the place").toHaveText("v1");
+  await expect(picker).not.toContainText("the first");
+  await expect(page.getByRole("button", { name: /export|rename|edit|back up/i })).toHaveCount(0);
+  await picker.getByRole("button", { name: "Close" }).tap();
+
+  await watch(page);
+  await expect(camera(page)).toHaveText("Robot");
+  await robots(page).getByRole("button", { name: "Stalker" }).tap();
+  await sheet(page).getByRole("tab", { name: "Log" }).tap();
+  await expect(sheet(page)).toContainText("the first");
+  expect(editorFiles, "the editor is not loaded").toEqual([]);
+});
+
+test("a robot none of whose versions can fight cannot be put in a place on a phone", async ({ page }) => {
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Wreck", "setSpeed(3;"));
+  await expect(message(page, "No version of Wreck can fight.")).toBeVisible();
+  const picker = await openPlace(page, 1);
+  await expect(picker.getByRole("button", { name: /^Wreck/ })).toBeDisabled();
+  await expect(picker.getByRole("button", { name: /^Wreck/ })).toContainText("Cannot fight.");
+});
+
+test("import a robot that is already on the phone: skip it, keep both, or replace it", async ({ page }) => {
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", says("old")));
+  await (await openPlace(page, 1)).getByRole("button", { name: /^Stalker/ }).tap();
+  await choose(page, "Import", robotFile("friend", "Stalker", says("old")));
+  await expect(message(page, "Skipped Stalker")).toBeVisible();
+
+  await choose(page, "Import", robotFile("friend", "Stalker", says("old"), says("new")));
+  const question = page.getByRole("dialog", { name: "A robot in from-a-friend.txt is already here" });
+  for (const button of await question.getByRole("button").all())
+    expect((await button.boundingBox())!.height, "large enough for a finger").toBeGreaterThanOrEqual(44);
+  await question.getByRole("button", { name: "Keep both" }).tap();
+  await expect(question).toBeHidden();
+  const picker = await openPlace(page, 2);
+  await picker.getByRole("button", { name: /^Stalker 2/ }).tap();
+  await expect(places(page).nth(1)).toHaveText("2Stalker 2 v2");
+
+  await choose(page, "Import", robotFile("friend", "Stalker", says("old"), says("new")));
+  await question.getByRole("button", { name: "Replace" }).tap();
+  // It keeps its place.
+  await expect(places(page).first()).toHaveText("1Stalker v2");
+});
+
+test("a robot is deleted from a phone once that is confirmed, and its places are emptied", async ({ page }) => {
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", says("one"), says("two")));
+  for (const place of [2, 4]) await (await openPlace(page, place)).getByRole("button", { name: /^Stalker/ }).tap();
+  const picker = await openPlace(page, 1);
+  const question = picker.getByRole("alertdialog", { name: "Delete robot" });
+  await picker.getByRole("button", { name: "Delete Stalker" }).tap();
+  await expect(question).toContainText("Delete Stalker and all 2 of its versions? This cannot be undone.");
+  await question.getByRole("button", { name: "Keep it" }).tap();
+  await expect(question).toBeHidden();
+  expect(await stored(page)).toHaveLength(1);
+
+  await picker.getByRole("button", { name: "Delete Stalker" }).tap();
+  await question.getByRole("button", { name: "Delete Stalker" }).tap();
+  await expect(picker).toBeHidden();
+  const left = ["Sitting Duck", "Wall-hugger", "Bull", "Guard", "Scavenger", "Hunter"];
+  await expect(places(page)).toHaveText([...left.map((name, i) => `${i + 1}${name}`), "+", "+"]);
+  expect(await stored(page)).toEqual([]);
+
+  // Its places stay empty even if it comes back.
+  await choose(page, "Import", robotFile("friend", "Stalker", says("one"), says("two")));
+  await expect.poll(() => stored(page)).toHaveLength(1);
+  await page.reload();
+  await expect(places(page)).toHaveText([...left.map((name, i) => `${i + 1}${name}`), "+", "+"]);
+});
+
+test("save a recording on a phone and open it again", async ({ page }, testInfo) => {
+  await openPhone(page);
+  await watch(page);
+  const result = await skipFromOptions(page);
+  const headline = await result.getByRole("heading").innerText();
+  const table = await result.getByRole("table").innerText();
+  const downloading = page.waitForEvent("download");
+  await result.getByRole("button", { name: "Save recording" }).tap();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^battle-pillars-seed-\d+\.json\.gz$/);
+  const file = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(file);
+
+  await page.reload();
+  await expect(places(page)).toHaveCount(8);
+  await choose(page, "Open recording", file);
+  await expect(clock(page)).toBeVisible();
+  const reopened = await skipFromOptions(page);
+  await expect(reopened.getByRole("heading")).toHaveText(headline);
+  expect(await reopened.getByRole("table").innerText()).toBe(table);
+});
+
+test("a file chosen with the wrong button on a phone is pointed to the right one there", async ({ page }) => {
+  await openPhone(page);
+  await choose(page, "Open recording", robotFile("friend", "Stalker", ""));
+  await expect(message(page, "Bring it in with Import.")).toBeVisible();
+  const recording = { ...robotFile("", ""), buffer: Buffer.from('{"header":{"formatVersion":1}}') };
+  await choose(page, "Import", recording);
+  await expect(message(page, "Open it with Open recording.")).toBeVisible();
+});
+
+test("the setup with Import and Open recording fits on the smallest phones", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openPhone(page);
+  await choose(page, "Import", robotFile("friend", "Stalker with a very long name indeed", says("1"), says("2")));
+  await expect.poll(() => stored(page)).toHaveLength(1);
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(page.getByRole("button", { name: "Open recording" })).toBeInViewport({ ratio: 1 });
+    await expect(run(page)).toBeInViewport({ ratio: 1 });
+    const picker = await openPlace(page, 1);
+    await picker.getByRole("button", { name: "Delete Stalker" }).tap();
+    for (const control of [
+      picker.getByRole("button", { name: "Delete Stalker" }).first(),
+      picker.getByLabel("Version of Stalker"),
+      picker.getByRole("alertdialog").getByRole("button", { name: "Delete Stalker" }),
+      picker.getByRole("button", { name: "Keep it" }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await picker.getByRole("button", { name: "Close" }).tap();
+  }
+});
+
+test("what is imported or deleted in a window made small is so in the editor when it is large again", async ({
+  page,
+}) => {
+  await page.setViewportSize(COMPUTER);
+  await openGame(page);
+  await choose(page, "Import", robotFile("friend", "Stalker", "// As it was.\n"));
+  await expect(editor(page).getByText("// As it was.")).toBeVisible();
+
+  await page.setViewportSize(UPRIGHT);
+  await choose(page, "Import", robotFile("friend", "Stalker", "// Replaced.\n"));
+  // The question waits while the window changes.
+  const replace = page.getByRole("dialog").getByRole("button", { name: "Replace" });
+  await expect(replace).toBeVisible();
+  await page.setViewportSize(COMPUTER);
+  await replace.click();
+  await expect(editor(page).getByText("// Replaced.")).toBeVisible();
+
+  await page.setViewportSize(UPRIGHT);
+  const picker = await openPlace(page, 1);
+  await picker.getByRole("button", { name: "Delete Stalker" }).tap();
+  await picker.getByRole("alertdialog").getByRole("button", { name: "Delete Stalker" }).tap();
+  await expect(picker).toBeHidden();
+  await page.setViewportSize(COMPUTER);
+  await expect(page.getByRole("list", { name: "Your robots" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByLabel("Robot name")).toHaveValue("Robot 1");
 });

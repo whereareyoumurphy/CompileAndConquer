@@ -23,6 +23,13 @@ describe("a file opened with the wrong button", () => {
     expect(await openRobotFile(new Blob([writeRecording(battle), " ".repeat(11 * 1024 * 1024)]))).toEqual(recording);
   });
 
+  it("is pointed to the button by the name it has where the file was chosen", async () => {
+    expect(await openRobotFile(await packRecording(battle), "Open recording")).toEqual({
+      ok: false,
+      problem: "This is a recording, not a robot file. Open it with Open recording.",
+    });
+  });
+
   it("is pointed to the right one: a robot file under Load recording", async () => {
     expect(await openRecording(new Blob([robots]))).toEqual({
       ok: false,

@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Armoury } from "./armoury.ts";
+import { checkVersions } from "./battleEntries.ts";
 import { PhonePlayground } from "./PhonePlayground.tsx";
 import { Playground } from "./Playground.tsx";
 import type { Robot, RobotStorage } from "./robotStorage.ts";
+import { useActs } from "./useActs.ts";
 import { useBattle } from "./useBattle.ts";
+import { useImport } from "./useImport.tsx";
 import { useMedia } from "./useMedia.ts";
 
 interface Props {
@@ -28,14 +31,59 @@ export function Game({ armoury, remembered }: Props) {
   const battle = useBattle();
   const [opened, setOpened] = useState(!phone);
   if (!phone && !opened) setOpened(true);
-  /** The player's robots as the Playground for a computer last had them: out of sight, it may still finish an import. */
+  /** The player's robots as last read after a change: out of sight, the Playground for a computer may still finish an import. */
   const [robots, setRobots] = useState<Robot[] | null>(null);
+
+  // What a phone does to the robots is held here too, so that a question about an import outlasts the change as well.
+  const [changed, setChanged] = useState<readonly Robot[] | null>(null);
+  const reload = useCallback(
+    // If they cannot be read, what was last read stays.
+    () => armoury.robots().then(setRobots, () => {}),
+    [armoury],
+  );
+  const { busy, act } = useActs(battle.tell, reload);
+  const { importing, importFile, question } = useImport({
+    armoury,
+    checkVersions,
+    act,
+    tell: battle.tell,
+    recordingButton: "Open recording",
+    onBrought(brought) {
+      setChanged(brought);
+      // The browser is asked not to clear the robots away when it runs short of space. It may refuse.
+      void navigator.storage?.persist?.().catch(() => {});
+    },
+  });
+  const remove = (id: string) =>
+    act(async () => {
+      await armoury.remove(id);
+      setChanged([]);
+    });
+
   return (
     <>
       {opened && (
-        <Playground battle={battle} armoury={armoury} remembered={remembered} inSight={!phone} onRobots={setRobots} />
+        <Playground
+          battle={battle}
+          armoury={armoury}
+          remembered={remembered}
+          inSight={!phone}
+          onRobots={setRobots}
+          elsewhere={{ importing, changed }}
+        />
       )}
-      {phone && <PhonePlayground battle={battle} armoury={armoury} remembered={remembered} latest={robots} />}
+      {phone && (
+        <PhonePlayground
+          battle={battle}
+          armoury={armoury}
+          remembered={remembered}
+          latest={robots}
+          busy={busy}
+          onImport={(file) => void importFile(file)}
+          onDelete={remove}
+        />
+      )}
+      {question}
     </>
   );
 }

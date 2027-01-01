@@ -71,6 +71,13 @@
   border-top: 1px solid var(--line);
 }
 
+/* On a phone, where it is answered with a finger: as Game.tsx tells one. */
+@media not all and (min-width: 900px) and (min-height: 500px) {
+  .question {
+    --button-height: 44px;
+  }
+}
+
 .button {
   composes: button from "./look/shapes.module.css";
 }

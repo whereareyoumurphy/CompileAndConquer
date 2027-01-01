@@ -54,16 +54,6 @@
   composes: button from "./look/shapes.module.css";
 }
 
-.danger {
-  composes: button from "./look/shapes.module.css";
-  --rim: var(--danger);
-  --fill: var(--danger-button);
-}
-
-.danger:hover:not(:disabled) {
-  --fill: var(--danger-hover);
-}
-
 .confirm {
   background: var(--danger-fill);
 }

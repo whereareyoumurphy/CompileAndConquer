@@ -50,6 +50,12 @@ export const withoutPlace = (setup: PhoneSetup, place: number): PhoneSetup => ({
   places: setup.places.filter((_, i) => i !== place),
 });
 
+/** The setup with every place that one of the player's robots holds emptied, whichever version of it is there. */
+export const withoutRobot = (setup: PhoneSetup, robot: string): PhoneSetup => ({
+  ...setup,
+  places: setup.places.filter((choice) => !("robot" in choice) || choice.robot !== robot),
+});
+
 /** Why a setup cannot be run as a battle, in words for the player, or null if it can. */
 export const phoneRefusal = (setup: PhoneSetup): string | null =>
   setup.places.length < 2 ? "A battle needs at least two robots." : null;

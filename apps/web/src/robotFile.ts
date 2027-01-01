@@ -39,7 +39,7 @@ export function readRobots(text: string): RobotsRead {
   } catch {
     return refuse("This file is not a robot file: it is not JSON.");
   }
-  if (kindOfText(text) === "recording") return refuse(WRONG_BUTTON.import);
+  if (kindOfText(text) === "recording") return refuse(WRONG_BUTTON.import());
   if (!isObject(file) || !("robotsFormatVersion" in file)) return refuse("This file is not a robot file.");
   if (file.robotsFormatVersion === 1) return refuse(VERSION_ONE);
   if (file.robotsFormatVersion !== ROBOTS_FORMAT_VERSION) {
@@ -94,11 +94,14 @@ const FILE_LIMIT = 10 * 1024 * 1024;
 
 /**
  * The text of a file chosen to be imported, or why it is refused before all of it is read.
- * Throws only if the file itself cannot be read.
+ * Throws only if the file itself cannot be read. `recordingButton` is what the button for recordings is called there.
  */
-export async function openRobotFile(file: Blob): Promise<{ ok: true; text: string } | { ok: false; problem: string }> {
+export async function openRobotFile(
+  file: Blob,
+  recordingButton?: string,
+): Promise<{ ok: true; text: string } | { ok: false; problem: string }> {
   // Asked first, since a recording may be gzipped, or over the limit.
-  if ((await kindOfFile(file)) === "recording") return { ok: false, problem: WRONG_BUTTON.import };
+  if ((await kindOfFile(file)) === "recording") return { ok: false, problem: WRONG_BUTTON.import(recordingButton) };
   if (file.size > FILE_LIMIT)
     return { ok: false, problem: "This file is too large to import. A robot file can be up to 10 MB." };
   return { ok: true, text: await file.text() };

@@ -36,6 +36,8 @@ interface Props {
   onRunAgain: () => void;
   /** Runs it again from the same start, where that can be done. */
   onSameStart: (() => void) | undefined;
+  /** Hands the player the recording as a file. */
+  onSave: () => void;
 }
 
 const CAMERAS: readonly [CameraChoice, string][] = [
@@ -49,7 +51,17 @@ const CAMERAS: readonly [CameraChoice, string][] = [
  * and brings them back. The latest line of the commentary is always in sight. All there is to read is in a sheet,
  * which the arena makes way for.
  */
-export function PhoneBattle({ recording, playback, sources, view, onView, onLeave, onRunAgain, onSameStart }: Props) {
+export function PhoneBattle({
+  recording,
+  playback,
+  sources,
+  view,
+  onView,
+  onLeave,
+  onRunAgain,
+  onSameStart,
+  onSave,
+}: Props) {
   const lastTick = recording.frames.length - 1;
   const { robots, ruleset } = recording.header;
   const upright = useMedia("(orientation: portrait)");
@@ -379,6 +391,9 @@ export function PhoneBattle({ recording, playback, sources, view, onView, onLeav
             </button>
             <button type="button" className={styles.button} onClick={onLeave}>
               Change setup
+            </button>
+            <button type="button" className={styles.button} onClick={onSave}>
+              Save recording
             </button>
           </footer>
         </section>

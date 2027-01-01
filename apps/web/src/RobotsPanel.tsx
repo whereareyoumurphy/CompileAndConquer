@@ -1,21 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  ArmouryRefusal,
-  latestVersion,
-  type Armoury,
-  type ImportAnswer,
-  type ImportChoice,
-  type ImportMatch,
-} from "./armoury.ts";
+import { ArmouryRefusal, latestVersion, type Armoury } from "./armoury.ts";
+import { DeleteQuestion } from "./DeleteQuestion.tsx";
 import { download } from "./download.ts";
 import { EditorBoundary } from "./EditorBoundary.tsx";
-import { ImportQuestion } from "./ImportQuestion.tsx";
-import { importMessages } from "./importMessages.ts";
+import { FileButton } from "./FileButton.tsx";
 import type { ProgramHandle } from "./ProgramEditor.tsx";
-import { backupFileName, openRobotFile, robotFileName } from "./robotFile.ts";
+import { backupFileName, robotFileName } from "./robotFile.ts";
 import type { Robot } from "./robotStorage.ts";
 import type { SampleRobot } from "./sampleRobots.ts";
+import { useActs } from "./useActs.ts";
+import { useImport } from "./useImport.tsx";
 import { canFight, type Refusals, type VersionChecks } from "./versionChecks.ts";
 import { whenEdited } from "./whenEdited.ts";
 import styles from "./RobotsPanel.module.css";
@@ -30,8 +25,17 @@ export interface Selection {
   sample?: string | null;
 }
 
+/** What the phone's layout does to the player's robots. */
+export interface Elsewhere {
+  /** True while an import is being done there. */
+  importing: boolean;
+  /** The robots last brought in there, or none for one deleted: a new list each time. Null until there has been one. */
+  changed: readonly Robot[] | null;
+}
+
 interface Props {
   armoury: Armoury;
+  elsewhere: Elsewhere;
   /** The sample robots, in ladder order: each can be read, and copied as a robot of the player's. */
   samples: readonly SampleRobot[];
   selection: Selection;
@@ -52,13 +56,6 @@ interface Props {
   program?: { current: ProgramHandle | null };
   /** A line of the program on show to highlight. */
   highlight?: { line: number } | null;
-}
-
-/** A file whose robots the player has to be asked about. */
-interface Asking {
-  fileName: string;
-  text: string;
-  matches: ImportMatch[];
 }
 
 /**
@@ -82,6 +79,7 @@ const fetchEditor = () => lazy(() => import("./ProgramEditor.tsx"));
  */
 export function RobotsPanel({
   armoury,
+  elsewhere,
   samples,
   checkVersions,
   refusals,
@@ -98,20 +96,12 @@ export function RobotsPanel({
   const [robots, setRobots] = useState<Robot[] | null>(null);
   /** True while the robots could not be read at all: that is not the same as having none. */
   const [unread, setUnread] = useState(false);
-  /** True while something asked of the armoury is still being done, so that it is not asked twice. */
-  const [busy, setBusy] = useState(false);
-  const acting = useRef(false);
   /** The name being typed for the robot on show, while it differs from the name it has. */
   const [naming, setNaming] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [kept, setKept] = useState<boolean | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  /** The file whose robots the player is being asked about, while they are. */
-  const [asking, setAsking] = useState<Asking | null>(null);
-  /** True while an import is being done. What is typed then could be saved over what it brings in, so nothing can be. */
-  const [importing, setImporting] = useState(false);
-  /** How many imports have been done, for the editor to open afresh after each. */
-  const [imports, setImports] = useState(0);
+  /** How many times each robot has been brought in by an import, for the editor to open afresh on it after each. */
+  const [arrivals, setArrivals] = useState<ReadonlyMap<string, number>>(new Map());
   /** Whether the list is open in a window too narrow for it to have a place of its own. In a wider one it always shows. */
   const [listOpen, setListOpen] = useState(false);
   const listButton = useRef<HTMLButtonElement>(null);
@@ -201,21 +191,7 @@ export function RobotsPanel({
     };
   }, [reload]);
 
-  /** Does something to the armoury, tells the player why if it is refused, and shows the robots as they then stand. */
-  const act = async (work: () => Promise<unknown>) => {
-    // One thing at a time: a second click while the first is being done is ignored.
-    if (acting.current) return;
-    acting.current = true;
-    setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      onMessage(error instanceof ArmouryRefusal ? error.message : "That could not be saved to this browser's storage.");
-    }
-    await reload();
-    acting.current = false;
-    setBusy(false);
-  };
+  const { busy, act } = useActs(onMessage, reload);
 
   const { robot, latest, version } = shown(robots ?? [], selection);
   const frozen = version !== latest;
@@ -235,67 +211,42 @@ export function RobotsPanel({
     void act(() => armoury.rename(robot.id, naming)).then(() => setNaming(null));
   };
 
-  /** Brings in the robots of a file and tells the player what they should know, or gives what they have to be asked first. */
-  const importText = async (fileName: string, text: string, answer?: ImportAnswer): Promise<Asking | null> => {
-    const outcome = await armoury.importRobots(text, answer);
-    if (outcome.is === "refused") {
-      onMessage(`${fileName}: ${outcome.problem}`);
-      return null;
-    }
-    if (outcome.is === "asking") return { fileName, text, matches: outcome.matches };
-    let found: Refusals = new Map();
-    try {
-      found = await checkVersions(outcome.robots);
-    } catch {
-      onMessage(`${fileName}: The robots are here, but whether they can fight could not be checked. Run will check.`);
-    }
-    for (const message of importMessages(outcome, found)) onMessage(message);
-    if (outcome.robots.length > 0) {
+  const noteArrivals = (brought: readonly Robot[]) =>
+    setArrivals((had) => new Map([...had, ...brought.map(({ id }) => [id, (had.get(id) ?? 0) + 1] as const)]));
+
+  const { importing, importFile, question } = useImport({
+    armoury,
+    checkVersions,
+    act,
+    tell: onMessage,
+    recordingButton: "Load recording",
+    async onBrought(brought, found) {
       const now = await armoury.robots();
       // Together, so that no version is offered that is known to be unable to fight, and the editor opens
       // afresh on what was brought in: a replaced version may have the id it had.
-      onChecked(outcome.robots, found);
+      onChecked(brought, found);
       setRobots(now);
-      setImports((count) => count + 1);
-      select({ robot: outcome.robots[0]!.id, version: null });
-    }
-    return null;
-  };
+      noteArrivals(brought);
+      select({ robot: brought[0]!.id, version: null });
+    },
+  });
 
-  /** Does an import, and then asks what it has to ask: by then the panel is ready to act on the answer. */
-  const actOnImport = async (work: () => Promise<Asking | null>) => {
-    let next: Asking | null = null;
-    setImporting(true);
-    await act(async () => {
-      next = await work();
+  // What the phone's layout changes reaches this one while it is out of sight, or as it comes back.
+  const { changed } = elsewhere;
+  useEffect(() => {
+    if (!changed) return;
+    // Nothing is set until the robots have been read. They come first: the editor opens afresh on what is in them.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void reload().then(() => {
+      noteArrivals(changed);
+      // The robot it was asked of may be gone, and another on show in its place.
+      setConfirmingDelete(false);
     });
-    setImporting(false);
-    setAsking(next);
-  };
-
-  const importFile = (file: File) =>
-    actOnImport(async () => {
-      let opened: Awaited<ReturnType<typeof openRobotFile>>;
-      try {
-        opened = await openRobotFile(file);
-      } catch {
-        opened = { ok: false, problem: "The file could not be read." };
-      }
-      if (opened.ok) return importText(file.name, opened.text);
-      onMessage(`${file.name}: ${opened.problem}`);
-      return null;
-    });
-
-  const answerImport = (choice: ImportChoice | null) => {
-    setAsking(null);
-    if (!asking || !choice) return;
-    const { fileName, text, matches } = asking;
-    void actOnImport(() => importText(fileName, text, { choice, matches }));
-  };
+  }, [changed, reload]);
 
   return (
     <>
-      {asking && <ImportQuestion fileName={asking.fileName} matches={asking.matches} onAnswer={answerImport} />}
+      {question}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <section
         ref={list}
@@ -335,27 +286,14 @@ export function RobotsPanel({
           >
             New robot
           </button>
-          <button
-            type="button"
+          <FileButton
             className={styles.button}
             disabled={busy || robots === null}
-            onClick={() => fileInput.current!.click()}
+            label="Robot file"
+            onFile={(file) => void importFile(file)}
           >
             Import
-          </button>
-          <input
-            ref={fileInput}
-            // Every type of file is offered: a file is judged by what is in it, not by its name.
-            type="file"
-            hidden
-            aria-label="Robot file"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              // Cleared so that choosing the same file again is still a choice.
-              event.target.value = "";
-              if (file) void importFile(file);
-            }}
-          />
+          </FileButton>
         </div>
 
         {unread && (
@@ -536,29 +474,17 @@ export function RobotsPanel({
         {robot && version && latest && (
           <>
             {confirmingDelete && (
-              <div className={styles.confirm} role="alertdialog" aria-label="Delete robot">
-                <span>
-                  Delete {robot.name} and{" "}
-                  {robot.versions.length === 1 ? "its one version" : `all ${robot.versions.length} of its versions`}?
-                  This cannot be undone.
-                </span>
-                <button
-                  type="button"
-                  className={styles.danger}
-                  disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      await armoury.remove(robot.id);
-                      select({ robot: null, version: null });
-                    })
-                  }
-                >
-                  Delete {robot.name}
-                </button>
-                <button type="button" className={styles.button} onClick={() => setConfirmingDelete(false)}>
-                  Keep it
-                </button>
-              </div>
+              <DeleteQuestion
+                robot={robot}
+                busy={busy}
+                onDelete={() =>
+                  void act(async () => {
+                    await armoury.remove(robot.id);
+                    select({ robot: null, version: null });
+                  })
+                }
+                onKeep={() => setConfirmingDelete(false)}
+              />
             )}
             {frozen && (
               <p className={styles.frozen}>
@@ -571,9 +497,10 @@ export function RobotsPanel({
               <Suspense fallback={<p className={styles.empty}>Loading the editor…</p>}>
                 <ProgramEditor
                   // A fresh editor for each version, so one version's text and undo never reach another, and after an import.
-                  key={`${imports} ${version.id}`}
+                  key={`${arrivals.get(robot.id) ?? 0} ${version.id}`}
                   program={version.program}
-                  readOnly={frozen || importing}
+                  // What is typed during an import could be saved over what it brings in.
+                  readOnly={frozen || importing || elsewhere.importing}
                   onChange={(program) => {
                     void armoury.edit(robot.id, version.id, program).then(
                       // Saved: the list shows the new time without the robots being read again.
