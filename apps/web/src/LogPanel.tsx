@@ -6,7 +6,7 @@ import type { Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
 import { logFileName, logText } from "./recordingFile.ts";
 import { TimedRow } from "./TimedRow.tsx";
-import { useTimeMarks } from "./useTimeMarks.ts";
+import { useTimedList } from "./useTimedList.ts";
 
 /** One list for every robot without a log, so that nothing built from it is built again on each render. */
 const NO_LOG: readonly LogEntry[] = [];
@@ -67,17 +67,18 @@ interface Props {
 export function LogPanel({ recording, robot, playback, onLine }: Props) {
   const { log, none } = logOf(recording, robot);
   const list = useRef<HTMLOListElement>(null);
-  useTimeMarks(list, log, playback);
+  useTimedList(list, log, playback);
   const latest = useRef(onLine);
   useLayoutEffect(() => {
     latest.current = onLine;
   });
 
+  // Firefox makes a tab stop of whatever scrolls, unless told not to.
   // Built once for each log, not on every tick.
   const entries = useMemo(
     () => (
       // A fresh list for each log, so marks made on one never carry over to another.
-      <ol key={robot} ref={list} className={styles.log}>
+      <ol key={robot} ref={list} tabIndex={-1} className={styles.log}>
         {log.map((entry, i) => (
           <TimedRow
             key={i}

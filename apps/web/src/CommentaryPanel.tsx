@@ -5,18 +5,19 @@ import { robotColour } from "./look/robotColour.ts";
 import type { Playback } from "./playback.ts";
 import styles from "./Playground.module.css";
 import { TimedRow } from "./TimedRow.tsx";
-import { useTimeMarks } from "./useTimeMarks.ts";
+import { useTimedList } from "./useTimedList.ts";
 
 /** The commentary on the whole battle, in step with playback. A click on a line goes to its moment. */
 export function CommentaryPanel({ recording, playback }: { recording: Recording; playback: Playback }) {
   const comments = useMemo(() => commentary(recording), [recording]);
   const list = useRef<HTMLOListElement>(null);
-  useTimeMarks(list, comments, playback);
+  useTimedList(list, comments, playback);
 
+  // Firefox makes a tab stop of whatever scrolls, unless told not to.
   // Built once for each battle, not on every tick.
   return useMemo(
     () => (
-      <ol ref={list} className={styles.comments} aria-label="Commentary">
+      <ol ref={list} tabIndex={-1} className={styles.comments} aria-label="Commentary">
         {comments.map((comment, i) => (
           <TimedRow
             key={i}

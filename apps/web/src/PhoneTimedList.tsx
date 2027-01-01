@@ -69,7 +69,7 @@ interface Props<Item> {
 /**
  * The log or the commentary on a phone, in step with playback. However long it is, only some of it is on the page:
  * the part with the latest entry, until the player asks for what is before or after. On a computer all of it is, and
- * `useTimeMarks` marks it. Another list needs another key.
+ * `useTimedList` marks it. Another list needs another key.
  */
 export function PhoneTimedList<Item extends { tick: number }>({
   label,

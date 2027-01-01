@@ -4,7 +4,7 @@ interface Props {
   tick: number;
   /** What the tick is shown as, where that is not its number. */
   shownAs?: string;
-  /** Whether it has been reached, where no `useTimeMarks` is to mark it. */
+  /** Whether it has been reached, where no `useTimedList` is to mark it and say which row is the tab stop. */
   reached?: "past" | "latest" | "future";
   className: string | undefined;
   style?: React.CSSProperties | undefined;
@@ -14,16 +14,18 @@ interface Props {
 }
 
 /**
- * A row of the log or the commentary. `reached` says how it is marked, or else `useTimeMarks` marks it later: it is
- * not yet reached, to begin with. The tick is a button so that the keyboard can do what a click on the row does. The
- * row itself is not one, because a button's text cannot be selected to copy.
+ * A row of the log or the commentary. `reached` says how it is marked, or else `useTimedList` marks it later: it is
+ * not yet reached, to begin with. The tick acts as a button so that the keyboard can do what a click on the row does.
+ * Neither it nor the row is a real one, because a button's text cannot be selected to copy: in Safari, not even by a
+ * drag that only starts on it.
  */
-export function TimedRow({ tick, shownAs, reached = "future", className, style, onChoose, children }: Props) {
+export function TimedRow({ tick, shownAs, reached, className, style, onChoose, children }: Props) {
+  const mark = reached ?? "future";
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <li
-      className={`${className} ${reached === "past" ? "" : styles[reached]}`}
-      aria-current={reached === "latest" || undefined}
+      className={`${className} ${mark === "past" ? "" : styles[mark]}`}
+      aria-current={mark === "latest" || undefined}
       style={style}
       onClick={(event) => {
         // Letting go of the mouse after selecting some of the row's text is a click too, but not one meant as a choice.
@@ -34,9 +36,20 @@ export function TimedRow({ tick, shownAs, reached = "future", className, style, 
         onChoose();
       }}
     >
-      <button type="button" className={styles.entryTick} aria-label={`Go to ${shownAs ?? `tick ${tick}`}`}>
+      <span
+        role="button"
+        tabIndex={reached === undefined ? -1 : 0}
+        className={styles.entryTick}
+        aria-label={`Go to ${shownAs ?? `tick ${tick}`}`}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          // Space would scroll the list.
+          event.preventDefault();
+          if (!event.repeat) event.currentTarget.click();
+        }}
+      >
         {shownAs ?? tick}
-      </button>
+      </span>
       {children}
     </li>
   );
