@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backToTheCode, clock, editor, openGame, runToResult, writeProgram } from "./playground.ts";
+import { backToTheCode, clock, editor, holdAtStart, openGame, runToResult, writeProgram } from "./playground.ts";
 
 const program = `// Logs, spends its budget, and has a type problem.
 let word: number = "ready";
@@ -49,7 +49,7 @@ test("the lettering comes with the game, and code is never joined up", async ({ 
 test("health, energy, weapons and budget each say their number beside their bar", async ({ page }) => {
   await openGame(page);
   await page.getByRole("button", { name: "Run" }).click();
-  await goToTick(page, 0);
+  await holdAtStart(page);
   const readings = page.getByLabel("Robot 1's readings");
   const reading = (name: string) => readings.locator("div").filter({ has: page.getByText(name, { exact: true }) });
   await expect(reading("Health")).toHaveText("Health100");

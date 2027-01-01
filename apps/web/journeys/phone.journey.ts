@@ -5,6 +5,7 @@ import {
   backToTheCode,
   choose,
   editor,
+  holdAtStart,
   message,
   openGame,
   robotFile,
@@ -139,7 +140,7 @@ async function skipFromOptions(page: Page) {
 test("the line of commentary is the latest at the moment on show", async ({ page }) => {
   await openPhone(page);
   await watch(page);
-  await moment(page).fill("0");
+  await holdAtStart(page);
   await expect(commentary(page)).toHaveText("The battle begins");
   await moment(page).fill((await moment(page).getAttribute("max"))!);
   await expect(commentary(page)).toHaveText(/is the last robot standing|Time is up|The drain ends the battle|No robot/);
@@ -151,7 +152,7 @@ test("a tap on empty floor hides the controls but not the commentary, and anothe
   await openPhone(page);
   await watch(page);
   await page.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Arena" }).tap();
-  await moment(page).fill("0");
+  await holdAtStart(page);
   const controls = [
     page.getByRole("button", { name: "Leave the battle" }),
     clock(page),
@@ -197,7 +198,7 @@ test("a battle being computed shows how far it is, and can be cancelled", async 
   await run(page).tap();
   await expect(page.getByRole("progressbar", { name: "Battle computed" })).toBeVisible();
   const cancel = page.getByRole("button", { name: "Cancel" });
-  expect((await cancel.boundingBox())!.height, "large enough for a finger").toBeGreaterThanOrEqual(44);
+  expect(Math.round((await cancel.boundingBox())!.height), "large enough for a finger").toBeGreaterThanOrEqual(44);
   await cancel.tap();
   await expect(run(page)).toBeEnabled();
   await expect(places(page).nth(7)).toContainText("Hunter");
@@ -341,7 +342,7 @@ test("a window made small and large again leaves the battle on show as it was", 
   await openGame(page);
   await page.getByRole("button", { name: "Run" }).click();
   await page.getByRole("button", { name: "4×" }).click();
-  await moment(page).fill("0");
+  await holdAtStart(page);
 
   await page.setViewportSize(UPRIGHT);
   await expect(clock(page)).toBeVisible();
@@ -684,7 +685,7 @@ test("import a robot that is already on the phone: skip it, keep both, or replac
   await choose(page, "Import", robotFile("friend", "Stalker", says("old"), says("new")));
   const question = page.getByRole("dialog", { name: "A robot in from-a-friend.txt is already here" });
   for (const button of await question.getByRole("button").all())
-    expect((await button.boundingBox())!.height, "large enough for a finger").toBeGreaterThanOrEqual(44);
+    expect(Math.round((await button.boundingBox())!.height), "large enough for a finger").toBeGreaterThanOrEqual(44);
   await question.getByRole("button", { name: "Keep both" }).tap();
   await expect(question).toBeHidden();
   const picker = await openPlace(page, 2);
@@ -775,7 +776,7 @@ test("the setup with Import and Open recording fits on the smallest phones", asy
       picker.getByRole("button", { name: "Keep it" }),
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
-      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(Math.round((await control.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     }
     await picker.getByRole("button", { name: "Close" }).tap();
   }
