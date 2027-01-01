@@ -66,6 +66,15 @@ export async function runToResult(page: Page) {
   return skipToResult(page);
 }
 
+/**
+ * Goes to the beginning of a battle just run, and holds it there. Waits for it to be playing first: sent to
+ * tick 0 in the moment before it starts by itself, it would still start.
+ */
+export async function holdAtStart(page: Page) {
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByLabel("Moment of the battle").fill("0");
+}
+
 /** Goes to the result of the battle on show. */
 export async function skipToResult(page: Page) {
   await page.getByRole("button", { name: "Skip to result" }).click();
