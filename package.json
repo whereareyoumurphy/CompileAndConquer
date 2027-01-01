@@ -13,6 +13,7 @@
     "check:speed": "node scripts/checkSpeed.ts",
     "report:size": "pnpm build && node scripts/reportSize.ts",
     "report:coverage": "node scripts/reportCoverage.ts",
+    "report:balance": "pnpm --filter @compile-and-conquer/web report:balance",
     "dev": "pnpm --filter @compile-and-conquer/web dev",
     "serve:phone": "pnpm --filter @compile-and-conquer/web serve:phone",
     "build": "pnpm --filter @compile-and-conquer/web build"

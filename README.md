@@ -121,6 +121,7 @@ All from the repo root.
 | `pnpm check:speed` | Times how long a few battles take to compute, against a stored baseline. |
 | `pnpm report:size` | Builds the web app and reports its size. |
 | `pnpm report:coverage` | Runs the unit tests of the engine and the web app and reports how much of the code they cover. |
+| `pnpm report:balance` | Fights thousands of battles and reports on the balance of the game: see [The balance reports](#the-balance-reports). `tactics`, `freeForAlls` or `ladder` after it runs one report alone. |
 | `pnpm serve:phone` | Builds the game and serves it to a phone: see [Play on a phone](#play-on-a-phone). |
 | `pnpm build` | Builds the web app into `apps/web/dist`. |
 
@@ -181,6 +182,9 @@ GitHub runs these each night on `main`. The journeys and battles in other browse
 | Journeys in Firefox, and in WebKit | `pnpm test:journeys --browser firefox`, or `webkit` |
 | Same battle in Firefox, and in WebKit | `pnpm test:browser src/determinism.browser.test.ts`, with `TEST_BROWSER` set to `firefox` or `webkit` |
 | Sample robots on fresh seeds | `pnpm --filter @compile-and-conquer/web test src/sampleRobots`, with `FIRST_SEED` set to the first seed |
+| One-tactic robots against Hunter | `pnpm report:balance tactics`, with `FIRST_SEED` as above |
+| One-tactic robots in eight-robot battles (only reports) | `pnpm report:balance freeForAlls`, likewise |
+| Ladder in Pillars and Divide (only reports) | `pnpm report:balance ladder`, likewise |
 | Dependencies | `pnpm check:dependencies` |
 
 The first two need Playwright's own browsers: `pnpm --filter @compile-and-conquer/web exec playwright install firefox webkit`. To set a variable, put `FIRST_SEED=2000` before the command in a Unix shell, or run `$env:FIRST_SEED = "2000"` first in PowerShell, and `Remove-Item Env:FIRST_SEED` when you are done.
@@ -192,6 +196,18 @@ They are defined in [.github/workflows/nightly.yml](.github/workflows/nightly.ym
 ### When the sample robots fail on fresh seeds
 
 The message gives the seeds, and the `FIRST_SEED` that runs the same battles again. Each night has seeds of its own, so a check can fail by chance, about one night in 75 with the robots as they are now. Spinner and Scavenger each beat the robot below them in about 68% of battles, and will win no more than half of 50 about one night in 150. Run the check from a few other seeds. If it fails on those too, adjust the robot's program, not the test.
+
+### The balance reports
+
+They show whether a single tactic has become too strong, and put their figures on the summary page of the run. None of them blocks a merge. The one-tactic robots, in [apps/web/balance/tacticRobots.ts](apps/web/balance/tacticRobots.ts), are test programs and never ship with the game. Each is Hunter with one tactic added or taken away, such as camping in a corner or never raising its shield.
+
+- **One-tactic robots against Hunter** fights each of them against Hunter 600 times, 200 in each arena. One that wins 339 or more (56.5%) opens an issue.
+- **One-tactic robots in eight-robot battles** puts each in Hunter's place among the sample robots, 50 times in each arena, and never opens an issue.
+- **Ladder in Pillars and Divide** fights each rung 100 times in each arena. The ladder promises its order in Open field only, so this never opens an issue either.
+
+**Why 339.** A robot exactly as good as Hunter wins more than half on every other night, by chance. 339 is so many that it would get there on no more than one night in 1000. With nine robots that is at most one false alarm in about 110 nights, and fewer in practice, since most are weaker than Hunter. A robot that really wins 60% is caught on about 24 nights in 25, and one that wins 55% on about one in four. The sum is in [apps/web/balance/margin.ts](apps/web/balance/margin.ts).
+
+**When it opens an issue,** run the report on a few other first seeds, such as 900000 and 901000. If the robot wins clearly more than half on those too, the tactic is too strong: decide whether the rules should change or Hunter should learn the tactic. Do not weaken the one-tactic robot.
 
 ## Using the game
 
@@ -236,7 +252,7 @@ The lettering is Chakra Petch, and JetBrains Mono for code and logs. Both come w
 
 ```text
 packages/engine/   the battle engine: rules, arenas, the sandbox programs run in, recordings
-apps/web/          the game in the browser: React, the Monaco editor, the battle view
+apps/web/          the game in the browser: React, the Monaco editor, the battle view; the balance reports
 scripts/           the dependency and speed checks, the battle fingerprints, the reports, the nightly issues
 docs/adr/          decisions that are expensive to change, and why they were made
 docs/agents/       how coding agents work in this repo: issue tracker, labels, domain docs

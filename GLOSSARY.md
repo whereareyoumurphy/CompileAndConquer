@@ -24,6 +24,10 @@ _Avoid_: Fork, clone, duplicate
 A robot that ships with the game as an opponent and a worked example, with no abilities a player's robot lacks.
 _Avoid_: AI, bot, NPC, built-in
 
+**One-tactic robot**:
+A test robot that is Hunter with one tactic added or taken away, used to check that no tactic is too strong; it never ships with the game.
+_Avoid_: Single-tactic robot, variant
+
 **Starter program**:
 The short working program a new robot begins with.
 _Avoid_: Template, boilerplate
