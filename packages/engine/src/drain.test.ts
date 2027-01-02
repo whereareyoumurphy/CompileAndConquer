@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { normaliseHeading } from "./angles.ts";
 import type { Recording } from "./battle.ts";
+import { startDrain } from "./drain.ts";
 import { headingOf } from "./maths.ts";
+import { defaultRuleset } from "./ruleset.ts";
 import { battle, inSetup } from "./testing.ts";
 
 /** Does something on each of the given ticks, and something else on every tick. */
@@ -43,6 +45,14 @@ describe("the drain", () => {
   it("takes 1 health from every robot every 12 ticks", () => {
     for (const robot of [0, 1])
       expect(healths(peace, [360, 371, 372, 383, 384, 396, 480], robot)).toEqual([100, 100, 99, 99, 98, 97, 90]);
+  });
+
+  it("is held off by shares of damage that come to 10, whatever rounding leaves when they are added up", () => {
+    const shares = Array.from({ length: 100 }, () => 0.1);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeLessThan(10);
+    const follow = startDrain(defaultRuleset);
+    const ticks = Array.from({ length: 360 }, (_, i) => follow(shares[i] ?? 0));
+    expect(ticks.at(-1)!.on).toBe(false);
   });
 
   it("is held off by 10 damage done to other robots within the last 360 ticks, and by no less", () => {

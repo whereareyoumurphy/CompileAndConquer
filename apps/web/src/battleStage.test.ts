@@ -147,7 +147,7 @@ const fight = (): Recording => ({
         tick === 40
           ? [
               { type: "blast" as const, robot: 0, projectile: 1, x: 480, y: 300 },
-              { type: "destroyed" as const, robot: 1, by: 0, weapon: "missile" as const },
+              { type: "destroyed" as const, robot: 1, by: [{ robot: 0, weapon: "missile" as const }] },
             ]
           : [],
     };

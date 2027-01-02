@@ -192,7 +192,7 @@ describe("ramming", () => {
 
     it("destroys the robot rammed", () => {
       const { destroyed, result } = ending([again(ahead, second!), ""]);
-      expect(destroyed).toEqual([{ type: "destroyed", robot: 1, by: 0, weapon: "ramming" }]);
+      expect(destroyed).toEqual([{ type: "destroyed", robot: 1, by: [{ robot: 0, weapon: "ramming" }] }]);
       // Five times over, the last for the 4 that were left.
       expect(result.statistics[0]).toMatchObject({ kills: 1, damageDealt: 100, health: 25, charge: { hit: 5 } });
     });
@@ -201,7 +201,7 @@ describe("ramming", () => {
       // 14 gun rounds leave it 30 health, before it first charges.
       const shooter = `let left = 14; onTick(() => { aimTo(${back}); if (battle.tick > 20 && left > 0 && fire("gun").ok) left--; });`;
       const { destroyed, result } = ending([again(ahead, second!, 330), shooter]);
-      expect(destroyed).toEqual([{ type: "destroyed", robot: 0, by: 0, weapon: "ramming" }]);
+      expect(destroyed).toEqual([{ type: "destroyed", robot: 0, by: [{ robot: 0, weapon: "ramming" }] }]);
       expect(result.statistics[1]).toMatchObject({ kills: 0, damageDealt: 70, health: 52 });
       expect(result.statistics[0]).toMatchObject({ kills: 0, damageToSelf: 30 });
     });
@@ -209,8 +209,8 @@ describe("ramming", () => {
     it("destroys both at once when they charge into each other", () => {
       const { destroyed, result } = ending([again(ahead, middle), again(back, middle)]);
       expect(destroyed).toEqual([
-        { type: "destroyed", robot: 0, by: 1, weapon: "ramming" },
-        { type: "destroyed", robot: 1, by: 0, weapon: "ramming" },
+        { type: "destroyed", robot: 0, by: [{ robot: 1, weapon: "ramming" }] },
+        { type: "destroyed", robot: 1, by: [{ robot: 0, weapon: "ramming" }] },
       ]);
       expect(result.ranking.map(({ place }) => place)).toEqual([1, 1]);
       expect(result.statistics.map(({ kills, damageDealt }) => [kills, damageDealt])).toEqual([

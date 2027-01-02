@@ -113,8 +113,7 @@ const mined = (robot: number, by: number, damage: number): Happening => ({
 const destroyed = (robot: number, by: number, weapon: "gun" | "missile" | "mine" | "ramming"): Happening => ({
   type: "destroyed",
   robot,
-  by,
-  weapon,
+  by: [{ robot: by, weapon }],
 });
 /** Gives a robot some health at the end of a tick. Until then every robot has all of it. */
 const setHealth = (recording: Recording, tick: number, robot: number, health: number) => {
@@ -166,6 +165,21 @@ describe("the commentary on a battle", () => {
       { tick: 5, robot: 0, text: "Hunter destroys Dodger with its gun" },
       { tick: 6, robot: 0, text: "Hunter's missile hits Spinner (-20)" },
       { tick: 6, robot: 0, text: "Hunter destroys Spinner with its missile" },
+    ]);
+  });
+
+  it("names every robot that gets the kill, in one line, when several are level", () => {
+    const together = (...robots: number[]): Happening => ({
+      type: "destroyed",
+      robot: 2,
+      by: robots.map((robot) => ({ robot, weapon: robot === 0 ? "gun" : "mine" })),
+    });
+    // Shares are rounded to one decimal place, here as everywhere.
+    const recording = recordingOf([[hit(2, 0, "missile", 10 / 3), hit(2, 1, "missile", 10 / 3), together(0, 1)]]);
+    expect(commentary(recording).slice(0, -1)).toEqual([
+      { tick: 1, robot: 0, text: "Hunter's missile hits Spinner (-3.3)" },
+      { tick: 1, robot: 1, text: "Dodger's missile hits Spinner (-3.3)" },
+      { tick: 1, robot: null, text: "Hunter and Dodger destroy Spinner together" },
     ]);
   });
 

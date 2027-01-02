@@ -37,4 +37,10 @@ describe("the ranking of a battle", () => {
     expect(rankRobots([survivor(100), survivor(100), survivor(100)])).toEqual([1, 1, 1]);
     expect(rankRobots([survivor(70, 5), survivor(70, 30), survivor(70, 5), destroyed(4)])).toEqual([2, 1, 2, 4]);
   });
+
+  it("counts as level damage that differs only by what rounding leaves when shares are added up", () => {
+    expect(0.1 + 0.2).not.toBe(0.3);
+    expect(rankRobots([survivor(50, 0.3), survivor(60, 0.1 + 0.2)])).toEqual([2, 1]);
+    expect(rankRobots([survivor(50, 0.1 + 0.2), survivor(50, 0.3)])).toEqual([1, 1]);
+  });
 });

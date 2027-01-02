@@ -1,5 +1,5 @@
 import type { Recording } from "@compile-and-conquer/engine";
-import { firstPlaces, survivorsOutcome } from "./battleResult.ts";
+import { firstPlaces, listed, survivorsOutcome } from "./battleResult.ts";
 import { wearOf, WEARS, type Wear } from "./effects.ts";
 
 /** One line of the commentary on a battle. */
@@ -73,7 +73,13 @@ export function commentary(recording: Recording): Comment[] {
         continue;
       }
       if (happening.type !== "destroyed") continue;
-      const { robot, by, weapon } = happening;
+      const { robot, by: killers } = happening;
+      if (killers.length > 1) {
+        const names = listed(killers.map((killer) => name(killer.robot)));
+        comments.push({ tick, robot: null, text: `${names} destroy ${name(robot)} together` });
+        continue;
+      }
+      const { robot: by, weapon } = killers[0]!;
       const whom = by === robot ? "itself" : name(robot);
       const how = weapon === "ramming" ? "by ramming" : `with its ${by === robot ? "own " : ""}${weapon}`;
       comments.push({ tick, robot: by, text: `${name(by)} destroys ${whom} ${how}` });

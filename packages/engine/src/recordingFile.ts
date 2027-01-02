@@ -136,12 +136,17 @@ export function readRecording(text: string): RecordingRead {
         isObject(happening) &&
         typeof happening.type === "string" &&
         isRobot(happening.robot) &&
-        // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what; a hit
-        // also by how much, a shield that ran out by where it pointed, a mine that exploded by where it lay, and a
-        // replenishment taken by its kind and what was gained.
-        (!["hit", "shieldHit", "destroyed"].includes(happening.type) ||
-          (isRobot(happening.by) && typeof happening.weapon === "string")) &&
-        (!["hit", "shieldHit"].includes(happening.type) || areNumbers(happening, "damage")) &&
+        // A hit, stopped by a shield or not, and a robot destroyed are told of by who did it and with what, which for a
+        // robot destroyed can be several; a hit also by how much, a shield that ran out by where it pointed, a mine
+        // that exploded by where it lay, and a replenishment taken by its kind and what was gained.
+        (!["hit", "shieldHit"].includes(happening.type) ||
+          (isRobot(happening.by) && typeof happening.weapon === "string" && areNumbers(happening, "damage"))) &&
+        (happening.type !== "destroyed" ||
+          (isList(happening.by) &&
+            happening.by.length > 0 &&
+            happening.by.every(
+              (killer) => isObject(killer) && isRobot(killer.robot) && typeof killer.weapon === "string",
+            ))) &&
         (happening.type !== "shieldOut" || areNumbers(happening, "heading")) &&
         (happening.type !== "mineBlast" || areNumbers(happening, "x", "y")) &&
         (happening.type !== "replenished" ||
