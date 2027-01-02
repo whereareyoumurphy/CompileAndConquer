@@ -105,6 +105,33 @@ describe("shots that together take more than a robot's last health", () => {
   });
 });
 
+describe("several hits by one robot", () => {
+  it("count together towards the kill, so that they beat another's single hit as large as the largest of them", () => {
+    // Three missiles leave Target 25. Then a missile from each lands, and with them a gun round of West's.
+    const ways = bothWays(
+      {
+        West: beside(-210, { 610: `fire("missile");`, 624: `fire("gun");` }),
+        East: beside(210, Object.fromEntries([230, 350, 470, 610].map((tick) => [tick, `fire("missile");`]))),
+        Target: waiting,
+      },
+      660,
+      SEED,
+    );
+    for (const way of ways) {
+      expect(way).toMatchObject({
+        left: 25,
+        lost: [
+          { by: "East", weapon: "missile", damage: expect.closeTo(125 / 11, 9) },
+          { by: "West", weapon: "gun", damage: expect.closeTo(25 / 11, 9) },
+          { by: "West", weapon: "missile", damage: expect.closeTo(125 / 11, 9) },
+        ],
+        by: [["West", "missile"]],
+      });
+      expect(way.robots).toMatchObject({ East: { place: 1, kills: 0 }, West: { place: 2, kills: 1 } });
+    }
+  });
+});
+
 describe("hits that are level", () => {
   it("each take an equal share, and each robot gets the kill", () => {
     // A missile leaves Target 75. Seven rounds from each robot, landing together, leave it 5, and then one more from each.

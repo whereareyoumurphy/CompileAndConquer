@@ -41,7 +41,7 @@ onCollide((bump) => {
 });
 
 onShotLanded((shot) => {
-  if (shot.weapon === "ramming") log("rammed", shot.target, "for", shot.damage);
+  if (shot.weapon === "ramming") log("rammed", shot.target, "for", Math.round(shot.damage * 10) / 10);
 });
 
 /** Works out how the target is moving from where it was a few ticks ago. */

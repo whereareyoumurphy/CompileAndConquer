@@ -734,7 +734,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
       }
 
-      const rams = rammings.flatMap(({ mutual, closing, bearing, x, y, ...ramming }): RammingHit[] => {
+      const ramHits = rammings.flatMap(({ mutual, closing, bearing, x, y, ...ramming }): RammingHit[] => {
         const [robot, other] = [inPlay[ramming.robot]!.i, inPlay[ramming.other]!.i];
         // Tidied first, so that rounding never turns on what sines and cosines leave behind.
         const damageAt = (rate: number) => Math.round(tidy(closing * rate));
@@ -747,8 +747,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           { weapon: "ramming", owner, robot, damage, bearing, x, y },
         ];
       });
-      const rammed = settle(rams);
-      for (const hit of rams) countHit(hit, rammed.get(hit)!);
+      const takenByRamming = settle(ramHits);
+      for (const hit of ramHits) countHit(hit, takenByRamming.get(hit)!);
       for (const { robot } of inPlay) if (robot.state.chargeTicks > 0) robot.state.chargeTicks--;
 
       // 5. Weapons and mines reload, except behind a raised shield. New mines are laid, and shots fired this tick leave
@@ -916,9 +916,9 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       };
       // All that ramming did to others is told before what it cost anyone. Two that ram each other then hear of it in
       // the same order, whichever is listed first.
-      const ramHits = happened.filter((happening) => happening.type === "hit" && happening.weapon === "ramming");
+      const rammed = happened.filter((happening) => happening.type === "hit" && happening.weapon === "ramming");
       for (const happening of happened) {
-        if (happening === ramHits[0]) ramHits.forEach(tellLanded);
+        if (happening === rammed[0]) rammed.forEach(tellLanded);
         if (happening.type === "collision") {
           tell(happening.robot, { type: "collide", event: { with: happening.with, bearing: happening.bearing } });
         } else if (happening.type === "hit" && happening.damage > 0) {
