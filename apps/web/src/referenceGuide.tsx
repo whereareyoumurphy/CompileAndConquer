@@ -545,8 +545,13 @@ export const guide = (rules: Ruleset): GuideSection[] => [
       <p>
         An event tells of something that happened in the tick before: your robot was hit, its shield stopped a hit, it
         ran into something, one of its shots or mines or its ramming landed, it took a replenishment, or a robot was
-        destroyed. Event handlers run at the start of your program's turn, in the order things happened, before the tick
-        handler. The one exception: all that ramming did to others in a tick is told of before what it cost anyone.
+        destroyed. Event handlers run at the start of your program's turn, before the tick handler.
+      </p>
+      <p>
+        They run in this order: collisions, ramming, shots and missile blasts, mines, robots destroyed, and a
+        replenishment taken. For ramming, for shots and for mines, what your robot did to others comes before what was
+        done to it. Collisions come in the order they happened. Where there is still more than one, they go by bearing
+        from your robot, clockwise from north. The order robots are entered in makes no difference.
       </p>
       <p>
         An order given in an event handler is overwritten if the tick handler then sets the same thing. The pattern that
