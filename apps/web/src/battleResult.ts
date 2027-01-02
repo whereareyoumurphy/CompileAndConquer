@@ -1,4 +1,4 @@
-import type { Recording, WeaponStatistics } from "@compile-and-conquer/engine";
+import { tidy, type Recording, type WeaponStatistics } from "@compile-and-conquer/engine";
 import { TICKS_PER_SECOND } from "./playback.ts";
 
 /** How one of a robot's weapons did, or its mines or charges, as the details behind its line in the result show it. */
@@ -89,15 +89,19 @@ export const firstPlaces = ({ ranking }: Recording["result"]) =>
  */
 export function wonOn({ ranking, statistics }: Recording["result"]): string {
   const [winner, second] = ranking.map(({ robot }) => statistics[robot]!);
-  const level = second !== undefined && second.health > 0 && second.damageDealt === winner!.damageDealt;
+  // Tidied, as the engine compares it to rank them.
+  const level = second !== undefined && second.health > 0 && tidy(second.damageDealt) === tidy(winner!.damageDealt);
   return level ? "health" : "damage dealt";
 }
+
+/** Two names or more as they are said: "Hunter, Dodger and Spinner". */
+export const listed = (names: string[]) => `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** Who won a battle that time or the drain ended, and on what, or who share first place. */
 export function survivorsOutcome({ header, result }: Recording): string {
   const first = firstPlaces(result).map((robot) => header.robots[robot]!.name);
   if (first.length === 1) return `${first[0]} wins on ${wonOn(result)}`;
-  return `${first.slice(0, -1).join(", ")} and ${first.at(-1)} share first place`;
+  return `${listed(first)} share first place`;
 }
 
 /** How and when a battle ended, in a line. */

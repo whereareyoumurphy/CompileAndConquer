@@ -406,7 +406,7 @@ const fight: Recording = (() => {
     ],
     6: [{ type: "shot", robot: 0, weapon: "gun", projectile: 3 }],
     11: [{ type: "hit", robot: 1, by: 0, weapon: "gun", projectile: 9, damage: 0, bearing: 270, x: 180, y: 30 }],
-    12: [{ type: "destroyed", robot: 1, by: 0, weapon: "gun" }],
+    12: [{ type: "destroyed", robot: 1, by: [{ robot: 0, weapon: "gun" }] }],
   };
   const betaHealth = (tick: number) => (tick < 4 ? 100 : tick < 5 ? 95 : tick < 12 ? 76 : 0);
   return {
@@ -669,7 +669,8 @@ const wearingDown: Recording = {
     mines: [],
     replenishment: null,
     draining: false,
-    happened: tick === 200 ? [{ type: "destroyed" as const, robot: 0, by: 0, weapon: "missile" as const }] : [],
+    happened:
+      tick === 200 ? [{ type: "destroyed" as const, robot: 0, by: [{ robot: 0, weapon: "missile" as const }] }] : [],
     robots: [
       {
         x: 100 + 4 * Math.min(200, tick),

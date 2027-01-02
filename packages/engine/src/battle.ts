@@ -17,6 +17,7 @@ import {
   type Reply,
   type Sandbox,
 } from "./sandbox.ts";
+import { settleHits, type Killer, type Settlement } from "./settling.ts";
 import { startPositions } from "./start.ts";
 import { headingOf, tidy } from "./maths.ts";
 import { explodeMines, type Mine, type MineHit } from "./mines.ts";
@@ -27,7 +28,7 @@ import {
   type ReplenishmentKind,
   type Stocks,
 } from "./replenishments.ts";
-import { flyProjectiles, type Harm, type Hit, type Projectile, type Weapon } from "./weapons.ts";
+import { flyProjectiles, type Hit, type Projectile, type Weapon } from "./weapons.ts";
 
 export interface RobotEntry {
   name: string;
@@ -157,7 +158,10 @@ interface AnyHit {
   robot: number;
   /** The robot that did it: the same robot, when it is caught in its own blast, set off its own mine or is hurt by its own ramming. */
   by: number;
-  /** The health it cost: nothing, if the robot had none left to lose. */
+  /**
+   * The health it cost: a share of what the robot had left, if all that hit it together would have taken more, and
+   * nothing if ramming was too slow to do any.
+   */
   damage: number;
   /** The compass heading, from the robot hit, that it came from. */
   bearing: number;
@@ -204,9 +208,11 @@ export interface ShieldOutHappening {
 export interface DestroyedHappening {
   type: "destroyed";
   robot: number;
-  /** The robot that took the last of its health: the same robot, when it destroyed itself. */
-  by: number;
-  weapon: Harm;
+  /**
+   * Who did the most of the damage that took the last of its health: several, if they are level. It is the robot itself,
+   * alone, when none did more of it than it did.
+   */
+  by: Killer[];
 }
 
 /** A robot taking a replenishment. Each of two that take the same one has its own. */
@@ -287,7 +293,7 @@ export interface RobotStatistics {
   damageTaken: number;
   /** The part of the damage taken that it did itself, with its own blasts and mines and by ramming. */
   damageToSelf: number;
-  /** Other robots whose last health it took. */
+  /** Other robots it destroyed, alone or level with others. */
   kills: number;
   gun: WeaponStatistics;
   missile: WeaponStatistics;
@@ -372,8 +378,8 @@ interface Robot {
   mine: WeaponState;
   /** The tick it was destroyed in; null while it stands. */
   destroyedAt: number | null;
-  /** What took the last of its health; null while it has any. */
-  lastHit: Blow | null;
+  /** Who took the last of its health; empty while it has any. */
+  killers: Killer[];
   statistics: RobotStatistics;
   /** What its program is to be told of at the start of its next turn. */
   events: ProgramEvent[];
@@ -447,7 +453,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       missile: { ammo: rules.missileAmmo, reload: 0, firing: false },
       mine: { ammo: rules.mineAmmo, reload: 0, firing: false },
       destroyedAt: null,
-      lastHit: null,
+      killers: [],
       statistics: {
         health: rules.startHealth,
         damageDealt: 0,
@@ -504,13 +510,22 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
   };
   /** The shots and mines that have damaged another robot this tick: each counts once as a hit, however many it caught. */
   let landed = new Set<string>();
-  /** Does damage to a robot, which nothing now stops, and counts it. */
-  const hurt = (hit: Blow) => {
+  /** Takes the health that hits in one step of the tick, which nothing now stops, come to together. Answers with what each took. */
+  const settle = (hits: Blow[]): Settlement<Blow>["taken"] => {
+    const { taken, killers } = settleHits(hits, (robot) => robots[robot]!.state.health);
+    for (const [hit, damage] of taken) robots[hit.robot]!.state.health -= damage;
+    for (const [robot, by] of killers) {
+      // Shares can come to a hair more or less than the whole.
+      robots[robot]!.state.health = 0;
+      robots[robot]!.killers = by;
+    }
+    return taken;
+  };
+  /** Tells of a hit and the health it took, and counts it. */
+  const countHit = (hit: Blow, damage: number) => {
     const target = robots[hit.robot]!;
     const owner = robots[hit.owner]!;
     const { bearing, x, y } = hit;
-    const damage = Math.min(hit.damage, target.state.health);
-    target.state.health -= damage;
     const by =
       hit.weapon === "ramming"
         ? { weapon: hit.weapon }
@@ -519,7 +534,6 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           : { weapon: hit.weapon, projectile: hit.projectile };
     happened.push({ type: "hit", robot: hit.robot, by: hit.owner, ...by, damage, bearing, x, y });
     if (damage === 0) return;
-    if (target.state.health === 0) target.lastHit = hit;
     target.statistics.damageTaken += damage;
     // What a robot does to itself is damage taken, and is credited to nobody.
     if (owner === target) {
@@ -528,7 +542,6 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
     }
     owner.statistics.damageDealt += damage;
     dealt += damage;
-    if (target.state.health === 0) owner.statistics.kills++;
     if (hit.weapon === "ramming") {
       owner.statistics.charge.damage += damage;
       owner.statistics.charge.hit++;
@@ -721,17 +734,21 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
       }
 
-      for (const { mutual, closing, bearing, x, y, ...ramming } of rammings) {
+      const ramHits = rammings.flatMap(({ mutual, closing, bearing, x, y, ...ramming }): RammingHit[] => {
         const [robot, other] = [inPlay[ramming.robot]!.i, inPlay[ramming.other]!.i];
         // Tidied first, so that rounding never turns on what sines and cosines leave behind.
         const damageAt = (rate: number) => Math.round(tidy(closing * rate));
         const toOther = damageAt(rules.rammingDamage);
         const back = normaliseHeading(bearing + 180);
-        hurt({ weapon: "ramming", owner: robot, robot: other, damage: toOther, bearing: back, x, y });
         // One that was charging too takes and does a target's damage. Otherwise what the first suffers is its own doing.
         const [owner, damage] = mutual ? [other, toOther] : [robot, damageAt(rules.rammingDamageToSelf)];
-        hurt({ weapon: "ramming", owner, robot, damage, bearing, x, y });
-      }
+        return [
+          { weapon: "ramming", owner: robot, robot: other, damage: toOther, bearing: back, x, y },
+          { weapon: "ramming", owner, robot, damage, bearing, x, y },
+        ];
+      });
+      const takenByRamming = settle(ramHits);
+      for (const hit of ramHits) countHit(hit, takenByRamming.get(hit)!);
       for (const { robot } of inPlay) if (robot.state.chargeTicks > 0) robot.state.chargeTicks--;
 
       // 5. Weapons and mines reload, except behind a raised shield. New mines are laid, and shots fired this tick leave
@@ -771,14 +788,18 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       }
 
       // 6. Projectiles move and mines are set off; shots and missile blasts do their damage unless a shield stops them,
-      // and no shield stops a mine. A destroyed robot's shots fly on, and its mines lie on. Who is hit is
-      // settled before any of the damage is done.
+      // and no shield stops a mine. A destroyed robot's shots fly on, and its mines lie on. Who is hit, and how much
+      // each hit takes of what a robot has left, is settled before any of it is told of.
       const states = robots.map((robot) => robot.state);
       const flight = flyProjectiles(projectiles, states, arena, rules);
       projectiles = flight.flying;
       const { lying, exploded, reached } = explodeMines(mines, reachedMines, flight.blasts, states, tick, rules);
       mines = lying;
       reachedMines = reached;
+      const taken = settle([
+        ...flight.hits.filter((hit) => !coveredByShield(robots[hit.robot]!.state, hit)),
+        ...exploded.flatMap(({ hits }) => hits),
+      ]);
       const applyHit = (hit: Hit) => {
         const target = robots[hit.robot]!;
         if (coveredByShield(target.state, hit)) {
@@ -800,7 +821,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
           });
           return;
         }
-        hurt(hit);
+        countHit(hit, taken.get(hit)!);
       };
       // In the order the shots were fired; a blast comes before the hits it causes.
       const blasts = new Map(flight.blasts.map((blast) => [blast.projectile, blast]));
@@ -819,7 +840,7 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       // Mines after shots, in the order they were laid. No shield stops them.
       for (const { mine, hits } of exploded) {
         happened.push({ type: "mineBlast", robot: mine.owner, mine: mine.id, x: mine.x, y: mine.y });
-        hits.forEach(hurt);
+        for (const hit of hits) countHit(hit, taken.get(hit)!);
       }
 
       // 7. Energy refills, or pays for a raised shield. A shield with none left drops.
@@ -843,8 +864,8 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         robot.state.shieldHeading = null;
         robot.state.chargeTicks = 0;
         programs[i]!.dispose();
-        const { owner, weapon } = robot.lastHit!;
-        happened.push({ type: "destroyed", robot: i, by: owner, weapon });
+        for (const killer of robot.killers) if (killer.robot !== i) robots[killer.robot]!.statistics.kills++;
+        happened.push({ type: "destroyed", robot: i, by: robot.killers });
       }
 
       // 9. A replenishment is taken by a robot still standing.

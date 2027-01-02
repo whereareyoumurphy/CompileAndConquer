@@ -322,7 +322,7 @@ describe("a robot destroyed by a mine", () => {
     expect(frames[265]!.happened).toMatchObject([
       { type: "mineBlast", robot: 0, mine: 3 },
       { type: "hit", damage: 30 },
-      { type: "destroyed", robot: 0, by: 0, weapon: "mine" },
+      { type: "destroyed", robot: 0, by: [{ robot: 0, weapon: "mine" }] },
     ]);
     expect(result.statistics[0]).toMatchObject({ kills: 0, damageToSelf: 100, mine: { fired: 3, hit: 0, damage: 0 } });
   });

@@ -150,15 +150,24 @@ describe("a file that is not a recording this game can play", () => {
     ["a frame without what happened", (c: any) => delete c.frames[40].happened],
     [
       "something that happened to a robot not in the battle",
-      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 3, by: 0, weapon: "gun" }),
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 3, by: [{ robot: 0, weapon: "gun" }] }),
     ],
     [
       "a robot destroyed that does not say who did it",
-      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, weapon: "gun" }),
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1 }),
+    ],
+    ["a robot destroyed by nobody", (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, by: [] })],
+    [
+      "a robot destroyed by one not in the battle",
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, by: [{ robot: 3, weapon: "gun" }] }),
+    ],
+    [
+      "a robot destroyed that names one robot and not a list, as an earlier build did",
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, by: 0, weapon: "gun" }),
     ],
     [
       "a robot destroyed that does not say with what",
-      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, by: 0 }),
+      (c: any) => c.frames[40].happened.push({ type: "destroyed", robot: 1, by: [{ robot: 0 }] }),
     ],
     [
       "a hit by a robot not in the battle",

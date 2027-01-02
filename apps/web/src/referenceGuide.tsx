@@ -499,6 +499,14 @@ export const guide = (rules: Ruleset): GuideSection[] => [
         damage they did to others, then by health. Robots level on both share a place.
       </p>
       <p>
+        All the shots, blasts and mines that hit a robot in one tick are settled together. If they would do more damage
+        than it has health left, each gets a share of that health, in proportion to the damage it would have done. So
+        the damage an event tells of is not always a whole number. The <strong>kill</strong> goes to the robot with the
+        largest share, or to each of them if several are level. A robot's own blasts and mines take their share too,
+        credited to nobody, and if no other robot's share is larger, nobody gets the kill. Ramming comes earlier in the
+        tick, and is settled in the same way.
+      </p>
+      <p>
         The <strong>drain</strong> stops a battle nobody is fighting from dragging on. While it is on, every robot
         steadily loses health, and <code>battle.draining</code> is true.
       </p>

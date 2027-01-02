@@ -224,6 +224,8 @@ describe("the result of a battle", () => {
         ),
       );
     expect(won({ health: 60, damageDealt: 40 })).toBe("Time ran out after 1:00: Dodger wins on health");
+    // Level but for what rounding leaves when shares of damage are added up.
+    expect(won({ health: 60, damageDealt: 40 - 1e-14 })).toBe("Time ran out after 1:00: Dodger wins on health");
     // A robot that was destroyed is not one it had to be separated from.
     expect(won({ health: 0, damageDealt: 40 })).toBe("Time ran out after 1:00: Dodger wins on damage dealt");
   });

@@ -44,7 +44,7 @@ function crowd(arena: Arena, seed: number, ticks: number, order: number[], charg
       ({ robot, with: kind, other, bearing }) =>
         `${order[robot]} ${kind} ${other === undefined ? "" : order[other]} ${bearing}`,
     );
-    // In the order given, since a robot's last health goes to the first to take it. Of two that ram each other neither is first.
+    // In the order given, since programs are told of them in it. Of two that ram each other neither is first.
     const rammings = moved.rammings.map(({ robot, other, mutual, closing, bearing, x, y }) => {
       const both = [order[robot]!, order[other]!];
       return `${mutual ? both.sort((a, b) => a - b).join(" and ") : `${both.join(" into ")} ${bearing}`} ${closing} ${x} ${y}`;
