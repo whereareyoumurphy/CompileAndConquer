@@ -169,3 +169,7 @@ Several players whose robots fight together as one squad.
 
 **Armoury**:
 A player's collection of robots, with their statistics, logs and past battles.
+
+**Organiser**:
+The player who sets up a battle against friends, invites the others, and whose browser computes it.
+_Avoid_: Host (the company that runs the server), creator, owner, referee
