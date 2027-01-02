@@ -97,7 +97,7 @@ export function PhoneBattle({
     const pauseIfAway = () => {
       if (document.visibilityState === "hidden") playback.pause();
     };
-    // They may have left while it was being computed. The player above has just set it playing, so this comes after that.
+    // They may have left while it was being computed. `usePlayer` above has just set it playing, so this comes after it.
     pauseIfAway();
     document.addEventListener("visibilitychange", pauseIfAway);
     return () => document.removeEventListener("visibilitychange", pauseIfAway);
