@@ -5,16 +5,16 @@ import type { ProgramEvent } from "./sandbox.ts";
 import type { Harm } from "./weapons.ts";
 
 /** What telling needs to know of a robot: its name, and where it is at the end of the tick. */
-interface Told {
+interface ToldRobot {
   name: string;
   x: number;
   y: number;
 }
 
-/** An event with its place among the others of its tick: these are compared one by one until two differ. */
-interface Placed {
+/** An event with what it is sorted by among the others of its tick: these are compared one by one until two differ. */
+interface Sortable {
   event: ProgramEvent;
-  place: (number | string)[];
+  sortKey: (number | string)[];
 }
 
 /** The groups a tick's events are told in, first to last. Of each kind of harm, what a robot did comes before what it suffered. */
@@ -35,10 +35,10 @@ const GROUPS = [
  * a group that is the order of the bearings things happened at, clockwise from north, and never that of the list of
  * robots, which `happened` follows wherever several things happen together.
  */
-export function eventsOf(happened: Happening[], robots: Told[]): ProgramEvent[][] {
-  const placed = robots.map((): Placed[] => []);
-  const tell = (robot: number, event: ProgramEvent, group: (typeof GROUPS)[number], ...within: Placed["place"]) =>
-    placed[robot]!.push({ event, place: [GROUPS.indexOf(group), ...within] });
+export function eventsOf(happened: Happening[], robots: ToldRobot[]): ProgramEvent[][] {
+  const told = robots.map((): Sortable[] => []);
+  const tell = (robot: number, event: ProgramEvent, group: (typeof GROUPS)[number], ...within: Sortable["sortKey"]) =>
+    told[robot]!.push({ event, sortKey: [GROUPS.indexOf(group), ...within] });
   /** Where one robot is from another. Two others can be at one bearing, but then not at one distance. */
   const whereabouts = (from: number, to: number) => {
     const [dx, dy] = [robots[to]!.x - robots[from]!.x, robots[to]!.y - robots[from]!.y];
@@ -72,13 +72,13 @@ export function eventsOf(happened: Happening[], robots: Told[]): ProgramEvent[][
       tell(happening.robot, { type: "replenished", event: { kind: happening.kind } }, "replenished");
     }
   }
-  return placed.map((events) => events.sort((a, b) => compare(a.place, b.place)).map(({ event }) => event));
+  return told.map((events) => events.sort((a, b) => compare(a.sortKey, b.sortKey)).map(({ event }) => event));
 }
 
 const kindOf = (weapon: Harm) => (weapon === "gun" || weapon === "missile" ? "shot" : weapon);
 
-/** Compares two places in one group, whose parts are of the same kinds. Text is compared as every browser compares it. */
-function compare(a: Placed["place"], b: Placed["place"]): number {
+/** Compares two sort keys in one group, whose parts are of the same kinds. Text is compared as every browser compares it. */
+function compare(a: Sortable["sortKey"], b: Sortable["sortKey"]): number {
   const i = a.findIndex((part, at) => part !== b[at]);
   if (i === -1) return 0;
   return a[i]! < b[i]! ? -1 : 1;
