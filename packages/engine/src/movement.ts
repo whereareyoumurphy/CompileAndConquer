@@ -71,6 +71,8 @@ export interface Ramming {
   closing: number;
   /** The compass heading from the robot to the other as they touched. */
   bearing: number;
+  /** The compass heading from the other to the robot as they touched. */
+  bearingBack: number;
   /** Where they touched. */
   x: number;
   y: number;
@@ -299,8 +301,10 @@ function ram(pairs: [Mover, Mover][], now: number): MoverRamming[] {
     const aRams = charging(a) && aInto > NO_SPEED;
     const bRams = charging(b) && bInto > NO_SPEED;
     if (!aRams && !bRams) continue;
-    const [by, into, bearing] = aRams ? [a, b, headingOf(nx, ny)] : [b, a, headingOf(0 - nx, 0 - ny)];
-    rammings.push({ by, into, mutual: aRams && bRams, closing, bearing: normaliseHeading(bearing), x, y });
+    // Each measured from its own side: half a turn added to the other's rounds differently, and would tell which is listed first.
+    const [fromA, fromB] = [normaliseHeading(headingOf(nx, ny)), normaliseHeading(headingOf(0 - nx, 0 - ny))];
+    const [by, into, bearing, bearingBack] = aRams ? [a, b, fromA, fromB] : [b, a, fromB, fromA];
+    rammings.push({ by, into, mutual: aRams && bRams, closing, bearing, bearingBack, x, y });
     for (const mover of aRams && bRams ? [a, b] : [by]) {
       mover.rammed = true;
       mover.robot.state.chargeTicks = 0;

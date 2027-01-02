@@ -735,16 +735,15 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
         else happened.push({ type: "collision", robot, with: collision.with, other: inPlay[other]!.i, bearing });
       }
 
-      const ramHits = rammings.flatMap(({ mutual, closing, bearing, x, y, ...ramming }): RammingHit[] => {
+      const ramHits = rammings.flatMap(({ mutual, closing, bearing, bearingBack, x, y, ...ramming }): RammingHit[] => {
         const [robot, other] = [inPlay[ramming.robot]!.i, inPlay[ramming.other]!.i];
         // Tidied first, so that rounding never turns on what sines and cosines leave behind.
         const damageAt = (rate: number) => Math.round(tidy(closing * rate));
         const toOther = damageAt(rules.rammingDamage);
-        const back = normaliseHeading(bearing + 180);
         // One that was charging too takes and does a target's damage. Otherwise what the first suffers is its own doing.
         const [owner, damage] = mutual ? [other, toOther] : [robot, damageAt(rules.rammingDamageToSelf)];
         return [
-          { weapon: "ramming", owner: robot, robot: other, damage: toOther, bearing: back, x, y },
+          { weapon: "ramming", owner: robot, robot: other, damage: toOther, bearing: bearingBack, x, y },
           { weapon: "ramming", owner, robot, damage, bearing, x, y },
         ];
       });
