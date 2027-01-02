@@ -19,6 +19,7 @@ import {
 } from "./sandbox.ts";
 import { settleHits, type Killer, type Settlement } from "./settling.ts";
 import { startPositions } from "./start.ts";
+import { eventsOf } from "./telling.ts";
 import { headingOf, tidy } from "./maths.ts";
 import { explodeMines, type Mine, type MineHit } from "./mines.ts";
 import {
@@ -905,35 +906,14 @@ export function runBattle(setup: BattleSetup, sandbox: Sandbox, options: BattleO
       else if (!replenishment && tick >= nextReplenishmentAt)
         replenishment = nextReplenishment(arena.replenishmentSpots, replenishmentRandom);
 
-      // The robots still standing are told next tick what happened to them and because of them, in order.
-      const tell = (robot: number, event: ProgramEvent) => {
-        if (robots[robot]!.destroyedAt === null) robots[robot]!.events.push(event);
-      };
-      const tellLanded = ({ by, robot, weapon, damage }: HitHappening) => {
-        // A shot, a mine or a ramming lands when it damages another robot: what a robot does to itself is only a hit.
-        if (damage > 0 && by !== robot)
-          tell(by, { type: "shotLanded", event: { weapon, target: robots[robot]!.name, damage } });
-      };
-      // All that ramming did to others is told before what it cost anyone. Two that ram each other then hear of it in
-      // the same order, whichever is listed first.
-      const rammed = happened.filter((happening) => happening.type === "hit" && happening.weapon === "ramming");
-      for (const happening of happened) {
-        if (happening === rammed[0]) rammed.forEach(tellLanded);
-        if (happening.type === "collision") {
-          tell(happening.robot, { type: "collide", event: { with: happening.with, bearing: happening.bearing } });
-        } else if (happening.type === "hit" && happening.damage > 0) {
-          const { weapon, damage, bearing } = happening;
-          tell(happening.robot, { type: "hit", event: { weapon, damage, bearing } });
-          if (weapon !== "ramming") tellLanded(happening);
-        } else if (happening.type === "shieldHit") {
-          const { weapon, damage, bearing } = happening;
-          tell(happening.robot, { type: "shieldHit", event: { weapon, damage, bearing } });
-        } else if (happening.type === "replenished") {
-          tell(happening.robot, { type: "replenished", event: { kind: happening.kind } });
-        } else if (happening.type === "destroyed") {
-          robots.forEach((_, i) => tell(i, { type: "robotDestroyed", event: { name: robots[happening.robot]!.name } }));
-        }
-      }
+      // The robots still standing are told next tick what happened to them and because of them.
+      const events = eventsOf(
+        happened,
+        robots.map(({ name, state: { x, y } }) => ({ name, x, y })),
+      );
+      robots.forEach((robot, i) => {
+        if (robot.destroyedAt === null) robot.events = events[i]!;
+      });
 
       for (const used of budgetUsed) used[tick] ??= 0;
       frames.push(snapshot(tick));

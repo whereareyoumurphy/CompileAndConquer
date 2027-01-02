@@ -401,7 +401,7 @@ const PRELUDE = `(function (act, hostFire, hostScan, hostLog, hostRandom, hostBu
       define("robot", self);
       define("battle", freeze({ tick, arenaWidth, arenaHeight, draining: draining === 1 }));
     },
-    // The previous tick's events arrive as text, in the order they happened; then the tick handler runs.
+    // The previous tick's events arrive as text, in the order they are to be told; then the tick handler runs.
     tick(events) {
       if (events !== "") {
         for (const { type, event } of parse(events)) {
