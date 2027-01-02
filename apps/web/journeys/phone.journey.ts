@@ -508,22 +508,61 @@ test("a battle starts by itself if the player is back before it is ready", async
   await expect(moment(page)).not.toHaveValue("0");
 });
 
-test("the screen is kept awake while a battle plays, and not otherwise", async ({ page }) => {
-  // In place of the browser's own, which does not say what is held.
+/**
+ * Puts a stand-in for the browser's own way of keeping the screen awake in the page, before it opens: the browser's
+ * does not say what is held, and cannot be made to let go.
+ */
+async function watchScreen(page: Page) {
   await page.addInitScript(() => {
-    const held = new Set<object>();
+    const held = new Set<EventTarget>();
+    const screen = {
+      asked: 0,
+      answer: "holds" as "holds" | "refuses" | "lets go at once",
+      held: () => held.size,
+      letGo: () => {
+        // The game may ask again on being told, and what it is then given is not let go.
+        const letGoOf = new Set(held);
+        held.clear();
+        for (const lock of letGoOf) lock.dispatchEvent(new Event("release"));
+      },
+    };
     Object.defineProperty(navigator, "wakeLock", {
       value: {
         request: async () => {
-          const lock = { release: async () => void held.delete(lock) };
+          screen.asked++;
+          if (screen.answer === "refuses") throw new DOMException("Low battery", "NotAllowedError");
+          const lock = Object.assign(new EventTarget(), {
+            release: async () => {
+              if (held.delete(lock)) lock.dispatchEvent(new Event("release"));
+            },
+          });
           held.add(lock);
+          if (screen.answer === "lets go at once") setTimeout(screen.letGo);
           return lock;
         },
       },
     });
-    Object.assign(window, { held });
+    Object.assign(window, { screenAwake: screen });
   });
-  const held = () => page.evaluate(() => (window as unknown as { held: Set<object> }).held.size);
+  type Screen = { asked: number; answer: string; held: () => number; letGo: () => void };
+  const inPage = () => page.evaluateHandle(() => (window as unknown as { screenAwake: Screen }).screenAwake);
+  return {
+    held: async () => (await inPage()).evaluate((screen) => screen.held()),
+    asked: async () => (await inPage()).evaluate((screen) => screen.asked),
+    /** The browser lets go of the screen, and from then on answers as told. */
+    letGo: async (answer: "holds" | "refuses" | "lets go at once") =>
+      (await inPage()).evaluate((screen, then) => {
+        screen.answer = then;
+        screen.letGo();
+      }, answer),
+  };
+}
+
+/** Waits until the battle has played for two seconds or more. */
+const playedAWhile = (page: Page) => expect(clock(page)).not.toHaveText(/^0:0[01]$/);
+
+test("the screen is kept awake while a battle plays, and not otherwise", async ({ page }) => {
+  const { held, asked } = await watchScreen(page);
   await openPhone(page);
   expect(await held()).toBe(0);
   await watch(page);
@@ -532,8 +571,76 @@ test("the screen is kept awake while a battle plays, and not otherwise", async (
   await expect.poll(held).toBe(0);
   await page.getByRole("button", { name: "Play" }).tap();
   await expect.poll(held).toBe(1);
+  await playedAWhile(page);
   await page.getByRole("button", { name: "Leave the battle" }).tap();
   await expect.poll(held).toBe(0);
+  // Letting go of it is not taken for the browser doing so.
+  await page.waitForTimeout(500);
+  expect(await held()).toBe(0);
+  expect(await asked()).toBe(2);
+});
+
+test("the screen is asked for again if the browser lets go of it partway through a battle", async ({ page }) => {
+  const { held, asked, letGo } = await watchScreen(page);
+  await openPhone(page);
+  await watch(page);
+  await playedAWhile(page);
+  await letGo("holds");
+  await expect.poll(held).toBe(1);
+  expect(await asked()).toBe(2);
+
+  // The one asked for again is let go in its turn.
+  await page.getByRole("button", { name: "Pause" }).tap();
+  await expect.poll(held).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await asked()).toBe(2);
+});
+
+for (const answer of ["refuses", "lets go at once"] as const)
+  test(`the battle plays on, and the screen is not asked for over and over, if the browser ${answer}`, async ({
+    page,
+  }) => {
+    const { held, asked, letGo } = await watchScreen(page);
+    await openPhone(page);
+    await watch(page);
+    await playedAWhile(page);
+    await letGo(answer);
+    await expect.poll(asked).toBe(2);
+    const at = await moment(page).inputValue();
+    await page.waitForTimeout(1500);
+    expect(await asked()).toBe(2);
+    expect(await held()).toBe(0);
+    await expect(moment(page)).not.toHaveValue(at);
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+    // The next time the player presses play, it is asked for as at first.
+    await page.getByRole("button", { name: "Pause" }).tap();
+    await page.getByRole("button", { name: "Play" }).tap();
+    await expect.poll(asked).toBe(3);
+  });
+
+test("the screen is not asked for again when the battle ends or the game goes out of sight", async ({ page }) => {
+  const { held, asked, letGo } = await watchScreen(page);
+  await openPhone(page);
+  await watch(page);
+  await playedAWhile(page);
+  // The browser lets go of it before it tells the page that it is out of sight.
+  await page.evaluate(() =>
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }),
+  );
+  await letGo("holds");
+  await putAway(page, true);
+  await putAway(page, false);
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await asked()).toBe(1);
+
+  await page.getByRole("button", { name: "Play" }).tap();
+  await expect.poll(held).toBe(1);
+  await skipFromOptions(page);
+  await expect.poll(held).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await asked()).toBe(2);
 });
 
 /** The rows of the log in the sheet. */
