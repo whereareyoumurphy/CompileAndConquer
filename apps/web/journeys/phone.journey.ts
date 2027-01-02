@@ -471,6 +471,43 @@ test("a battle pauses when the player leaves the game, and waits for them to pre
   await expect(moment(page)).not.toHaveValue(at);
 });
 
+/** Runs the battle set up, and has it still being computed until what this gives is called. */
+async function runHeldBack(page: Page) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/battleWorker/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await run(page).tap();
+  await expect(page.getByRole("progressbar", { name: "Battle computed" })).toBeVisible();
+  return letGo;
+}
+
+test("a battle that is ready while the player is away waits at the start for them to press play", async ({ page }) => {
+  await openPhone(page);
+  const letGo = await runHeldBack(page);
+  await putAway(page, true);
+  letGo();
+  await expect(clock(page)).toBeVisible();
+  await putAway(page, false);
+  await page.waitForTimeout(500);
+  await expect(moment(page)).toHaveValue("0");
+  await expect(clock(page)).toHaveText("0:00");
+  await page.getByRole("button", { name: "Play" }).tap();
+  await expect(moment(page)).not.toHaveValue("0");
+});
+
+test("a battle starts by itself if the player is back before it is ready", async ({ page }) => {
+  await openPhone(page);
+  const letGo = await runHeldBack(page);
+  await putAway(page, true);
+  await putAway(page, false);
+  letGo();
+  await expect(clock(page)).toBeVisible();
+  await expect(moment(page)).not.toHaveValue("0");
+});
+
 test("the screen is kept awake while a battle plays, and not otherwise", async ({ page }) => {
   // In place of the browser's own, which does not say what is held.
   await page.addInitScript(() => {
