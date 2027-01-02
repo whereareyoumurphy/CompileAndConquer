@@ -508,6 +508,17 @@ test("a battle starts by itself if the player is back before it is ready", async
   await expect(moment(page)).not.toHaveValue("0");
 });
 
+/** What a browser does when it is asked to keep the screen awake. */
+type WakeAnswer = "holds" | "refuses" | "lets go at once";
+
+/** The stand-in for the browser's own way of keeping the screen awake. */
+interface WakeStandIn {
+  asked: number;
+  answer: WakeAnswer;
+  held: () => number;
+  letGo: () => void;
+}
+
 /**
  * Puts a stand-in for the browser's own way of keeping the screen awake in the page, before it opens: the browser's
  * does not say what is held, and cannot be made to let go.
@@ -515,9 +526,9 @@ test("a battle starts by itself if the player is back before it is ready", async
 async function watchScreen(page: Page) {
   await page.addInitScript(() => {
     const held = new Set<EventTarget>();
-    const screen = {
+    const standIn: WakeStandIn = {
       asked: 0,
-      answer: "holds" as "holds" | "refuses" | "lets go at once",
+      answer: "holds",
       held: () => held.size,
       letGo: () => {
         // The game may ask again on being told, and what it is then given is not let go.
@@ -529,37 +540,39 @@ async function watchScreen(page: Page) {
     Object.defineProperty(navigator, "wakeLock", {
       value: {
         request: async () => {
-          screen.asked++;
-          if (screen.answer === "refuses") throw new DOMException("Low battery", "NotAllowedError");
+          standIn.asked++;
+          if (standIn.answer === "refuses") throw new DOMException("Low battery", "NotAllowedError");
           const lock = Object.assign(new EventTarget(), {
             release: async () => {
               if (held.delete(lock)) lock.dispatchEvent(new Event("release"));
             },
           });
           held.add(lock);
-          if (screen.answer === "lets go at once") setTimeout(screen.letGo);
+          if (standIn.answer === "lets go at once") setTimeout(standIn.letGo);
           return lock;
         },
       },
     });
-    Object.assign(window, { screenAwake: screen });
+    Object.assign(window, { wakeStandIn: standIn });
   });
-  type Screen = { asked: number; answer: string; held: () => number; letGo: () => void };
-  const inPage = () => page.evaluateHandle(() => (window as unknown as { screenAwake: Screen }).screenAwake);
+  const inPage = () => page.evaluateHandle(() => (window as unknown as { wakeStandIn: WakeStandIn }).wakeStandIn);
   return {
-    held: async () => (await inPage()).evaluate((screen) => screen.held()),
-    asked: async () => (await inPage()).evaluate((screen) => screen.asked),
+    held: async () => (await inPage()).evaluate((standIn) => standIn.held()),
+    asked: async () => (await inPage()).evaluate((standIn) => standIn.asked),
     /** The browser lets go of the screen, and from then on answers as told. */
-    letGo: async (answer: "holds" | "refuses" | "lets go at once") =>
-      (await inPage()).evaluate((screen, then) => {
-        screen.answer = then;
-        screen.letGo();
+    letGo: async (answer: WakeAnswer) =>
+      (await inPage()).evaluate((standIn, then) => {
+        standIn.answer = then;
+        standIn.letGo();
       }, answer),
   };
 }
 
 /** Waits until the battle has played for two seconds or more. */
 const playedAWhile = (page: Page) => expect(clock(page)).not.toHaveText(/^0:0[01]$/);
+
+/** Has the screen held for long enough that the browser letting go of it would not be taken for a refusal. */
+const heldAWhile = (page: Page) => page.waitForTimeout(1200);
 
 test("the screen is kept awake while a battle plays, and not otherwise", async ({ page }) => {
   const { held, asked } = await watchScreen(page);
@@ -571,7 +584,7 @@ test("the screen is kept awake while a battle plays, and not otherwise", async (
   await expect.poll(held).toBe(0);
   await page.getByRole("button", { name: "Play" }).tap();
   await expect.poll(held).toBe(1);
-  await playedAWhile(page);
+  await heldAWhile(page);
   await page.getByRole("button", { name: "Leave the battle" }).tap();
   await expect.poll(held).toBe(0);
   // Letting go of it is not taken for the browser doing so.
@@ -590,6 +603,7 @@ test("the screen is asked for again if the browser lets go of it partway through
   expect(await asked()).toBe(2);
 
   // The one asked for again is let go in its turn.
+  await heldAWhile(page);
   await page.getByRole("button", { name: "Pause" }).tap();
   await expect.poll(held).toBe(0);
   await page.waitForTimeout(500);
@@ -637,6 +651,7 @@ test("the screen is not asked for again when the battle ends or the game goes ou
 
   await page.getByRole("button", { name: "Play" }).tap();
   await expect.poll(held).toBe(1);
+  await heldAWhile(page);
   await skipFromOptions(page);
   await expect.poll(held).toBe(0);
   await page.waitForTimeout(500);
